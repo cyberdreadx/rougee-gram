@@ -11,7 +11,7 @@ import UserRow from "./UserRow";
 import Avatar from "./Avatar";
 
 /** Kind-0 profiles for a set of Nostr pubkeys. */
-function useNostrProfiles(pubkeys: string[]) {
+export function useNostrProfiles(pubkeys: string[]) {
   return useQuery({
     queryKey: ["nostrProfiles", [...pubkeys].sort().join(",")],
     enabled: pubkeys.length > 0,

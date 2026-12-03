@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, Send, Heart, ImagePlus, X } from "lucide-react";
+import { ArrowLeft, Loader2, Send, Heart, ImagePlus, X, Globe } from "lucide-react";
 import {
   usePost,
   useReplies,
@@ -33,6 +33,12 @@ import { putImage } from "@/lib/media";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import { useMentionAutocomplete, usePrefetchMentionCandidates } from "@/hooks/useMentionAutocomplete";
 import { cn } from "@/lib/utils";
+import { useMirrorStats, type NostrReply } from "@/lib/mirrorStats";
+import { useNostrProfiles } from "@/components/LikesSheet";
+import { useNostrSocial } from "@/hooks/useNostrFeed";
+import { shortNpub } from "@/lib/nostrAuth";
+import { proxiedImage, onProxyError } from "@/lib/imageProxy";
+import RichText from "@/components/RichText";
 import type { SocialPost } from "@rougechain/sdk";
 
 /**
@@ -68,6 +74,10 @@ export default function PostDetail() {
   const navigate = useNavigate();
   const { data, isLoading, isError } = usePost(postId);
   const replies = useReplies(postId);
+  // Comments people left on this post's Nostr copy.
+  const { data: mirror } = useMirrorStats(postId ?? "", data?.post?.author_pubkey);
+  const { mutes } = useNostrSocial();
+  const nostrReplies = (mirror?.replies ?? []).filter((r) => !mutes.has(r.pubkey)); // hide blocked
   const ancestors = useAncestors(data?.post);
   const opts = data?.post ? postOptions(decodeBody(data.post.body)) : null;
   const noComments = opts?.noComments ?? false;
@@ -167,11 +177,12 @@ export default function PostDetail() {
                 <div className="py-8 text-center">
                   <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
                 </div>
-              ) : comments.length > 0 ? (
+              ) : comments.length > 0 || nostrReplies.length > 0 ? (
                 <div className="space-y-4 py-2">
                   {comments.map((c) => (
                     <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
                   ))}
+                  {nostrReplies.length > 0 && <NostrComments replies={nostrReplies} />}
                 </div>
               ) : (
                 <p className="py-8 text-center text-sm text-ink-muted">
@@ -527,6 +538,53 @@ function Composer({
           onClose={() => setShowGif(false)}
         />
       )}
+    </div>
+  );
+}
+
+/** Comments from Nostr on this post's mirrored copy. */
+function NostrComments({ replies }: { replies: NostrReply[] }) {
+  const { data: profiles } = useNostrProfiles([...new Set(replies.map((r) => r.pubkey))]);
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+        <Globe className="h-3.5 w-3.5" /> From Nostr
+      </div>
+      {replies.map((r) => {
+        const p = profiles?.get(r.pubkey);
+        const name = p?.name?.trim() || shortNpub(r.pubkey);
+        return (
+          <div key={r.id} className="flex gap-3">
+            <Link to={`/nostr/${r.pubkey}`} className="shrink-0">
+              {p?.picture ? (
+                <img
+                  src={proxiedImage(p.picture, 32)}
+                  onError={(e) => onProxyError(e.currentTarget, p.picture!)}
+                  referrerPolicy="no-referrer"
+                  alt=""
+                  className="h-8 w-8 rounded-full object-cover"
+                />
+              ) : (
+                <Avatar seed={r.pubkey} name={name} size={32} />
+              )}
+            </Link>
+            <div className="min-w-0 flex-1">
+              <p className="whitespace-pre-wrap break-words text-sm">
+                <Link to={`/nostr/${r.pubkey}`} className="mr-1.5 font-semibold hover:underline">
+                  {name}
+                </Link>
+                <RichText text={r.content} />
+              </p>
+              <div className="mt-1 flex items-center gap-3 text-xs text-ink-muted">
+                <span>{timeAgo(String(r.created_at))}</span>
+                <Link to={`/n/${r.id}?replies=1`} className="hover:text-white">
+                  Reply on Nostr
+                </Link>
+              </div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
