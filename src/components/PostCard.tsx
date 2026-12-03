@@ -83,6 +83,7 @@ export default function PostCard({
         ...chainStats,
         likes: chainStats.likes + (mirror?.likes ?? 0),
         reposts: chainStats.reposts + (mirror?.reposts ?? 0),
+        replies: chainStats.replies + (mirror?.replies.length ?? 0),
       }
     : chainStats;
   const [showLikes, setShowLikes] = useState(false);
@@ -403,6 +404,7 @@ function TextPostCard({
         ...chainStats,
         likes: chainStats.likes + (mirror?.likes ?? 0),
         reposts: chainStats.reposts + (mirror?.reposts ?? 0),
+        replies: chainStats.replies + (mirror?.replies.length ?? 0),
       }
     : chainStats;
   const [showLikes, setShowLikes] = useState(false);

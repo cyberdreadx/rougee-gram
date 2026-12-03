@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { NOSTR_RELAYS, getPool } from "@/lib/nostrFeed";
 import { rougeePostUrl, rougeePostIdFromEvent } from "@/lib/nostrMirror";
 import { resolveNostrPubkey } from "@/lib/nostrLink";
-import { getSigner } from "@/lib/nostrAuth";
+import { getSigner, replyTargetOf } from "@/lib/nostrAuth";
 import type { EventTemplate } from "nostr-tools";
 
 /** Marks a Nostr like that Rougee sent alongside a RougeChain like. It's
@@ -28,6 +28,15 @@ export interface MirrorStats {
   /** Nostr pubkeys of the people who liked / reposted the Nostr copy. */
   likers: string[];
   reposters: string[];
+  /** Comments left on the Nostr copy (direct replies), oldest first. */
+  replies: NostrReply[];
+}
+
+export interface NostrReply {
+  id: string;
+  pubkey: string;
+  content: string;
+  created_at: number;
 }
 
 type Req = { postId: string; author: string; resolve: (s: MirrorStats) => void };
@@ -39,12 +48,12 @@ function flush() {
   const batch = queue;
   queue = [];
   run(batch).catch(() =>
-    batch.forEach((r) => r.resolve({ likes: 0, reposts: 0, likers: [], reposters: [] })),
+    batch.forEach((r) => r.resolve({ likes: 0, reposts: 0, likers: [], reposters: [], replies: [] })),
   );
 }
 
 async function run(batch: Req[]) {
-  const empty: MirrorStats = { likes: 0, reposts: 0, likers: [], reposters: [] };
+  const empty: MirrorStats = { likes: 0, reposts: 0, likers: [], reposters: [], replies: [] };
   // Linked Nostr key per author (cached after the first lookup).
   const authors = [...new Set(batch.map((r) => r.author))];
   const keys = new Map<string, string | null>();
@@ -78,13 +87,23 @@ async function run(batch: Req[]) {
 
   const reacts = await pool.querySync(
     NOSTR_RELAYS,
-    { kinds: [6, 7], "#e": [...postByNote.keys()] },
+    { kinds: [1, 6, 7], "#e": [...postByNote.keys()] },
     { maxWait: 4000 },
   );
   const likers = new Map<string, Set<string>>();
   const counted = new Map<string, Set<string>>(); // Nostr-native likers only
   const reposters = new Map<string, Set<string>>();
+  const replies = new Map<string, Map<string, NostrReply>>();
   for (const e of reacts) {
+    if (e.kind === 1) {
+      // Only direct replies to the copy (not replies to those replies).
+      const to = replyTargetOf(e);
+      const pid = to ? postByNote.get(to) : undefined;
+      if (!pid) continue;
+      if (!replies.has(pid)) replies.set(pid, new Map());
+      replies.get(pid)!.set(e.id, { id: e.id, pubkey: e.pubkey, content: e.content, created_at: e.created_at });
+      continue;
+    }
     if (e.kind === 7 && e.content.trim() === "-") continue; // downvote
     const target = [...e.tags]
       .reverse()
@@ -103,7 +122,8 @@ async function run(batch: Req[]) {
     const l = [...(likers.get(r.postId) ?? [])];
     const rp = [...(reposters.get(r.postId) ?? [])];
     const c = counted.get(r.postId)?.size ?? 0;
-    r.resolve({ likes: c, reposts: rp.length, likers: l, reposters: rp });
+    const rs = [...(replies.get(r.postId)?.values() ?? [])].sort((a, b) => a.created_at - b.created_at);
+    r.resolve({ likes: c, reposts: rp.length, likers: l, reposters: rp, replies: rs });
   }
 }
 
