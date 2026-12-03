@@ -35,8 +35,9 @@ import { useMentionAutocomplete, usePrefetchMentionCandidates } from "@/hooks/us
 import { cn } from "@/lib/utils";
 import { useMirrorStats, type NostrReply } from "@/lib/mirrorStats";
 import { useNostrProfiles } from "@/components/LikesSheet";
-import { useNostrSocial } from "@/hooks/useNostrFeed";
-import { shortNpub } from "@/lib/nostrAuth";
+import { useNostrSocial, useNoteThread } from "@/hooks/useNostrFeed";
+import type { NostrProfile } from "@/lib/nostrFeed";
+import { shortNpub, publishEvent, buildThreadReply } from "@/lib/nostrAuth";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import RichText from "@/components/RichText";
 import type { SocialPost } from "@rougechain/sdk";
@@ -182,7 +183,7 @@ export default function PostDetail() {
                   {comments.map((c) => (
                     <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
                   ))}
-                  {nostrReplies.length > 0 && <NostrComments replies={nostrReplies} />}
+                  {nostrReplies.length > 0 && <NostrComments replies={nostrReplies} note={mirror?.note} />}
                 </div>
               ) : (
                 <p className="py-8 text-center text-sm text-ink-muted">
@@ -542,49 +543,165 @@ function Composer({
   );
 }
 
-/** Comments from Nostr on this post's mirrored copy. */
-function NostrComments({ replies }: { replies: NostrReply[] }) {
+/** Comments from Nostr on this post's mirrored copy, with inline replies. */
+function NostrComments({
+  replies,
+  note,
+}: {
+  replies: NostrReply[];
+  note?: { id: string; pubkey: string };
+}) {
   const { data: profiles } = useNostrProfiles([...new Set(replies.map((r) => r.pubkey))]);
+  // Open every thread when there are only a few comments; otherwise on demand.
+  const autoOpen = replies.length <= 8;
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
         <Globe className="h-3.5 w-3.5" /> From Nostr
       </div>
-      {replies.map((r) => {
-        const p = profiles?.get(r.pubkey);
-        const name = p?.name?.trim() || shortNpub(r.pubkey);
-        return (
-          <div key={r.id} className="flex gap-3">
-            <Link to={`/nostr/${r.pubkey}`} className="shrink-0">
-              {p?.picture ? (
-                <img
-                  src={proxiedImage(p.picture, 32)}
-                  onError={(e) => onProxyError(e.currentTarget, p.picture!)}
-                  referrerPolicy="no-referrer"
-                  alt=""
-                  className="h-8 w-8 rounded-full object-cover"
-                />
-              ) : (
-                <Avatar seed={r.pubkey} name={name} size={32} />
-              )}
-            </Link>
-            <div className="min-w-0 flex-1">
-              <p className="whitespace-pre-wrap break-words text-sm">
-                <Link to={`/nostr/${r.pubkey}`} className="mr-1.5 font-semibold hover:underline">
-                  {name}
-                </Link>
-                <RichText text={r.content} />
-              </p>
-              <div className="mt-1 flex items-center gap-3 text-xs text-ink-muted">
-                <span>{timeAgo(String(r.created_at))}</span>
-                <Link to={`/n/${r.id}?replies=1`} className="hover:text-white">
-                  Reply on Nostr
-                </Link>
-              </div>
-            </div>
+      {replies.map((r) => (
+        <NostrCommentRow
+          key={r.id}
+          reply={r}
+          profile={profiles?.get(r.pubkey)}
+          root={note}
+          autoOpen={autoOpen}
+        />
+      ))}
+    </div>
+  );
+}
+
+function NostrAvatar({ pubkey, name, picture, size }: { pubkey: string; name: string; picture?: string; size: number }) {
+  return picture ? (
+    <img
+      src={proxiedImage(picture, size)}
+      onError={(e) => onProxyError(e.currentTarget, picture)}
+      referrerPolicy="no-referrer"
+      alt=""
+      style={{ width: size, height: size }}
+      className="rounded-full object-cover"
+    />
+  ) : (
+    <Avatar seed={pubkey} name={name} size={size} />
+  );
+}
+
+function NostrCommentRow({
+  reply: r,
+  profile: p,
+  root,
+  autoOpen,
+}: {
+  reply: NostrReply;
+  profile?: NostrProfile;
+  root?: { id: string; pubkey: string };
+  autoOpen: boolean;
+}) {
+  const { address, publicKey } = useAuth();
+  const { toast } = useToast();
+  const [showThread, setShowThread] = useState(autoOpen);
+  const [composing, setComposing] = useState(false);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  // Replies you sent this session, shown until the relays echo them back.
+  const [mine, setMine] = useState<{ id: string; content: string; created_at: number; pubkey: string }[]>([]);
+  const { replies: thread, profiles } = useNoteThread(r.id, showThread);
+  const name = p?.name?.trim() || shortNpub(r.pubkey);
+
+  async function send() {
+    const body = text.trim();
+    if (!body || sending || !root) return;
+    setSending(true);
+    try {
+      const ev = await publishEvent(address || "anon", buildThreadReply(root, { id: r.id, pubkey: r.pubkey }, body));
+      setMine((m) => [...m, { id: ev.id, content: ev.content, created_at: ev.created_at, pubkey: ev.pubkey }]);
+      setText("");
+      setComposing(false);
+      setShowThread(true);
+    } catch {
+      toast("Couldn't send — no Nostr relay accepted it. Try again.", "error");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const shown = [
+    ...thread.map((e) => ({ id: e.id, content: e.content, created_at: e.created_at, pubkey: e.pubkey })),
+    ...mine.filter((m) => !thread.some((e) => e.id === m.id)),
+  ];
+
+  return (
+    <div className="flex gap-3">
+      <Link to={`/nostr/${r.pubkey}`} className="shrink-0">
+        <NostrAvatar pubkey={r.pubkey} name={name} picture={p?.picture} size={32} />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <p className="whitespace-pre-wrap break-words text-sm">
+          <Link to={`/nostr/${r.pubkey}`} className="mr-1.5 font-semibold hover:underline">
+            {name}
+          </Link>
+          <RichText text={r.content} />
+        </p>
+        <div className="mt-1 flex items-center gap-3 text-xs text-ink-muted">
+          <span>{timeAgo(String(r.created_at))}</span>
+          {root && publicKey && (
+            <button className="font-semibold hover:text-white" onClick={() => setComposing((c) => !c)}>
+              Reply
+            </button>
+          )}
+          {!showThread && (
+            <button className="hover:text-white" onClick={() => setShowThread(true)}>
+              View replies
+            </button>
+          )}
+        </div>
+
+        {shown.length > 0 && (
+          <div className="mt-3 space-y-3 border-l border-ink-border pl-3">
+            {shown.map((t) => {
+              const tp = profiles.get(t.pubkey);
+              const tn = tp?.name?.trim() || (mine.some((m) => m.id === t.id) ? "You" : shortNpub(t.pubkey));
+              return (
+                <div key={t.id} className="flex gap-2">
+                  <Link to={`/nostr/${t.pubkey}`} className="shrink-0">
+                    <NostrAvatar pubkey={t.pubkey} name={tn} picture={tp?.picture} size={24} />
+                  </Link>
+                  <div className="min-w-0 flex-1">
+                    <p className="whitespace-pre-wrap break-words text-sm">
+                      <span className="mr-1.5 font-semibold">{tn}</span>
+                      <RichText text={t.content} />
+                    </p>
+                    <span className="text-xs text-ink-muted">{timeAgo(String(t.created_at))}</span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        );
-      })}
+        )}
+
+        {composing && (
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              className="input min-w-0 flex-1 py-2 text-sm"
+              placeholder={`Reply to ${name}…`}
+              value={text}
+              autoFocus
+              maxLength={2000}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && send()}
+            />
+            <button
+              className="btn-primary flex h-9 w-9 shrink-0 items-center justify-center p-0"
+              onClick={send}
+              disabled={sending || !text.trim()}
+              aria-label="Send reply"
+            >
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

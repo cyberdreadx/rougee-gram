@@ -30,6 +30,8 @@ export interface MirrorStats {
   reposters: string[];
   /** Comments left on the Nostr copy (direct replies), oldest first. */
   replies: NostrReply[];
+  /** The Nostr copy itself (thread root for replying), when found. */
+  note?: { id: string; pubkey: string };
 }
 
 export interface NostrReply {
@@ -75,12 +77,15 @@ async function run(batch: Req[]) {
   );
   // Mirror note id(s) per post, authored by that post author's own key.
   const notesByPost = new Map<string, string[]>();
+  const firstNote = new Map<string, { id: string; pubkey: string; at: number }>();
   const postByNote = new Map<string, string>();
   for (const n of notes) {
     const pid = rougeePostIdFromEvent(n);
     const req = pid && wanted.find((r) => r.postId === pid);
     if (!req || keys.get(req.author) !== n.pubkey) continue;
     notesByPost.set(pid, [...(notesByPost.get(pid) ?? []), n.id]);
+    const cur = firstNote.get(pid);
+    if (!cur || n.created_at < cur.at) firstNote.set(pid, { id: n.id, pubkey: n.pubkey, at: n.created_at });
     postByNote.set(n.id, pid);
   }
   if (!postByNote.size) return batch.forEach((r) => r.resolve(empty));
@@ -123,7 +128,15 @@ async function run(batch: Req[]) {
     const rp = [...(reposters.get(r.postId) ?? [])];
     const c = counted.get(r.postId)?.size ?? 0;
     const rs = [...(replies.get(r.postId)?.values() ?? [])].sort((a, b) => a.created_at - b.created_at);
-    r.resolve({ likes: c, reposts: rp.length, likers: l, reposters: rp, replies: rs });
+    const fn = firstNote.get(r.postId);
+    r.resolve({
+      likes: c,
+      reposts: rp.length,
+      likers: l,
+      reposters: rp,
+      replies: rs,
+      note: fn ? { id: fn.id, pubkey: fn.pubkey } : undefined,
+    });
   }
 }
 
