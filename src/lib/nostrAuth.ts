@@ -182,6 +182,29 @@ export function buildReply(
   };
 }
 
+/**
+ * A reply inside a thread (NIP-10 root + reply markers): answers `parent`,
+ * which sits under `root`. Tags both authors so each gets notified.
+ */
+export function buildThreadReply(
+  root: { id: string; pubkey: string },
+  parent: { id: string; pubkey: string },
+  text: string,
+  relayHint = NOSTR_RELAYS[0],
+): EventTemplate {
+  const ps = [...new Set([parent.pubkey, root.pubkey])];
+  return {
+    kind: 1,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [
+      ["e", root.id, relayHint, "root"],
+      ["e", parent.id, relayHint, "reply"],
+      ...ps.map((p) => ["p", p]),
+    ],
+    content: text.trim(),
+  };
+}
+
 const metaKey = (pubkey: string) => `rougee_nostr_meta_${pubkey}`;
 
 /**
