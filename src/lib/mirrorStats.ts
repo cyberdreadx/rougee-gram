@@ -30,6 +30,8 @@ export interface MirrorStats {
   reposters: string[];
   /** Comments left on the Nostr copy (direct replies), oldest first. */
   replies: NostrReply[];
+  /** Every reply in the Nostr conversation (comments + replies to them). */
+  threadReplies: number;
   /** The Nostr copy itself (thread root for replying), when found. */
   note?: { id: string; pubkey: string };
 }
@@ -50,12 +52,21 @@ function flush() {
   const batch = queue;
   queue = [];
   run(batch).catch(() =>
-    batch.forEach((r) => r.resolve({ likes: 0, reposts: 0, likers: [], reposters: [], replies: [] })),
+    batch.forEach((r) =>
+      r.resolve({ likes: 0, reposts: 0, likers: [], reposters: [], replies: [], threadReplies: 0 }),
+    ),
   );
 }
 
 async function run(batch: Req[]) {
-  const empty: MirrorStats = { likes: 0, reposts: 0, likers: [], reposters: [], replies: [] };
+  const empty: MirrorStats = {
+    likes: 0,
+    reposts: 0,
+    likers: [],
+    reposters: [],
+    replies: [],
+    threadReplies: 0,
+  };
   // Linked Nostr key per author (cached after the first lookup).
   const authors = [...new Set(batch.map((r) => r.author))];
   const keys = new Map<string, string | null>();
@@ -99,8 +110,17 @@ async function run(batch: Req[]) {
   const counted = new Map<string, Set<string>>(); // Nostr-native likers only
   const reposters = new Map<string, Set<string>>();
   const replies = new Map<string, Map<string, NostrReply>>();
+  const threadIds = new Map<string, Set<string>>(); // every reply tagging the copy
   for (const e of reacts) {
     if (e.kind === 1) {
+      // NIP-10 replies at any depth tag the thread root, so all of them land here.
+      const rootPid = e.tags
+        .filter((t) => t[0] === "e" && postByNote.has(t[1]))
+        .map((t) => postByNote.get(t[1])!)[0];
+      if (rootPid) {
+        if (!threadIds.has(rootPid)) threadIds.set(rootPid, new Set());
+        threadIds.get(rootPid)!.add(e.id);
+      }
       // Only direct replies to the copy (not replies to those replies).
       const to = replyTargetOf(e);
       const pid = to ? postByNote.get(to) : undefined;
@@ -135,6 +155,7 @@ async function run(batch: Req[]) {
       likers: l,
       reposters: rp,
       replies: rs,
+      threadReplies: threadIds.get(r.postId)?.size ?? 0,
       note: fn ? { id: fn.id, pubkey: fn.pubkey } : undefined,
     });
   }
