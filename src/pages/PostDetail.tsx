@@ -398,7 +398,7 @@ function Composer({
   }
 
   return (
-    <div className="fixed inset-x-0 bottom-[var(--bottom-nav-h)] z-20 border-t border-ink-border bg-ink/95 p-3 backdrop-blur md:sticky md:bottom-0 md:mt-2">
+    <div className="above-nav fixed inset-x-0 z-20 border-t border-ink-border bg-ink/95 p-3 backdrop-blur md:sticky md:bottom-0 md:mt-2">
       <div className="mx-auto max-w-[620px]">
         {/* replying-to banner */}
         {replyTo && (
