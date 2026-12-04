@@ -5,6 +5,7 @@
  * everything newer than the last time the Activity page was opened, persisted
  * per pubkey so the badge survives reloads.
  */
+import { isLikelySpam } from "./spam";
 import type { Event } from "nostr-tools";
 import { NOSTR_RELAYS, getPool, parseProfile, type NostrProfile } from "./nostrFeed";
 import { getSigner, replyTargetOf } from "./nostrAuth";
@@ -23,6 +24,8 @@ export interface NostrNotification {
   targetKind?: number;
   /** True when the event acted on is itself a reply (i.e. your comment). */
   targetIsReply?: boolean;
+  /** A reply that looks like a scam/spam bot (see lib/spam). */
+  spam?: boolean;
   created_at: number;
   profile?: NostrProfile;
 }
@@ -37,7 +40,10 @@ const profiles = new Map<string, NostrProfile>();
 
 const listeners = new Set<() => void>();
 const readKey = (pk: string) => `rougee_nostr_notif_read_${pk}`;
-const unreadCount = () => items.filter((n) => n.created_at > lastRead).length;
+const unreadCount = () => items.filter((n) => n.created_at > lastRead && !n.spam).length;
+
+const replySpam = (content: string | undefined, name: string | undefined) =>
+  content !== undefined && isLikelySpam({ content, name });
 
 let snapshot: { items: NostrNotification[]; unread: number } = { items, unread: 0 };
 const refresh = () => {
@@ -124,6 +130,7 @@ export async function startNostrNotifications(owner: string): Promise<void> {
         targetIsReply: targetEventId ? targetIsReply.get(targetEventId) : undefined,
         created_at: ev.created_at,
         profile: profiles.get(ev.pubkey),
+        spam: ev.kind === 1 && replySpam(ev.content, profiles.get(ev.pubkey)?.name),
       },
       ...items,
     ]
@@ -181,7 +188,11 @@ export async function startNostrNotifications(owner: string): Promise<void> {
         }
       }
       if (changed) {
-        items = items.map((n) => (n.profile ? n : { ...n, profile: profiles.get(n.fromPubkey) }));
+        items = items.map((n) => {
+          if (n.profile) return n;
+          const profile = profiles.get(n.fromPubkey);
+          return { ...n, profile, spam: n.type === "reply" && replySpam(n.content, profile?.name) };
+        });
         refresh();
       }
     } catch {

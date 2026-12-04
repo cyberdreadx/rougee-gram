@@ -36,6 +36,8 @@ import { cn } from "@/lib/utils";
 import { useMirrorStats, type NostrReply } from "@/lib/mirrorStats";
 import { useNostrProfiles } from "@/components/LikesSheet";
 import { useNostrSocial, useNoteThread } from "@/hooks/useNostrFeed";
+import { setBlock } from "@/lib/nostrSocial";
+import { isLikelySpam } from "@/lib/spam";
 import type { NostrProfile } from "@/lib/nostrFeed";
 import { shortNpub, publishEvent, buildThreadReply } from "@/lib/nostrAuth";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
@@ -79,6 +81,7 @@ export default function PostDetail() {
   const { data: mirror } = useMirrorStats(postId ?? "", data?.post?.author_pubkey);
   const { mutes } = useNostrSocial();
   const nostrReplies = (mirror?.replies ?? []).filter((r) => !mutes.has(r.pubkey)); // hide blocked
+  const nostrSpam = (mirror?.spamReplies ?? []).filter((r) => !mutes.has(r.pubkey));
   const ancestors = useAncestors(data?.post);
   const opts = data?.post ? postOptions(decodeBody(data.post.body)) : null;
   const noComments = opts?.noComments ?? false;
@@ -178,12 +181,14 @@ export default function PostDetail() {
                 <div className="py-8 text-center">
                   <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
                 </div>
-              ) : comments.length > 0 || nostrReplies.length > 0 ? (
+              ) : comments.length > 0 || nostrReplies.length > 0 || nostrSpam.length > 0 ? (
                 <div className="space-y-4 py-2">
                   {comments.map((c) => (
                     <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
                   ))}
-                  {nostrReplies.length > 0 && <NostrComments replies={nostrReplies} note={mirror?.note} />}
+                  {(nostrReplies.length > 0 || nostrSpam.length > 0) && (
+                    <NostrComments replies={nostrReplies} spam={nostrSpam} note={mirror?.note} />
+                  )}
                 </div>
               ) : (
                 <p className="py-8 text-center text-sm text-ink-muted">
@@ -546,12 +551,15 @@ function Composer({
 /** Comments from Nostr on this post's mirrored copy, with inline replies. */
 function NostrComments({
   replies,
+  spam,
   note,
 }: {
   replies: NostrReply[];
+  spam: NostrReply[];
   note?: { id: string; pubkey: string };
 }) {
-  const { data: profiles } = useNostrProfiles([...new Set(replies.map((r) => r.pubkey))]);
+  const [showSpam, setShowSpam] = useState(false);
+  const { data: profiles } = useNostrProfiles([...new Set([...replies, ...spam].map((r) => r.pubkey))]);
   // Open every thread when there are only a few comments; otherwise on demand.
   const autoOpen = replies.length <= 8;
   return (
@@ -568,6 +576,17 @@ function NostrComments({
           autoOpen={autoOpen}
         />
       ))}
+      {showSpam &&
+        spam.map((r) => (
+          <div key={r.id} className="opacity-50">
+            <NostrCommentRow reply={r} profile={profiles?.get(r.pubkey)} root={note} autoOpen={false} />
+          </div>
+        ))}
+      {spam.length > 0 && (
+        <button className="text-xs text-ink-muted hover:text-white" onClick={() => setShowSpam((v) => !v)}>
+          {showSpam ? "Hide likely spam" : `${spam.length} hidden as likely spam · Show`}
+        </button>
+      )}
     </div>
   );
 }
@@ -627,7 +646,9 @@ function NostrCommentRow({
   }
 
   const shown = [
-    ...thread.map((e) => ({ id: e.id, content: e.content, created_at: e.created_at, pubkey: e.pubkey })),
+    ...thread
+      .filter((e) => !isLikelySpam({ content: e.content, name: profiles.get(e.pubkey)?.name }))
+      .map((e) => ({ id: e.id, content: e.content, created_at: e.created_at, pubkey: e.pubkey })),
     ...mine.filter((m) => !thread.some((e) => e.id === m.id)),
   ];
 
@@ -653,6 +674,17 @@ function NostrCommentRow({
           {!showThread && (
             <button className="hover:text-white" onClick={() => setShowThread(true)}>
               View replies
+            </button>
+          )}
+          {publicKey && (
+            <button
+              className="hover:text-rose-400"
+              onClick={async () => {
+                await setBlock(address || "anon", r.pubkey, true);
+                toast(`Blocked ${name}`, "success");
+              }}
+            >
+              Block
             </button>
           )}
         </div>
