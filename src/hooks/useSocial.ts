@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAfterFirstPaint } from "@/lib/idle";
 import { mirrorLike } from "@/lib/mirrorStats";
 import { resolveNostrPubkey } from "@/lib/nostrLink";
 import { setFollow as setNostrFollow } from "@/lib/nostrSocial";
@@ -442,8 +443,10 @@ export function useTip() {
 
 /** Per-post tip total + tippers (from the tips-ledger Worker). */
 export function usePostTips(postId: string) {
+  const idle = useAfterFirstPaint();
   return useQuery({
     queryKey: qk.postTips(postId),
+    enabled: idle,
     queryFn: () => getPostTips(postId),
     staleTime: 60_000,
   });
@@ -491,8 +494,10 @@ export function usePostLikers(postId: string, limit = 3) {
 
 /** Per-post share count (from the share-counter Worker). */
 export function useShareCount(postId: string) {
+  const idle = useAfterFirstPaint();
   return useQuery({
     queryKey: qk.shares(postId),
+    enabled: idle,
     queryFn: () => getShareCount(postId),
     staleTime: 60_000,
   });

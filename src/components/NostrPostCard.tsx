@@ -55,8 +55,11 @@ const NOSTR_CLAMP = 280;
 export default function NostrPostCard({
   post,
   defaultShowComments = false,
+  priority = false,
 }: {
   post: FeedPost;
+  /** One of the first posts on screen: load its photo immediately. */
+  priority?: boolean;
   /** Open the replies section on mount (e.g. arriving from a reply notification). */
   defaultShowComments?: boolean;
 }) {
@@ -353,6 +356,7 @@ export default function NostrPostCard({
       {images.length === 1 && (
         <IgPhoto
           url={images[0]}
+          priority={priority}
           onOpen={() => setLightbox(images[0])}
           onBroken={() => setBrokenImgs((prev) => new Set(prev).add(images[0]))}
         />
@@ -583,7 +587,17 @@ function MediaUnavailable({ href, label }: { href: string; label: string }) {
 const clampRatio = (r: number) => Math.min(1.91, Math.max(0.8, r));
 
 /** A single Nostr photo, full width, framed like an Instagram post. */
-function IgPhoto({ url, onOpen, onBroken }: { url: string; onOpen: () => void; onBroken: () => void }) {
+function IgPhoto({
+  url,
+  onOpen,
+  onBroken,
+  priority,
+}: {
+  url: string;
+  onOpen: () => void;
+  onBroken: () => void;
+  priority?: boolean;
+}) {
   // 4:5 until the photo loads (holds space so the feed doesn't jump), then its
   // own ratio within Instagram's range; anything beyond is cropped (cover).
   const [ratio, setRatio] = useState<number | null>(null);
@@ -596,7 +610,9 @@ function IgPhoto({ url, onOpen, onBroken }: { url: string; onOpen: () => void; o
         src={proxiedImage(url, 600)}
         referrerPolicy="no-referrer"
         alt=""
-        loading="lazy"
+        loading={priority ? "eager" : "lazy"}
+        // @ts-expect-error -- fetchpriority is valid HTML; React 18 types lag behind
+        fetchpriority={priority ? "high" : undefined}
         decoding="async"
         onClick={onOpen}
         onLoad={(e) => {

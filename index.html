@@ -18,10 +18,11 @@
     <link rel="preconnect" href="https://gateway.pinata.cloud" crossorigin />
     <link rel="dns-prefetch" href="https://videodelivery.net" />
     <link rel="dns-prefetch" href="https://cloudflarestream.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Bebas+Neue&family=Pacifico&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Fonts load without blocking the first paint (text shows in the system
+         font and swaps when Inter arrives). -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Bebas+Neue&family=Pacifico&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Bebas+Neue&family=Pacifico&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Bebas+Neue&family=Pacifico&display=swap" /></noscript>
     <meta
       name="description"
       content="RouGee — a decentralized, un-deplatformable photo network on RougeChain. No shadowbans. No disabled accounts. Just your keys and your pictures."

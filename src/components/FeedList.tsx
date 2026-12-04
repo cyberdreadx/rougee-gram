@@ -144,10 +144,12 @@ function FeedBody({
   );
 
   const renderPost = (post: FeedPost, index: number) => {
+    // The first two posts are what's on screen at open: their photos load first.
+    const priority = index < 2;
     const card = isNostrPost(post) ? (
-      <NostrPostCard post={post} />
+      <NostrPostCard post={post} priority={priority} />
     ) : (
-      <PostCard post={post} />
+      <PostCard post={post} priority={priority} />
     );
     return (
       <ApproachAnchor key={post.id} index={index} onApproach={onApproach}>

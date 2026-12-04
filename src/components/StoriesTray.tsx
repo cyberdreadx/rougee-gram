@@ -9,7 +9,7 @@ import {
   groupHasUnseen,
   type StoryGroup,
 } from "@/hooks/useStories";
-import { useCreatePost } from "./CreatePost";
+import { useCreatePost } from "./CreatePostContext";
 import { displayName } from "@/lib/profile";
 import Avatar from "./Avatar";
 import StoryViewer from "./StoryViewer";
