@@ -63,7 +63,7 @@ export function prefetchPostMedia(post: FeedPost): void {
     // Warm the same resized URL the card will request (see NostrPostCard).
     const imgs = post.nostr?.images ?? [];
     const first = imgs[0];
-    if (first) warmImageUrl(proxiedImage(first, imgs.length === 1 ? 600 : 300) ?? first);
+    if (first) warmImageUrl(proxiedImage(first, 600) ?? first);
     return;
   }
   const d = decodeBody(post.body);
