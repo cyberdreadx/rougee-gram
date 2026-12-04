@@ -189,6 +189,38 @@ export default function NostrPostCard({
   const images = n.images.slice(0, 4).filter((u) => !brokenImgs.has(u)); // drop ones that 404 / aren't images
   const following = follows.has(n.pubkey);
   const videos = n.videos.slice(0, 2);
+  // Posts with photos/video read like Instagram: media first, caption below.
+  const hasMedia = images.length > 0 || videos.length > 0;
+  const textBlock = (
+    <>
+      {post.body.trim() && (
+        <>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
+            {hasMedia && <span className="mr-1.5 font-semibold">{n.name}</span>}
+            <RichText text={bodyLong && !expanded ? post.body.slice(0, NOSTR_CLAMP).trimEnd() : post.body} />
+            {bodyLong &&
+              (expanded ? (
+                <>
+                  {" "}
+                  <button className="text-ink-muted hover:underline" onClick={() => setExpanded(false)}>
+                    {t("common.less")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  …{" "}
+                  <button className="text-ink-muted hover:underline" onClick={() => setExpanded(true)}>
+                    {t("common.more")}
+                  </button>
+                </>
+              ))}
+          </p>
+          <TranslateText text={post.body} className="mt-1" />
+        </>
+      )}
+    </>
+  );
+
   const likeCount = Math.max(
     n.likeCount ?? 0,
     acted?.liked ? (likeBase !== null ? likeBase + 1 : 1) : 0,
@@ -291,31 +323,7 @@ export default function NostrPostCard({
         </div>
       </div>
 
-      {/* text — clamped with a more/less toggle (Nostr notes can be very long) */}
-      {post.body.trim() && (
-        <>
-          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
-            <RichText text={bodyLong && !expanded ? post.body.slice(0, NOSTR_CLAMP).trimEnd() : post.body} />
-            {bodyLong &&
-              (expanded ? (
-                <>
-                  {" "}
-                  <button className="text-ink-muted hover:underline" onClick={() => setExpanded(false)}>
-                    {t("common.less")}
-                  </button>
-                </>
-              ) : (
-                <>
-                  …{" "}
-                  <button className="text-ink-muted hover:underline" onClick={() => setExpanded(true)}>
-                    {t("common.more")}
-                  </button>
-                </>
-              ))}
-          </p>
-          <TranslateText text={post.body} className="mt-1" />
-        </>
-      )}
+      {!hasMedia && textBlock}
 
       {/* Every image failed and there's no text or video: say so instead of
           leaving an empty card. */}
@@ -337,37 +345,20 @@ export default function NostrPostCard({
         />
       ))}
 
-      {/* images */}
-      {images.length > 0 && (
-        <div
-          className={
-            "mt-3 overflow-hidden rounded-xl " +
-            (images.length === 1 ? "" : "grid grid-cols-2 gap-0.5")
-          }
-        >
-          {images.map((url) => (
-            <img
-              key={url}
-              src={proxiedImage(url, images.length === 1 ? 600 : 300)}
-              referrerPolicy="no-referrer"
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onClick={() => setLightbox(url)}
-              onError={(e) =>
-                onProxyError(e.currentTarget, url) ||
-                setBrokenImgs((prev) => new Set(prev).add(url))
-              }
-              onLoad={(e) => e.currentTarget.classList.remove("min-h-[16rem]", "bg-white/5")}
-              className={
-                "w-full cursor-zoom-in object-cover " +
-                // Hold space until a lone image loads, so the feed doesn't
-                // collapse and pull far more posts into view than it shows.
-                (images.length === 1 ? "max-h-[70vh] min-h-[16rem] bg-white/5" : "aspect-square")
-              }
-            />
-          ))}
-        </div>
+      {/* images — Instagram-style: one photo full width, several as a swipeable carousel */}
+      {images.length === 1 && (
+        <IgPhoto
+          url={images[0]}
+          onOpen={() => setLightbox(images[0])}
+          onBroken={() => setBrokenImgs((prev) => new Set(prev).add(images[0]))}
+        />
+      )}
+      {images.length > 1 && (
+        <NostrCarousel
+          urls={images}
+          onOpen={setLightbox}
+          onBroken={(u) => setBrokenImgs((prev) => new Set(prev).add(u))}
+        />
       )}
 
       {/* actions — published to Nostr with the viewer's own key */}
@@ -423,6 +414,9 @@ export default function NostrPostCard({
           <ExternalLink className="h-3.5 w-3.5" /> View on Nostr
         </a>
       </div>
+
+      {/* caption under the media, Instagram-style */}
+      {hasMedia && textBlock}
 
       {/* comments (Nostr replies) */}
       {showComments && (
@@ -546,8 +540,8 @@ function NostrVideo({
   if (failed) return <MediaUnavailable href={noteUrl} label="Video couldn't load" />;
   return (
     <div
-      className="relative mt-3 w-full overflow-hidden rounded-xl bg-black"
-      style={{ aspectRatio: ar ?? 16 / 9, maxHeight: "70vh" }}
+      className="relative -mx-4 mt-3 w-[calc(100%+2rem)] overflow-hidden bg-black sm:mx-0 sm:w-full sm:rounded-xl"
+      style={{ aspectRatio: ar ?? 16 / 9, maxHeight: "85vh" }}
       // <video> errors don't bubble, but React delivers them in the capture phase.
       onErrorCapture={(e) => {
         if ((e.target as HTMLElement).tagName === "VIDEO") setFailed(true);
@@ -578,5 +572,83 @@ function MediaUnavailable({ href, label }: { href: string; label: string }) {
       <ImageOff className="h-4 w-4" />
       {label} · open on Nostr
     </a>
+  );
+}
+
+/** Clamp a photo's ratio to Instagram's feed range: 4:5 portrait … 1.91:1 landscape. */
+const clampRatio = (r: number) => Math.min(1.91, Math.max(0.8, r));
+
+/** A single Nostr photo, full width, framed like an Instagram post. */
+function IgPhoto({ url, onOpen, onBroken }: { url: string; onOpen: () => void; onBroken: () => void }) {
+  // 4:5 until the photo loads (holds space so the feed doesn't jump), then its
+  // own ratio within Instagram's range; anything beyond is cropped (cover).
+  const [ratio, setRatio] = useState<number | null>(null);
+  return (
+    <div
+      className="-mx-4 mt-3 overflow-hidden bg-white/5 sm:mx-0 sm:rounded-xl"
+      style={{ aspectRatio: ratio ? `${clampRatio(ratio)}` : "4 / 5" }}
+    >
+      <img
+        src={proxiedImage(url, 600)}
+        referrerPolicy="no-referrer"
+        alt=""
+        loading="lazy"
+        decoding="async"
+        onClick={onOpen}
+        onLoad={(e) => {
+          const im = e.currentTarget;
+          if (im.naturalWidth && im.naturalHeight) setRatio(im.naturalWidth / im.naturalHeight);
+        }}
+        onError={(e) => onProxyError(e.currentTarget, url) || onBroken()}
+        className="h-full w-full cursor-zoom-in object-cover"
+      />
+    </div>
+  );
+}
+
+/** Several Nostr photos as a swipeable 4:5 carousel with a 1/N counter and dots. */
+function NostrCarousel({
+  urls,
+  onOpen,
+  onBroken,
+}: {
+  urls: string[];
+  onOpen: (url: string) => void;
+  onBroken: (url: string) => void;
+}) {
+  const [idx, setIdx] = useState(0);
+  return (
+    <div className="relative -mx-4 mt-3 overflow-hidden bg-black sm:mx-0 sm:rounded-xl" style={{ aspectRatio: "4 / 5" }}>
+      <div
+        className="hide-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.clientWidth) setIdx(Math.round(el.scrollLeft / el.clientWidth));
+        }}
+      >
+        {urls.map((url, i) => (
+          <div key={url} className="h-full w-full flex-shrink-0 snap-center">
+            <img
+              src={proxiedImage(url, 600)}
+              referrerPolicy="no-referrer"
+              alt=""
+              loading={i === 0 ? "eager" : "lazy"}
+              decoding="async"
+              onClick={() => onOpen(url)}
+              onError={(e) => onProxyError(e.currentTarget, url) || onBroken(url)}
+              className="h-full w-full cursor-zoom-in object-cover"
+            />
+          </div>
+        ))}
+      </div>
+      <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white backdrop-blur">
+        {idx + 1}/{urls.length}
+      </span>
+      <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1">
+        {urls.map((u, i) => (
+          <span key={u} className={cn("h-1.5 w-1.5 rounded-full", i === idx ? "bg-white" : "bg-white/40")} />
+        ))}
+      </div>
+    </div>
   );
 }
