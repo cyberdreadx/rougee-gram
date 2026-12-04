@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Music2, Plus, ExternalLink, Loader2 } from "lucide-react";
 import { useSoundTrack, useSoundReels, useTrackArtist } from "@/hooks/useSounds";
 import { usePost } from "@/hooks/useSocial";
-import { useCreatePost } from "@/components/CreatePost";
+import { useCreatePost } from "@/components/CreatePostContext";
 import { decodeBody } from "@/lib/envelope";
 import { soundsEnabled } from "@/lib/sounds";
 import MediaImage from "@/components/MediaImage";

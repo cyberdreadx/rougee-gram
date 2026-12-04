@@ -1,30 +1,34 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "./store/auth";
 import Layout from "./components/Layout";
 import Onboarding from "./pages/Onboarding";
 import Unlock from "./pages/Unlock";
-import PostGate from "./pages/PostGate";
 import Home from "./pages/Home";
-import Explore from "./pages/Explore";
-import Reels from "./pages/Reels";
-import Activity from "./pages/Activity";
-import Messages from "./pages/Messages";
-import Chat from "./pages/Chat";
-import Profile from "./pages/Profile";
-import NostrProfile from "./pages/NostrProfile";
-import PostDetail from "./pages/PostDetail";
-import NostrPost from "./pages/NostrPost";
-import OpenNostr from "./pages/OpenNostr";
-import AnnounceApp from "./pages/AnnounceApp";
-import SoundPage from "./pages/SoundPage";
-import SoundsPage from "./pages/SoundsPage";
-import Settings from "./pages/Settings";
 import Splash from "./components/Splash";
 import Tutorial from "./components/Tutorial";
 import HandleRoute from "./components/HandleRoute";
 import { DMS_ENABLED } from "./lib/features";
-import TagPage from "./pages/TagPage";
-import LocationPage from "./pages/LocationPage";
+
+// Screens other than Home load on demand, so the first paint ships only what
+// the feed needs (the whole app used to be one ~1 MB bundle).
+const Explore = lazy(() => import("./pages/Explore"));
+const Reels = lazy(() => import("./pages/Reels"));
+const Activity = lazy(() => import("./pages/Activity"));
+const Messages = lazy(() => import("./pages/Messages"));
+const Chat = lazy(() => import("./pages/Chat"));
+const Profile = lazy(() => import("./pages/Profile"));
+const NostrProfile = lazy(() => import("./pages/NostrProfile"));
+const PostDetail = lazy(() => import("./pages/PostDetail"));
+const NostrPost = lazy(() => import("./pages/NostrPost"));
+const OpenNostr = lazy(() => import("./pages/OpenNostr"));
+const AnnounceApp = lazy(() => import("./pages/AnnounceApp"));
+const SoundPage = lazy(() => import("./pages/SoundPage"));
+const SoundsPage = lazy(() => import("./pages/SoundsPage"));
+const Settings = lazy(() => import("./pages/Settings"));
+const TagPage = lazy(() => import("./pages/TagPage"));
+const LocationPage = lazy(() => import("./pages/LocationPage"));
+const PostGate = lazy(() => import("./pages/PostGate"));
 
 export default function App() {
   const { status } = useAuth();
@@ -36,13 +40,19 @@ export default function App() {
   // /p/:id, so finishing signup from there lands on the real post.
   if (status === "onboarding" || status === "locked") {
     const sharedPost = pathname.match(/^\/p\/([^/]+)/)?.[1];
-    if (sharedPost) return <PostGate postId={sharedPost} />;
+    if (sharedPost)
+      return (
+        <Suspense fallback={<Splash />}>
+          <PostGate postId={sharedPost} />
+        </Suspense>
+      );
   }
   if (status === "onboarding") return <Onboarding />;
   if (status === "locked") return <Unlock />;
 
   return (
     <Layout>
+      <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/explore" element={<Explore />} />
@@ -66,7 +76,17 @@ export default function App() {
         <Route path="/:handle" element={<HandleRoute />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       <Tutorial />
     </Layout>
+  );
+}
+
+/** Shown for the moment a screen's code is loading. */
+function RouteFallback() {
+  return (
+    <div className="flex justify-center py-16">
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-ink-border border-t-rouge-500" />
+    </div>
   );
 }

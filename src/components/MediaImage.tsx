@@ -14,11 +14,13 @@ interface Props {
   style?: React.CSSProperties;
   /** Display width hint (px) — requests a resized variant for small cells. */
   width?: number;
+  /** Above-the-fold image: load now at high priority instead of lazily. */
+  priority?: boolean;
 }
 
 /** Resolves a media reference (ipfs://… / local://…) and renders it with a
  *  loading skeleton and a graceful "unavailable" fallback. */
-export default function MediaImage({ refUri, alt, className, rounded, style, width }: Props) {
+export default function MediaImage({ refUri, alt, className, rounded, style, width, priority }: Props) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
@@ -89,7 +91,9 @@ export default function MediaImage({ refUri, alt, className, rounded, style, wid
     <img
       src={url}
       alt={alt ?? ""}
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
+      // @ts-expect-error -- fetchpriority is valid HTML; React 18 types lag behind
+      fetchpriority={priority ? "high" : undefined}
       decoding="async"
       onError={() => setState("error")}
       className={cn("block", rounded && "rounded-2xl", className)}

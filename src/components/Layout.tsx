@@ -5,7 +5,7 @@ import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { Home, Compass, Search, PlusSquare, Settings, LogOut, Film, Heart, Send } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/store/auth";
-import { CreatePostProvider, useCreatePost } from "./CreatePost";
+import { CreatePostProvider, useCreatePost } from "./CreatePostContext";
 import Logo from "./Logo";
 import Avatar from "./Avatar";
 import WhoToFollow from "./WhoToFollow";

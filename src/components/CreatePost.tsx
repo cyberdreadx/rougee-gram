@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -70,59 +62,15 @@ import SoundPicker from "./SoundPicker";
 import ReelMusicPreview from "./ReelMusicPreview";
 import PhotoEditor from "./PhotoEditor";
 import LocationAutocomplete from "./LocationAutocomplete";
-import BoostModal from "./BoostModal";
 import { promoteEnabled } from "@/lib/promote";
 import { cn } from "@/lib/utils";
 
-type CreateMode = "post" | "text" | "story" | "reel";
+export type CreateMode = "post" | "text" | "story" | "reel";
 
 /** Max posts in a single thread (matches X's cap). */
 const THREAD_MAX = 25;
 
-interface CreatePostCtx {
-  open: (mode?: CreateMode, opts?: { sound?: Sound }) => void;
-}
-const Ctx = createContext<CreatePostCtx | null>(null);
-
-export function useCreatePost() {
-  const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("useCreatePost must be used within CreatePostProvider");
-  return ctx;
-}
-
-export function CreatePostProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ open: boolean; mode: CreateMode; sound: Sound | null }>({
-    open: false,
-    mode: "post",
-    sound: null,
-  });
-  // A freshly-created "dark post" ad: after posting we jump straight into the
-  // boost flow, since the creative is otherwise invisible until it's funded.
-  const [boostId, setBoostId] = useState<string | null>(null);
-  const value = useMemo(
-    () => ({
-      open: (mode: CreateMode = "post", opts?: { sound?: Sound }) =>
-        setState({ open: true, mode, sound: opts?.sound ?? null }),
-    }),
-    [],
-  );
-  return (
-    <Ctx.Provider value={value}>
-      {children}
-      {state.open && (
-        <CreatePostDialog
-          initialMode={state.mode}
-          initialSound={state.sound}
-          onClose={() => setState((s) => ({ ...s, open: false }))}
-          onAdCreated={setBoostId}
-        />
-      )}
-      {boostId && <BoostModal postId={boostId} onClose={() => setBoostId(null)} />}
-    </Ctx.Provider>
-  );
-}
-
-function CreatePostDialog({
+export default function CreatePostDialog({
   initialMode,
   initialSound,
   onClose,

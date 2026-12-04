@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, lazy, Suspense } from "react";
 import LikesSheet from "./LikesSheet";
 import { useMirrorStats } from "@/lib/mirrorStats";
 import { useNavigate, Link } from "react-router-dom";
@@ -55,20 +55,25 @@ import { ROYALTY_BPS } from "@/lib/royalty";
 import Handle from "./Handle";
 import RichText from "./RichText";
 import TranslateText from "./TranslateText";
-import BoostModal from "./BoostModal";
 import { promoteEnabled, recordClick } from "@/lib/promote";
 import Caption from "./Caption";
 import FeedVideo from "./FeedVideo";
 import { Film, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+// Only needed when an author boosts a post — load it on demand.
+const BoostModal = lazy(() => import("./BoostModal"));
+
 export default function PostCard({
   post,
   embedded = false,
+  priority = false,
 }: {
   post: SocialPost;
   /** Rendered inside another card (a repost) — drop the feed separator border. */
   embedded?: boolean;
+  /** One of the first posts on screen: load its photo immediately. */
+  priority?: boolean;
 }) {
   const { t } = useTranslation();
   const { publicKey } = useAuth();
@@ -266,6 +271,7 @@ export default function PostCard({
             refUri={media.cid}
             alt={media.alt || media.cap || "photo"}
             className="h-full w-full object-cover"
+            priority={priority}
           />
         )}
         {isReel && (
@@ -932,7 +938,11 @@ function PostMenu({ post }: { post: SocialPost }) {
           </div>
         </>
       )}
-      {boosting && <BoostModal postId={post.id} onClose={() => setBoosting(false)} />}
+      {boosting && (
+        <Suspense fallback={null}>
+          <BoostModal postId={post.id} onClose={() => setBoosting(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
