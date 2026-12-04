@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -24,7 +24,11 @@ import UserLink from "@/components/UserLink";
 export default function Activity() {
   const { t } = useTranslation();
   const { data, isLoading, isError } = useActivity();
-  const { items: notifs } = useNostrNotifications();
+  const { items: allNotifs } = useNostrNotifications();
+  // Scam/spam-bot replies are tucked away (not deleted) behind a toggle.
+  const [showSpam, setShowSpam] = useState(false);
+  const notifs = allNotifs.filter((n) => !n.spam);
+  const spamNotifs = allNotifs.filter((n) => n.spam);
   const { items: mentions, markRead: markMentionsRead } = useMentions();
   const client = useQueryClient();
 
@@ -49,7 +53,7 @@ export default function Activity() {
         <p className="text-xs text-ink-muted">{t("activity.subtitle")}</p>
       </header>
 
-      {notifs.length > 0 && (
+      {allNotifs.length > 0 && (
         <>
           <h2 className="flex items-center gap-1.5 px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">
             <Globe className="h-3.5 w-3.5" /> Nostr
@@ -58,7 +62,23 @@ export default function Activity() {
             {notifs.map((n) => (
               <NostrNotifRow key={n.id} item={n} />
             ))}
+            {showSpam &&
+              spamNotifs.map((n) => (
+                <div key={n.id} className="opacity-50">
+                  <NostrNotifRow item={n} />
+                </div>
+              ))}
           </div>
+          {spamNotifs.length > 0 && (
+            <button
+              onClick={() => setShowSpam((v) => !v)}
+              className="w-full px-4 py-2.5 text-left text-xs text-ink-muted hover:text-white"
+            >
+              {showSpam
+                ? "Hide likely spam"
+                : `${spamNotifs.length} hidden as likely spam · Show`}
+            </button>
+          )}
         </>
       )}
 

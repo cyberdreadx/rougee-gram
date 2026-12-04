@@ -3,6 +3,7 @@ import { NOSTR_RELAYS, getPool } from "@/lib/nostrFeed";
 import { rougeePostUrl, rougeePostIdFromEvent } from "@/lib/nostrMirror";
 import { resolveNostrPubkey } from "@/lib/nostrLink";
 import { getSigner, replyTargetOf } from "@/lib/nostrAuth";
+import { isLikelySpam } from "@/lib/spam";
 import type { EventTemplate } from "nostr-tools";
 
 /** Marks a Nostr like that Rougee sent alongside a RougeChain like. It's
@@ -30,6 +31,8 @@ export interface MirrorStats {
   reposters: string[];
   /** Comments left on the Nostr copy (direct replies), oldest first. */
   replies: NostrReply[];
+  /** Direct replies that look like spam bots — hidden by default. */
+  spamReplies: NostrReply[];
   /** Every reply in the Nostr conversation (comments + replies to them). */
   threadReplies: number;
   /** The Nostr copy itself (thread root for replying), when found. */
@@ -53,7 +56,7 @@ function flush() {
   queue = [];
   run(batch).catch(() =>
     batch.forEach((r) =>
-      r.resolve({ likes: 0, reposts: 0, likers: [], reposters: [], replies: [], threadReplies: 0 }),
+      r.resolve({ likes: 0, reposts: 0, likers: [], reposters: [], replies: [], spamReplies: [], threadReplies: 0 }),
     ),
   );
 }
@@ -65,6 +68,7 @@ async function run(batch: Req[]) {
     likers: [],
     reposters: [],
     replies: [],
+    spamReplies: [],
     threadReplies: 0,
   };
   // Linked Nostr key per author (cached after the first lookup).
@@ -111,8 +115,19 @@ async function run(batch: Req[]) {
   const reposters = new Map<string, Set<string>>();
   const replies = new Map<string, Map<string, NostrReply>>();
   const threadIds = new Map<string, Set<string>>(); // every reply tagging the copy
+  const spamByPost = new Map<string, NostrReply[]>();
   for (const e of reacts) {
     if (e.kind === 1) {
+      if (isLikelySpam({ content: e.content })) {
+        // Spam bots don't count toward comments; keep direct ones to show on demand.
+        const to = replyTargetOf(e);
+        const sp = to ? postByNote.get(to) : undefined;
+        if (sp) {
+          if (!spamByPost.has(sp)) spamByPost.set(sp, []);
+          spamByPost.get(sp)!.push({ id: e.id, pubkey: e.pubkey, content: e.content, created_at: e.created_at });
+        }
+        continue;
+      }
       // NIP-10 replies at any depth tag the thread root, so all of them land here.
       const rootPid = e.tags
         .filter((t) => t[0] === "e" && postByNote.has(t[1]))
@@ -155,6 +170,7 @@ async function run(batch: Req[]) {
       likers: l,
       reposters: rp,
       replies: rs,
+      spamReplies: [...new Map((spamByPost.get(r.postId) ?? []).map((x) => [x.id, x])).values()],
       threadReplies: threadIds.get(r.postId)?.size ?? 0,
       note: fn ? { id: fn.id, pubkey: fn.pubkey } : undefined,
     });

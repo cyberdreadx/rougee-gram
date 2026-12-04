@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { isLikelySpam } from "@/lib/spam";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -93,10 +94,13 @@ export default function NostrPostCard({
     const realIds = new Set(replies.map((r) => r.id));
     const opt = optimistic.filter((o) => !o.realId || !realIds.has(o.realId));
     return [
-      ...replies.map((r) => ({ id: r.id, pubkey: r.pubkey, content: r.content, created_at: r.created_at })),
+      ...replies
+        // hide scam/spam-bot replies (on-device heuristic, see lib/spam)
+        .filter((r) => !isLikelySpam({ content: r.content, name: replyProfiles.get(r.pubkey)?.name }))
+        .map((r) => ({ id: r.id, pubkey: r.pubkey, content: r.content, created_at: r.created_at })),
       ...opt,
     ].sort((a, b) => a.created_at - b.created_at);
-  }, [replies, optimistic]);
+  }, [replies, optimistic, replyProfiles]);
 
   // Populate the viewer's Nostr identity from their rougee profile on first use.
   // Resolving the avatar must never throw — it would otherwise block the action.
