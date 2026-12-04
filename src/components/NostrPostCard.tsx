@@ -341,7 +341,8 @@ export default function NostrPostCard({
       {images.length > 0 && (
         <div
           className={
-            "mt-3 overflow-hidden rounded-xl " +
+            // Edge to edge on phones (cancel the card's px-4), like Rougee posts.
+            "-mx-4 mt-3 overflow-hidden sm:mx-0 sm:rounded-xl " +
             (images.length === 1 ? "" : "grid grid-cols-2 gap-0.5")
           }
         >
@@ -363,7 +364,7 @@ export default function NostrPostCard({
                 "w-full cursor-zoom-in object-cover " +
                 // Hold space until a lone image loads, so the feed doesn't
                 // collapse and pull far more posts into view than it shows.
-                (images.length === 1 ? "max-h-[70vh] min-h-[16rem] bg-white/5" : "aspect-square")
+                (images.length === 1 ? "max-h-[85vh] min-h-[16rem] bg-white/5" : "aspect-square")
               }
             />
           ))}
@@ -546,8 +547,8 @@ function NostrVideo({
   if (failed) return <MediaUnavailable href={noteUrl} label="Video couldn't load" />;
   return (
     <div
-      className="relative mt-3 w-full overflow-hidden rounded-xl bg-black"
-      style={{ aspectRatio: ar ?? 16 / 9, maxHeight: "70vh" }}
+      className="relative -mx-4 mt-3 w-[calc(100%+2rem)] overflow-hidden bg-black sm:mx-0 sm:w-full sm:rounded-xl"
+      style={{ aspectRatio: ar ?? 16 / 9, maxHeight: "85vh" }}
       // <video> errors don't bubble, but React delivers them in the capture phase.
       onErrorCapture={(e) => {
         if ((e.target as HTMLElement).tagName === "VIDEO") setFailed(true);
