@@ -12,6 +12,9 @@
     /* Flat, full-width mobile tab bar (Instagram-style): bar height plus the
        iOS home-indicator safe area. */
     --bottom-nav-h: calc(3.5rem + var(--safe-bottom));
+    /* Where bars that sit above the bottom nav (comment / message composers)
+       rest while the nav is showing. */
+    --nav-offset: var(--bottom-nav-h);
     /* Height of the mobile top bar; page sub-headers stick just below it. */
     --top-bar-h: 3.5rem;
   }
@@ -171,5 +174,20 @@
   textarea,
   select {
     font-size: 16px !important;
+  }
+}
+
+/* MobileBottomNav slides away while scrolling down; composers (comment /
+   message bars) drop into its place, covering the home-indicator strip too. */
+@media (max-width: 767px) {
+  .above-nav {
+    bottom: var(--nav-offset);
+    transition:
+      bottom 300ms ease,
+      padding-bottom 300ms ease;
+  }
+  :root[data-nav-hidden] .above-nav {
+    bottom: 0;
+    padding-bottom: calc(0.75rem + var(--safe-bottom));
   }
 }

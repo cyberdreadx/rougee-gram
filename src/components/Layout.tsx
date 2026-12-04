@@ -258,6 +258,12 @@ function MobileBottomNav() {
   const { open } = useCreatePost();
   const profile = useMyProfile();
   const hidden = useHideOnScroll();
+  // Let bars that sit above the nav (comment / message composers) drop into its
+  // place while it's hidden — see .above-nav in index.css.
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-nav-hidden", hidden);
+    return () => document.documentElement.removeAttribute("data-nav-hidden");
+  }, [hidden]);
 
   return (
     <nav

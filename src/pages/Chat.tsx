@@ -145,7 +145,7 @@ export default function Chat() {
             <div ref={bottomRef} />
           </div>
 
-          <div className="fixed inset-x-0 bottom-[var(--bottom-nav-h)] z-20 border-t border-ink-border bg-ink/95 p-3 backdrop-blur md:static md:bottom-0">
+          <div className="above-nav fixed inset-x-0 z-20 border-t border-ink-border bg-ink/95 p-3 backdrop-blur md:static md:bottom-0">
         <div className="mx-auto flex max-w-[620px] items-center gap-2">
           <input
             className="input flex-1"
