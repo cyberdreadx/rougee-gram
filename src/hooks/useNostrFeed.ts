@@ -25,6 +25,7 @@ import {
   toMs,
   type FeedPost,
   type NostrProfile,
+  SEARCH_RELAYS,
 } from "@/lib/nostrFeed";
 import { useGlobalTimeline } from "./useSocial";
 import { useSavedIds } from "./useSaved";
@@ -414,28 +415,41 @@ export function useHashtagFeed(
     };
     const timer = setInterval(flush, 350);
     const stopLoading = setTimeout(() => setLoading(false), 6000);
+    const accept = (e: Event) => {
+      if (replyTargetOf(e) || isMachineNote(e.content)) return;
+      if (!e.content.trim() && imagesOf(e).length === 0 && videosOf(e).length === 0) return;
+      // Drop hashtag-stuffing spam (SEO notes tag dozens of topics at once).
+      if (hashtagsOf(e).length > 15) return;
+      buffer.push(e);
+      wantProfiles.current.add(e.pubkey);
+    };
+    // Tags aren't always lowercased by other clients (#Anime, #ANIME), and relay
+    // tag matching is exact — ask for the common capitalisations too.
+    const variants = [...new Set([slug, slug[0].toUpperCase() + slug.slice(1), slug.toUpperCase()])];
     const sub = pool.subscribeMany(
       NOSTR_RELAYS,
-      { kinds: [1], "#t": [slug], limit: 200 },
+      { kinds: [1], "#t": variants, limit: 300 },
       {
-        onevent: (e) => {
-          if (replyTargetOf(e) || isMachineNote(e.content)) return;
-          if (!e.content.trim() && imagesOf(e).length === 0 && videosOf(e).length === 0) return;
-          // Drop hashtag-stuffing spam (SEO notes tag dozens of topics at once).
-          if (hashtagsOf(e).length > 15) return;
-          buffer.push(e);
-          wantProfiles.current.add(e.pubkey);
-        },
+        onevent: accept,
         oneose: () => {
           flush();
           setLoading(false);
         },
       },
     );
+    // Full-text search (NIP-50) finds posts that mention the word without
+    // tagging it. Only kept if the word really appears (relays fuzz-match).
+    const word = new RegExp(`(^|[^\\p{L}\\p{N}])${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu");
+    const search = pool.subscribeMany(
+      SEARCH_RELAYS,
+      { kinds: [1], search: slug, limit: 200 },
+      { onevent: (e) => word.test(e.content) && accept(e) },
+    );
     return () => {
       clearInterval(timer);
       clearTimeout(stopLoading);
       sub.close();
+      search.close();
     };
   }, [slug, enabled]);
 
@@ -474,7 +488,7 @@ export function useHashtagFeed(
     const nostr = [...events.values()]
       .filter((e) => !mutes.has(e.pubkey)) // respect blocked (muted) authors
       .sort((a, b) => b.created_at - a.created_at)
-      .slice(0, 100)
+      .slice(0, 500) // FeedList renders these in batches as you scroll
       .map((e) => eventToFeedPost(e, profiles.get(e.pubkey)));
     const rouge = ((global.data ?? []) as FeedPost[]).filter(
       (p) => !p.nostr && postHashtags(p).includes(slug),

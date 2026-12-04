@@ -128,34 +128,6 @@ function SearchResults({
 
   return (
     <div className="space-y-4 p-4">
-      {tagSlug && (
-        <div>
-          <Link
-            to={`/tag/${encodeURIComponent(tagSlug)}`}
-            className="mb-2 flex items-center justify-between hover:opacity-90"
-          >
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <Hash className="h-4 w-4 text-rouge-400" />
-              {tagSlug}
-            </span>
-            {hash.posts.length > 0 && (
-              <span className="text-xs font-medium text-rouge-400">{t("explore.seeAll")}</span>
-            )}
-          </Link>
-          {hash.loading && hash.posts.length === 0 ? (
-            <div className="py-6 text-center">
-              <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
-            </div>
-          ) : hash.posts.length > 0 ? (
-            <FeedList posts={hash.posts.slice(0, 6)} isLoading={false} />
-          ) : (
-            <p className="py-4 text-center text-xs text-ink-muted">
-              {t("explore.noTagPosts", { tag: tagSlug })}
-            </p>
-          )}
-        </div>
-      )}
-
       {looksLikeAddress && (
         <Link
           to={`/u/${query.trim()}`}
@@ -181,11 +153,45 @@ function SearchResults({
         </div>
       )}
 
-      {!looksLikeAddress && matches.length === 0 && (
+      {!looksLikeAddress && matches.length === 0 && !tagSlug && (
         <p className="py-10 text-center text-sm text-ink-muted">
           {t("explore.noPeople", { query: query.trim() })}
         </p>
       )}
+      {tagSlug && (
+        <div>
+          <Link
+            to={`/tag/${encodeURIComponent(tagSlug)}`}
+            className="mb-2 flex items-center justify-between hover:opacity-90"
+          >
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              <Hash className="h-4 w-4 text-rouge-400" />
+              {tagSlug}
+            </span>
+            {hash.posts.length > 0 && (
+              <span className="text-xs font-medium text-ink-muted">
+                {hash.posts.length}
+                {hash.loading ? "+" : ""} posts
+              </span>
+            )}
+          </Link>
+          {hash.loading && hash.posts.length === 0 ? (
+            <div className="py-6 text-center">
+              <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
+            </div>
+          ) : hash.posts.length > 0 ? (
+            // Every result; FeedList mounts them in batches as you scroll.
+            <div className="-mx-4">
+              <FeedList key={tagSlug} posts={hash.posts} isLoading={false} />
+            </div>
+          ) : (
+            <p className="py-4 text-center text-xs text-ink-muted">
+              {t("explore.noTagPosts", { tag: tagSlug })}
+            </p>
+          )}
+        </div>
+      )}
+
     </div>
   );
 }

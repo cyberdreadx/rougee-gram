@@ -22,6 +22,9 @@ export const NOSTR_RELAYS = [
 /** Prefix on a mixed-in Nostr post's id, so rouge-only code can skip it. */
 export const NOSTR_ID_PREFIX = "nostr:";
 
+/** Relays that support NIP-50 full-text `search` (checked: both answer it). */
+export const SEARCH_RELAYS = ["wss://search.nos.today", "wss://nostr.wine"];
+
 export interface NostrProfile {
   name?: string;
   picture?: string;
