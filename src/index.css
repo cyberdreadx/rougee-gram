@@ -163,3 +163,13 @@
     background-image: linear-gradient(135deg, #ff6fb3 0%, #b06bfa 45%, #4f7cff 100%);
   }
 }
+
+/* Pinch-zoom is allowed (accessibility), so stop iOS Safari from auto-zooming
+   when a text field is focused: it does that for any field under 16px. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
