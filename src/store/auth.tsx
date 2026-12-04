@@ -239,17 +239,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // returns without prompting — this is what stops the constant re-login
       // when navigating inside Qwalla's dApp browser.
       const ext = readExtSession();
-      if (ext && (await waitForProvider())) {
+      // Inside the Qwalla app (a React Native WebView) the wallet IS the host:
+      // reconnect even with no saved session, since Qwalla's browser can lose
+      // site storage between launches. Once RouGee is approved there, connect()
+      // answers silently. Give the provider longer to appear on a cold start.
+      const inQwalla = !!(window as { ReactNativeWebView?: unknown }).ReactNativeWebView;
+      if ((ext || inQwalla) && (await waitForProvider(5000))) {
         try {
           const pk = await extSigner.connect();
-          if (pk === ext.publicKey) {
+          if (!ext || pk === ext.publicKey) {
+            const addr = ext?.addr ?? (await pubkeyToAddress(pk));
+            writeExtSession(addr, pk);
             // Re-follow the wallet's network: inside Qwalla the page reloads on
             // every navigation, and the user may have switched networks since
             // the last connect. Without this the persisted apiUrl sticks (e.g.
             // still mainnet after switching Qwalla to testnet).
             await followProviderNetwork();
             setWallet({ publicKey: pk, privateKey: "" });
-            setAddress(ext.addr);
+            setAddress(addr);
             setIsExtensionWallet(true);
             setStatus("ready");
             getXrgeBalance(pk).then(setBalance).catch(() => {});
@@ -258,8 +265,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Different account selected in the wallet — drop the stale session.
           clearExtSession();
         } catch {
-          // Wallet declined or unavailable; fall through to the normal screens.
-          clearExtSession();
+          // Declined or a transient hiccup (wallet still starting up): keep the
+          // saved session so the next load retries silently instead of making
+          // the user reconnect by hand. Fall through to the normal screens.
         }
       }
       setStatus(list.length > 0 ? "locked" : "onboarding");
