@@ -3,13 +3,18 @@ import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 
 import en from "./locales/en.json";
-import es from "./locales/es.json";
-import ja from "./locales/ja.json";
-import zh from "./locales/zh.json";
-import ar from "./locales/ar.json";
-import pt from "./locales/pt.json";
-import fr from "./locales/fr.json";
-import it from "./locales/it.json";
+
+// Only English ships with the app; other languages load when selected, so
+// English speakers don't download ~150 KB of translations they never use.
+const LOADERS: Record<string, () => Promise<{ default: Record<string, unknown> }>> = {
+  es: () => import("./locales/es.json"),
+  ja: () => import("./locales/ja.json"),
+  zh: () => import("./locales/zh.json"),
+  ar: () => import("./locales/ar.json"),
+  pt: () => import("./locales/pt.json"),
+  fr: () => import("./locales/fr.json"),
+  it: () => import("./locales/it.json"),
+};
 
 /**
  * App localization. Interface strings live in ./locales/<lang>.json; user
@@ -50,16 +55,8 @@ void i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
-    resources: {
-      en: { translation: en },
-      es: { translation: es },
-      ja: { translation: ja },
-      zh: { translation: zh },
-      ar: { translation: ar },
-      pt: { translation: pt },
-      fr: { translation: fr },
-      it: { translation: it },
-    },
+    resources: { en: { translation: en } },
+    partialBundledLanguages: true,
     supportedLngs: LANGUAGES.map((l) => l.code),
     fallbackLng: "en",
     // Match "es-MX" -> "es" etc. so a region-tagged browser locale still hits.
@@ -71,7 +68,24 @@ void i18n
       lookupLocalStorage: "rougee_lang",
     },
     interpolation: { escapeValue: false },
+    // Re-render when a lazily loaded language bundle arrives.
+    react: { bindI18nStore: "added" },
   });
+
+/** Load a language's strings on demand (English is built in). */
+async function ensureLanguage(lng: string): Promise<void> {
+  const base = (lng || "en").split("-")[0];
+  const load = LOADERS[base];
+  if (!load || i18n.hasResourceBundle(base, "translation")) return;
+  try {
+    const mod = await load();
+    i18n.addResourceBundle(base, "translation", mod.default, true, true);
+  } catch {
+    /* offline: English fallback stays */
+  }
+}
+void ensureLanguage(i18n.language);
+i18n.on("languageChanged", (lng) => void ensureLanguage(lng));
 
 applyDocumentLang(i18n.language);
 i18n.on("languageChanged", applyDocumentLang);

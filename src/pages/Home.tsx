@@ -8,11 +8,12 @@ import { Compass, Camera, ArrowUp, Plus } from "lucide-react";
 import { useFollowingFeed } from "@/hooks/useSocial";
 import { useDiscoverFeed, useNostrFollowingFeed } from "@/hooks/useNostrFeed";
 import { DISCOVER_TOPICS, toMs, type FeedPost } from "@/lib/nostrFeed";
-import { useCreatePost } from "@/components/CreatePost";
+import { useCreatePost } from "@/components/CreatePostContext";
 import FeedList from "@/components/FeedList";
 import StoriesTray from "@/components/StoriesTray";
 import { CustomFeedView, NewFeedModal, useFeedOwner } from "@/components/CustomFeeds";
 import { syncFeeds, useCustomFeeds } from "@/lib/customFeeds";
+import { loadFeedSnapshot, saveFeedSnapshot } from "@/lib/feedSnapshot";
 import { cn } from "@/lib/utils";
 
 /** Built-in tabs, or `feed:<id>` for one of the viewer's custom feeds. */
@@ -80,6 +81,20 @@ export default function Home() {
           isError: rougeFollowing.isError,
         }
       : discover;
+
+  // Paint the last-seen feed instantly while the fresh one loads (Instagram-
+  // style), then remember the fresh one for next time.
+  const snapKey = `${feedOwner}:${tab}:${topic ?? ""}`;
+  const snapshot = useMemo(() => loadFeedSnapshot(snapKey), [snapKey]);
+  const fresh = active.data ?? [];
+  // Save when the top posts change (not on every like-count tick).
+  const topSig = fresh.slice(0, 12).map((p) => p.id).join(",");
+  useEffect(() => {
+    if (!active.isLoading && fresh.length > 0) saveFeedSnapshot(snapKey, fresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapKey, active.isLoading, topSig]);
+  const showPosts = fresh.length > 0 ? fresh : snapshot;
+  const showLoading = active.isLoading && snapshot.length === 0;
 
   return (
     <div>
@@ -156,8 +171,8 @@ export default function Home() {
       <FeedList
         // Remount per tab/topic so each starts from the first batch again.
         key={`${tab}:${topic ?? ""}`}
-        posts={active.data}
-        isLoading={active.isLoading}
+        posts={showPosts}
+        isLoading={showLoading}
         isError={active.isError}
         showSponsored
         emptyState={

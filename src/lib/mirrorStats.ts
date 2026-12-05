@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useAfterFirstPaint } from "@/lib/idle";
 import { NOSTR_RELAYS, getPool } from "@/lib/nostrFeed";
 import { rougeePostUrl, rougeePostIdFromEvent } from "@/lib/nostrMirror";
 import { resolveNostrPubkey } from "@/lib/nostrLink";
@@ -185,9 +186,10 @@ export function fetchMirrorStats(postId: string, author: string): Promise<Mirror
 }
 
 export function useMirrorStats(postId: string, author: string | undefined) {
+  const idle = useAfterFirstPaint();
   return useQuery({
     queryKey: ["mirrorStats", postId],
-    enabled: Boolean(postId && author),
+    enabled: Boolean(postId && author) && idle,
     staleTime: 2 * 60_000,
     queryFn: () => fetchMirrorStats(postId, author as string),
   });

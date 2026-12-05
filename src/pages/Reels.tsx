@@ -21,7 +21,7 @@ import TrackTip from "@/components/TrackTip";
 import TipButton from "@/components/TipButton";
 import { useTrackArtist } from "@/hooks/useSounds";
 import { ROYALTY_BPS } from "@/lib/royalty";
-import { useCreatePost } from "@/components/CreatePost";
+import { useCreatePost } from "@/components/CreatePostContext";
 import { decodeBody, type VideoEnvelope } from "@/lib/envelope";
 import { formatCount } from "@/lib/format";
 import Avatar from "@/components/Avatar";

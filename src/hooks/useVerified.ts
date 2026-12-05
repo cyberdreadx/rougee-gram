@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useAfterFirstPaint } from "@/lib/idle";
 import { getXrgeBalance } from "@/lib/rouge";
 import { getAttestation } from "@/lib/verifyApi";
 import { isValidAttestation, VERIFY_MIN_XRGE } from "@/lib/verify";
@@ -11,9 +12,10 @@ import { isValidAttestation, VERIFY_MIN_XRGE } from "@/lib/verify";
  * re-check means dropping below the threshold hides the badge with no revocation.
  */
 export function useVerified(pubkey: string | undefined): boolean {
+  const idle = useAfterFirstPaint(); // the badge can arrive a beat after the feed
   const { data: vfy } = useQuery({
     queryKey: ["attestation", pubkey],
-    enabled: !!pubkey,
+    enabled: !!pubkey && idle,
     staleTime: 10 * 60_000,
     queryFn: () => getAttestation(pubkey as string),
   });
