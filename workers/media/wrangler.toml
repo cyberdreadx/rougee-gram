@@ -29,6 +29,10 @@ ALLOW_ORIGIN = "*"
 # then also set VITE_CF_RESIZE=true in the app. Leave unset = originals only.
 RESIZE = "on"
 
+# Cloudflare Images binding — resizes ?w= variants straight from R2.
+[images]
+binding = "IMAGES"
+
 # Optional anti-spam: require an X-Upload-Secret header on uploads. Set it with:
 #   npx wrangler secret put UPLOAD_SECRET --config workers/media/wrangler.toml
 # then paste the same value into the app's Settings → Media storage.

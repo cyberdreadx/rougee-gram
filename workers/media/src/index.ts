@@ -20,6 +20,8 @@ export interface Env {
   /** "on" enables on-the-fly image resize via ?w= (needs Cloudflare Image
    *  Resizing on the zone — a custom domain, not workers.dev). Off by default. */
   RESIZE?: string;
+  /** Cloudflare Images binding: resizes straight from the R2 stream. */
+  IMAGES?: ImagesBinding;
 }
 
 /** Widths we'll actually serve for a ?w= request (clamp to a small menu so the
@@ -217,7 +219,46 @@ export default {
       // Cloudflare Image Resizing (RESIZE=on + a custom domain); otherwise the
       // param is ignored and the original is served. Never for range requests.
       const wParam = Number(url.searchParams.get("w"));
-      if (env.RESIZE === "on" && !range && wParam > 0) {
+
+      // Preferred: the Images binding transforms the R2 object stream directly.
+      // (fetch() with cf.image needs an origin to pull from, but on a Worker
+      // custom domain that inner request skips this Worker, so it found nothing
+      // and every ?w= fell back to the full-size original.)
+      if (env.RESIZE === "on" && env.IMAGES && !range && wParam > 0) {
+        const width = clampWidth(wParam);
+        const accept = request.headers.get("Accept") || "";
+        const format: "image/webp" | "image/jpeg" = accept.includes("image/webp") ? "image/webp" : "image/jpeg";
+        const cache = (caches as unknown as { default: Cache }).default;
+        const variantKey = new Request(
+          `${url.origin}/f/${encodeURIComponent(objectKey)}?w=${width}&fmt=${format.slice(6)}`,
+        );
+        const hit = await cache.match(variantKey);
+        if (hit) return hit;
+        const obj = await env.BUCKET.get(objectKey);
+        const type = obj?.httpMetadata?.contentType || "";
+        // Animated GIFs keep their frames as originals; only still images resize.
+        if (obj && type.startsWith("image/") && type !== "image/gif") {
+          try {
+            const out = await env.IMAGES.input(obj.body)
+              .transform({ width, fit: "scale-down" })
+              .output({ format, quality: 82 });
+            const res = out.response({
+              headers: {
+                ...cors(env),
+                "Cache-Control": "public, max-age=31536000, immutable",
+                Vary: "Accept",
+              },
+            });
+            ctx.waitUntil(cache.put(variantKey, res.clone()));
+            return res;
+          } catch (e) {
+            console.error("[media] resize failed", e);
+            // fall through to the original
+          }
+        }
+      }
+
+      if (env.RESIZE === "on" && !env.IMAGES && !range && wParam > 0) {
         const width = clampWidth(wParam);
         const origin = `${url.origin}/f/${encodeURIComponent(objectKey)}`;
         const resized = await fetch(origin, {
