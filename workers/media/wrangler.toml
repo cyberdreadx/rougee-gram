@@ -4,6 +4,13 @@ name = "rougee-gram-media"
 main = "src/index.ts"
 compatibility_date = "2024-11-06"
 
+# Serve on media.rougee.app (rougee.app's DNS must be on Cloudflare). Deploying
+# creates the DNS record and certificate. Custom domains get the edge cache and
+# Image Resizing that *.workers.dev doesn't. The workers.dev URL stays on so
+# media links already shared to Nostr keep working.
+workers_dev = true
+routes = [{ pattern = "media.rougee.app", custom_domain = true }]
+
 # R2 bucket binding. Create it once with:
 #   npx wrangler r2 bucket create rougee-gram-media
 [[r2_buckets]]
@@ -20,7 +27,7 @@ ALLOW_ORIGIN = "*"
 # on a CUSTOM DOMAIN (not *.workers.dev). Set to "on" after you've: (1) mapped
 # this Worker to a custom domain/route, (2) enabled Image Resizing on that zone,
 # then also set VITE_CF_RESIZE=true in the app. Leave unset = originals only.
-# RESIZE = "on"
+RESIZE = "on"
 
 # Optional anti-spam: require an X-Upload-Secret header on uploads. Set it with:
 #   npx wrangler secret put UPLOAD_SECRET --config workers/media/wrangler.toml
