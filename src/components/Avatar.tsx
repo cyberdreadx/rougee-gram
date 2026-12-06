@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { resolveMediaUrl } from "@/lib/media";
+import { resolveMediaUrl, displayWidth } from "@/lib/media";
 import { cn, colorFromString } from "@/lib/utils";
 
 interface Props {
@@ -28,7 +28,8 @@ export default function Avatar({
   useEffect(() => {
     let active = true;
     if (refUri) {
-      resolveMediaUrl(refUri).then((u) => active && setUrl(u));
+      // Request an avatar-sized variant, not the full upload.
+      resolveMediaUrl(refUri, displayWidth(size)).then((u) => active && setUrl(u));
     } else {
       setUrl(null);
     }

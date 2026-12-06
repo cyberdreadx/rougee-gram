@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { feedImageWidth } from "@/lib/media";
 import { useTranslation } from "react-i18next";
 import { useParams, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -144,6 +145,7 @@ export default function Profile() {
         <MediaImage
           refUri={profile.bannerRef}
           alt=""
+          width={feedImageWidth()}
           className="h-28 w-full object-cover sm:h-40"
           style={{ objectPosition: `50% ${profile.bannerPos ?? 50}%` }}
         />

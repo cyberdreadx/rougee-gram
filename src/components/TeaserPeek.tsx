@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { displayWidth } from "@/lib/media";
 import { Loader2, Lock } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { rc } from "@/lib/rouge";
@@ -102,7 +103,7 @@ function PeekCard({ post }: { post: SocialPost }) {
           {profile?.name || shortAddress(profile?.address ?? post.author_pubkey, 8, 4)}
         </span>
       </div>
-      <MediaImage refUri={cid} alt="" className="aspect-square w-full object-cover" />
+      <MediaImage refUri={cid} width={displayWidth(200)} alt="" className="aspect-square w-full object-cover" />
       {cap && <p className="line-clamp-2 px-3 py-2 text-sm text-ink-muted">{cap}</p>}
     </div>
   );

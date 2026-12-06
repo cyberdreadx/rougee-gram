@@ -1,4 +1,5 @@
 import { useRef, useState, lazy, Suspense } from "react";
+import { feedImageWidth } from "@/lib/media";
 import LikesSheet from "./LikesSheet";
 import { useMirrorStats } from "@/lib/mirrorStats";
 import { useNavigate, Link } from "react-router-dom";
@@ -272,6 +273,7 @@ export default function PostCard({
             alt={media.alt || media.cap || "photo"}
             className="h-full w-full object-cover"
             priority={priority}
+            width={feedImageWidth()}
           />
         )}
         {isReel && (

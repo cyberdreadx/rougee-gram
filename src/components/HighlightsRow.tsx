@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { displayWidth } from "@/lib/media";
 import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
 import MediaImage from "./MediaImage";
@@ -61,7 +62,7 @@ export default function HighlightsRow({ pubkey, isMe }: { pubkey: string; isMe: 
               className="h-16 w-16 overflow-hidden rounded-full border border-ink-border bg-ink-soft"
             >
               {h.cover ? (
-                <MediaImage refUri={h.cover} alt="" className="h-full w-full object-cover" />
+                <MediaImage refUri={h.cover} width={displayWidth(72)} alt="" className="h-full w-full object-cover" />
               ) : null}
             </button>
             <span className="max-w-[4.5rem] truncate text-xs">

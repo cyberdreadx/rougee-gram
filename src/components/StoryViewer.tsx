@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { feedImageWidth } from "@/lib/media";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -268,6 +269,7 @@ export default function StoryViewer({
               <MediaImage
                 key={story.id}
                 refUri={data.cid}
+                width={feedImageWidth()}
                 alt={data.cap || t("stories.story")}
                 className="max-h-full w-full object-contain"
               />
