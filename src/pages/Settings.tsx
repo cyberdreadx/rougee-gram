@@ -34,7 +34,7 @@ import {
   networkIdForUrl,
   type NetworkId,
 } from "@/lib/config";
-import { testPinataJwt, testCloudflareWorker, activeBackend, resolveMediaUrl } from "@/lib/media";
+import { testPinataJwt, testCloudflareWorker, activeBackend, resolveMediaUrl, displayWidth } from "@/lib/media";
 import { getMirrorPref } from "@/lib/nostrMirror";
 import { useMyProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { requestFaucet } from "@/lib/rouge";
@@ -742,7 +742,7 @@ function AdRow({
       <div className="flex items-center gap-3">
         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-ink">
           {cell?.thumbRef ? (
-            <MediaImage refUri={cell.thumbRef} alt="" className="h-full w-full object-cover" />
+            <MediaImage refUri={cell.thumbRef} width={displayWidth(130)} alt="" className="h-full w-full object-cover" />
           ) : null}
         </div>
         <div className="min-w-0 flex-1">

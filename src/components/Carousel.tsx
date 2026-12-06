@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { feedImageWidth } from "@/lib/media";
 import type { CarouselItem } from "@/lib/envelope";
 import MediaImage from "./MediaImage";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,7 @@ export default function Carousel({ items }: { items: CarouselItem[] }) {
           <div key={i} className="h-full w-full flex-shrink-0 snap-center">
             {/* contain (not cover) so a slide whose ratio differs from the 4:5
                 frame shows in full — letterboxed on the black backing, not zoomed. */}
-            <MediaImage refUri={it.cid} alt="" className="h-full w-full object-contain" />
+            <MediaImage refUri={it.cid} alt="" width={feedImageWidth()} className="h-full w-full object-contain" />
           </div>
         ))}
       </div>

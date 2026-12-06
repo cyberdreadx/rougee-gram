@@ -29,7 +29,7 @@ import {
   isCommentEnvelope,
 } from "@/lib/envelope";
 import { processImage } from "@/lib/image";
-import { putImage } from "@/lib/media";
+import { putImage, displayWidth } from "@/lib/media";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import { useMentionAutocomplete, usePrefetchMentionCandidates } from "@/hooks/useMentionAutocomplete";
 import { cn } from "@/lib/utils";
@@ -256,6 +256,7 @@ function CommentRow({
           <MediaImage
             refUri={content.img}
             alt=""
+            width={displayWidth(300)}
             rounded
             className="mt-1.5 max-h-52 max-w-[75%] rounded-xl object-cover"
           />

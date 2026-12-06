@@ -73,3 +73,19 @@ export async function resolveMediaUrl(ref: string, width?: number): Promise<stri
   }
   return null;
 }
+
+/**
+ * Pixels to request for an image shown `cssWidth` CSS px wide on this screen
+ * (accounts for device pixel ratio, capped at 3x). The media Worker rounds it
+ * up to its size menu and serves a resized WebP.
+ */
+export function displayWidth(cssWidth: number): number {
+  const dpr = typeof window !== "undefined" ? Math.min(3, window.devicePixelRatio || 1) : 2;
+  return Math.round(cssWidth * dpr);
+}
+
+/** Width for full-bleed feed media (the feed column is at most 620px). */
+export function feedImageWidth(): number {
+  const w = typeof window !== "undefined" ? Math.min(window.innerWidth, 620) : 620;
+  return displayWidth(w);
+}

@@ -7,7 +7,7 @@ import { useToast } from "./Toast";
 import { useUpdateProfile } from "@/hooks/useProfile";
 import type { Profile } from "@/lib/profile";
 import { processImage } from "@/lib/image";
-import { putImage } from "@/lib/media";
+import { putImage, feedImageWidth } from "@/lib/media";
 import MediaImage from "./MediaImage";
 import {
   NAME_LIMIT,
@@ -184,6 +184,7 @@ export default function EditProfile({
             />
           ) : bannerRef ? (
             <MediaImage
+              width={feedImageWidth()}
               refUri={bannerRef}
               alt=""
               className="h-full w-full select-none object-cover"

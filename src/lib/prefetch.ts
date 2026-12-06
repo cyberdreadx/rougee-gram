@@ -9,6 +9,7 @@
  * viewer's mobile data pulling clips they may scroll right past. The open TCP/TLS
  * connection (see the preconnect hints in index.html) covers the rest.
  */
+import { feedImageWidth } from "@/lib/media";
 import { proxiedImage } from "@/lib/imageProxy";
 import { resolveMediaUrl } from "./media";
 import { decodeBody } from "./envelope";
@@ -28,10 +29,12 @@ function warmImageUrl(url: string): void {
 }
 
 /** Prefetch a media ref (cf:/ipfs:/local:/http) as an image. */
-export function prefetchImage(ref: string): void {
-  if (!ref || warmed.has(ref)) return;
-  warmed.add(ref);
-  resolveMediaUrl(ref)
+export function prefetchImage(ref: string, width?: number): void {
+  const key = width ? `${ref}@${width}` : ref;
+  if (!ref || warmed.has(key)) return;
+  warmed.add(key);
+  // Same width as the card so the warmed URL is the one it will request.
+  resolveMediaUrl(ref, width)
     .then((url) => {
       if (url) warmImageUrl(url);
     })
@@ -68,11 +71,11 @@ export function prefetchPostMedia(post: FeedPost): void {
   }
   const d = decodeBody(post.body);
   if (d.kind === "photo") {
-    prefetchImage(d.data.cid);
+    prefetchImage(d.data.cid, feedImageWidth());
   } else if (d.kind === "carousel") {
     // Just the first slide — the rest warm when the viewer opens the carousel.
     const first = d.data.items[0];
-    if (first) prefetchImage(first.cid);
+    if (first) prefetchImage(first.cid, feedImageWidth());
   } else if (d.kind === "video") {
     prefetchVideo(d.data.cid, d.data.poster);
   }

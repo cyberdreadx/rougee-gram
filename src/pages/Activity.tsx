@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { displayWidth } from "@/lib/media";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -321,7 +322,7 @@ function TipRow({ item }: { item: ActivityTip }) {
         <span className="text-xs text-ink-muted">{timeAgo(item.at)}</span>
       </div>
       {thumb ? (
-        <MediaImage refUri={thumb} alt="" className="h-11 w-11 shrink-0 rounded object-cover" />
+        <MediaImage refUri={thumb} width={displayWidth(44)} alt="" className="h-11 w-11 shrink-0 rounded object-cover" />
       ) : (
         <div className="h-11 w-11 shrink-0 rounded bg-ink-soft" />
       )}
@@ -353,7 +354,7 @@ function CommentRow({ item }: { item: ActivityComment }) {
         <span className="text-xs text-ink-muted">{timeAgo(item.comment.created_at)}</span>
       </div>
       {thumb ? (
-        <MediaImage refUri={thumb} alt="" className="h-11 w-11 shrink-0 rounded object-cover" />
+        <MediaImage refUri={thumb} width={displayWidth(44)} alt="" className="h-11 w-11 shrink-0 rounded object-cover" />
       ) : (
         <div className="h-11 w-11 shrink-0 rounded bg-ink-soft" />
       )}

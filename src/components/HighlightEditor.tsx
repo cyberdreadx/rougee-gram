@@ -7,7 +7,7 @@ import { useToast } from "./Toast";
 import { useStoryArchive, useManageHighlights } from "@/hooks/useHighlights";
 import type { Highlight, StoryItem } from "@/lib/highlights";
 import { processImage } from "@/lib/image";
-import { putImage } from "@/lib/media";
+import { putImage, displayWidth } from "@/lib/media";
 import { HIGHLIGHT_TITLE_LIMIT, HIGHLIGHT_ITEMS_MAX } from "@/lib/envelope";
 import { cn } from "@/lib/utils";
 
@@ -113,7 +113,7 @@ export default function HighlightEditor({
             aria-label={t("highlight.changeCover")}
           >
             {coverRef ? (
-              <MediaImage refUri={coverRef} alt="" className="h-full w-full object-cover" />
+              <MediaImage refUri={coverRef} width={displayWidth(96)} alt="" className="h-full w-full object-cover" />
             ) : (
               <span className="flex h-full w-full items-center justify-center text-ink-muted">
                 <ImagePlus className="h-5 w-5" />
@@ -152,7 +152,7 @@ export default function HighlightEditor({
               return (
                 <div key={id} className="relative shrink-0">
                   <div className="h-20 w-14 overflow-hidden rounded-lg bg-black">
-                    {s && <MediaImage refUri={s.poster || s.cid} alt="" className="h-full w-full object-cover" />}
+                    {s && <MediaImage refUri={s.poster || s.cid} width={displayWidth(120)} alt="" className="h-full w-full object-cover" />}
                   </div>
                   <button
                     onClick={() => toggle(id)}
@@ -210,7 +210,7 @@ export default function HighlightEditor({
                       on && "ring-2 ring-rouge-500",
                     )}
                   >
-                    <MediaImage refUri={s.poster || s.cid} alt="" className="h-full w-full object-cover" />
+                    <MediaImage refUri={s.poster || s.cid} width={displayWidth(120)} alt="" className="h-full w-full object-cover" />
                     {on && (
                       <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-rouge-500 text-[10px] font-bold text-white">
                         {idx + 1}

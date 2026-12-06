@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { feedImageWidth } from "@/lib/media";
 import { Lock, Heart, MessageCircle, Coins, Share2, Loader2 } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { usePost, usePostStats, usePostTips, useShareCount } from "@/hooks/useSocial";
@@ -88,6 +89,7 @@ export default function PostGate({ postId }: { postId: string }) {
             <div className="relative mt-4 overflow-hidden rounded-2xl border border-ink-border bg-ink-soft">
               {imgRef ? (
                 <MediaImage
+                  width={feedImageWidth()}
                   refUri={imgRef}
                   alt=""
                   className="h-[420px] w-full scale-110 select-none object-cover blur-2xl"
