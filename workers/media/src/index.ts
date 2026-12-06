@@ -38,7 +38,7 @@ function cors(env: Env, extra: Record<string, string> = {}): Record<string, stri
     "Access-Control-Allow-Origin": env.ALLOW_ORIGIN || "*",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Upload-Secret, Range",
-    "Access-Control-Expose-Headers": "Content-Range, Content-Length, ETag, Accept-Ranges",
+    "Access-Control-Expose-Headers": "Content-Range, Content-Length, ETag, Accept-Ranges, X-Media-Resize",
     "Access-Control-Max-Age": "86400",
     ...extra,
   };
@@ -219,6 +219,13 @@ export default {
       // Cloudflare Image Resizing (RESIZE=on + a custom domain); otherwise the
       // param is ignored and the original is served. Never for range requests.
       const wParam = Number(url.searchParams.get("w"));
+      // Why a ?w= request did or didn't resize, exposed as X-Media-Resize so
+      // it can be checked from outside without reading Worker logs.
+      let resizeNote = "";
+      if (wParam > 0) {
+        resizeNote =
+          env.RESIZE !== "on" ? "skipped:resize-off" : !env.IMAGES ? "skipped:no-images-binding" : range ? "skipped:range" : "";
+      }
 
       // Preferred: the Images binding transforms the R2 object stream directly.
       // (fetch() with cf.image needs an origin to pull from, but on a Worker
@@ -236,6 +243,8 @@ export default {
         if (hit) return hit;
         const obj = await env.BUCKET.get(objectKey);
         const type = obj?.httpMetadata?.contentType || "";
+        if (!obj) resizeNote = "skipped:not-found";
+        else if (!type.startsWith("image/") || type === "image/gif") resizeNote = `skipped:type:${type || "none"}`;
         // Animated GIFs keep their frames as originals; only still images resize.
         if (obj && type.startsWith("image/") && type !== "image/gif") {
           try {
@@ -247,12 +256,14 @@ export default {
                 ...cors(env),
                 "Cache-Control": "public, max-age=31536000, immutable",
                 Vary: "Accept",
+                "X-Media-Resize": `ok:${width}:${format}`,
               },
             });
             ctx.waitUntil(cache.put(variantKey, res.clone()));
             return res;
           } catch (e) {
             console.error("[media] resize failed", e);
+            resizeNote = `error:${String((e as Error)?.message || e).slice(0, 120)}`;
             // fall through to the original
           }
         }
@@ -283,7 +294,12 @@ export default {
       const cacheKey = new Request(`${url.origin}/f/${encodeURIComponent(objectKey)}`);
       if (!range) {
         const hit = await cache.match(cacheKey);
-        if (hit) return hit;
+        if (hit) {
+          if (!resizeNote) return hit;
+          const h = new Headers(hit.headers);
+          h.set("X-Media-Resize", resizeNote);
+          return new Response(hit.body, { status: hit.status, headers: h });
+        }
       }
 
       const obj = await env.BUCKET.get(objectKey, range ? { range } : undefined);
@@ -306,6 +322,7 @@ export default {
       }
       const resp = new Response(obj.body, { headers });
       if (!range) ctx.waitUntil(cache.put(cacheKey, resp.clone())); // populate edge cache
+      if (resizeNote) resp.headers.set("X-Media-Resize", resizeNote);
       return resp;
     }
 
