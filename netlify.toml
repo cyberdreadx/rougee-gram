@@ -25,7 +25,9 @@
   # stored domain-agnostically (cf:<key>, see src/lib/media/cloudflare.ts), so to
   # move the CDN to a custom domain later (e.g. cdn.rougee.xyz) just change this
   # one value and redeploy — existing on-chain media follows automatically.
-  VITE_CF_WORKER_URL = "https://rougee-gram-media.rougee.workers.dev"
+  VITE_CF_WORKER_URL = "https://media.rougee.app"
+  # Ask the media Worker for display-sized photos (?w=), resized at the edge.
+  VITE_CF_RESIZE = "true"
 
   # Route video/reels through Cloudflare Stream (adaptive HLS) instead of raw R2
   # MP4. Stream transcodes any upload — incl. iOS HEVC/H.265/.mov — to H.264 HLS
