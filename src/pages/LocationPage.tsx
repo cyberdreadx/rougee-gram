@@ -20,7 +20,7 @@ export default function LocationPage() {
 
   return (
     <div>
-      <header className="sticky top-[var(--top-bar-h)] z-20 flex items-center gap-3 border-b border-ink-border bg-ink/55 px-4 py-3 backdrop-blur md:top-0">
+      <header className="sticky top-[var(--top-bar-h)] z-20 flex items-center gap-3 border-b border-white/[0.06] bg-black/60 backdrop-saturate-[1.8] px-4 py-3 backdrop-blur md:top-0">
         <button onClick={() => navigate(-1)} aria-label={t("common.back")}>
           <ArrowLeft className="h-5 w-5" />
         </button>

@@ -36,25 +36,28 @@ export default function Modal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-md animate-fade-in"
+        className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
       />
       <div
         className={cn(
-          "glass relative z-10 max-h-[90dvh] w-full animate-slide-up overflow-y-auto overscroll-contain rounded-t-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-h-[85vh] sm:animate-scale-in sm:rounded-2xl sm:pb-5",
+          // iOS 26 sheet: floats inset from the screen edges with big concentric
+          // corners and a grabber.
+          "glass relative z-10 mx-2 mb-[max(env(safe-area-inset-bottom),0.5rem)] max-h-[88dvh] w-[calc(100%-1rem)] animate-slide-up overflow-y-auto overscroll-contain rounded-4xl px-5 pb-5 pt-2 sm:mb-0 sm:max-h-[85vh] sm:w-full sm:animate-scale-in sm:pt-5",
           maxWidth,
         )}
       >
+        <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-white/25 sm:hidden" aria-hidden />
         {(title || !hideClose) && (
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">{title}</h2>
+          <div className="relative mb-4 flex min-h-10 items-center justify-center">
+            <h2 className="px-12 text-center text-[17px] font-semibold">{title}</h2>
             {!hideClose && (
               <button
                 onClick={onClose}
-                className="-mr-1 flex items-center justify-center rounded-lg p-2 text-ink-muted hover:bg-white/5 hover:text-white"
+                className="liquid-btn absolute right-0 top-0 h-9 w-9 text-white/80"
                 aria-label={t("common.close")}
               >
-                <X className="h-5 w-5" />
+                <X className="h-[18px] w-[18px]" strokeWidth={2.5} />
               </button>
             )}
           </div>

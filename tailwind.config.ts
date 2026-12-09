@@ -30,21 +30,25 @@ export default {
           500: "#ec4899",
           600: "#db2777",
         },
-        // RougeChain's cool near-black navy surfaces (hsl 220 20-30%).
+        // iOS dark-mode surfaces: true black base with elevated system grays
+        // (systemBackground / secondarySystemBackground / separator / secondaryLabel).
         ink: {
-          DEFAULT: "#0a0c12",
-          soft: "#10131c",
-          card: "#161b28",
-          border: "#262f42",
-          muted: "#8b95a7",
+          DEFAULT: "#000000",
+          soft: "#111113",
+          card: "#1c1c1e",
+          border: "#2c2c2e",
+          muted: "#8e8e93",
         },
       },
       fontFamily: {
+        // Apple's system font (SF Pro) on iPhone/Mac, Inter elsewhere.
         sans: [
+          "-apple-system",
+          "BlinkMacSystemFont",
+          "SF Pro Text",
           "Inter",
           "ui-sans-serif",
           "system-ui",
-          "-apple-system",
           "Segoe UI",
           "Roboto",
           "Helvetica Neue",
@@ -59,6 +63,16 @@ export default {
           "Consolas",
           "monospace",
         ],
+      },
+      // Rounder, "concentric" corners like iOS 26.
+      borderRadius: {
+        xl: "0.875rem",
+        "2xl": "1.375rem",
+        "3xl": "1.75rem",
+        "4xl": "2.25rem",
+      },
+      transitionTimingFunction: {
+        spring: "cubic-bezier(.32,.72,0,1)",
       },
       keyframes: {
         "fade-in": {
@@ -89,8 +103,8 @@ export default {
       animation: {
         "fade-in": "fade-in 0.25s ease-out",
         "fade-in-up": "fade-in-up 0.4s cubic-bezier(.16,1,.3,1) both",
-        "scale-in": "scale-in 0.2s ease-out both",
-        "slide-up": "slide-up 0.3s cubic-bezier(.16,1,.3,1)",
+        "scale-in": "scale-in 0.3s cubic-bezier(.32,.72,0,1) both",
+        "slide-up": "slide-up 0.45s cubic-bezier(.32,.72,0,1)",
         pop: "pop 0.3s ease-out",
       },
     },

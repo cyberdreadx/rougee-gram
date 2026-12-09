@@ -102,9 +102,9 @@ export default function Home() {
 
       {/* Segmented tabs */}
       <div
-        className="sticky top-[var(--top-bar-h)] z-20 flex overflow-x-auto border-b border-ink-border bg-ink/55 backdrop-blur md:top-0"
-        style={{ scrollbarWidth: "none" }}
+        className="sticky top-[var(--top-bar-h)] z-20 px-3 py-2 md:top-0"
       >
+        <div className="segmented overflow-x-auto" style={{ scrollbarWidth: "none" }}>
         <TabButton active={tab === "discover"} onClick={() => selectTab("discover")}>
           {t("home.discover")}
         </TabButton>
@@ -118,12 +118,13 @@ export default function Home() {
         ))}
         <button
           onClick={() => setCreatingFeed(true)}
-          className="flex shrink-0 items-center px-4 text-ink-muted hover:text-white"
+          className="flex shrink-0 items-center rounded-full px-3 text-white/60 hover:text-white"
           aria-label="New custom feed"
           title="New custom feed"
         >
           <Plus className="h-4 w-4" />
         </button>
+        </div>
       </div>
       {creatingFeed && (
         <NewFeedModal
@@ -134,7 +135,7 @@ export default function Home() {
 
       {tab === "discover" && (
         <div
-          className="flex gap-2 overflow-x-auto border-b border-ink-border px-3 py-2"
+          className="flex gap-2 overflow-x-auto px-3 pb-2"
           style={{ scrollbarWidth: "none" }}
         >
           {DISCOVER_TOPICS.map((tp) => (
@@ -231,15 +232,9 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={cn(
-        "relative min-w-[6rem] flex-1 shrink-0 whitespace-nowrap px-4 py-3.5 text-sm font-semibold transition-colors",
-        active ? "text-white" : "text-ink-muted hover:text-white",
-      )}
+      className={cn("segment min-w-[6rem] shrink-0 py-2 text-sm", active && "segment-active")}
     >
       {children}
-      {active && (
-        <span className="absolute inset-x-0 bottom-0 mx-auto h-0.5 w-16 rounded-full bg-rouge-500" />
-      )}
     </button>
   );
 }
@@ -257,10 +252,10 @@ function TopicChip({
     <button
       onClick={onClick}
       className={cn(
-        "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+        "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-all duration-300 ease-spring active:scale-95",
         active
-          ? "border-rouge-500 bg-rouge-600/15 text-rouge-300"
-          : "border-ink-border text-ink-muted hover:text-white",
+          ? "bg-white text-black"
+          : "bg-white/[0.08] text-white/75 hover:bg-white/[0.12] hover:text-white",
       )}
     >
       {children}

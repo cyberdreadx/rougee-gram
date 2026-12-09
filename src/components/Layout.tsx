@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { restoreNostrKey } from "@/lib/nostrVault";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { Home, Compass, Search, PlusSquare, Settings, LogOut, Film, Heart, Send } from "lucide-react";
+import { Home, Compass, Search, PlusSquare, Plus, Settings, LogOut, Film, Heart, Send } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { CreatePostProvider, useCreatePost } from "./CreatePostContext";
@@ -39,7 +39,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div className="min-h-screen bg-ink">
         <div className="mx-auto flex max-w-6xl">
           <DesktopSidebar />
-          <main className="min-h-screen min-w-0 flex-1 border-x border-ink-border/60 pb-[calc(var(--bottom-nav-h)+1rem)] md:pb-8">
+          <main className="min-h-screen min-w-0 flex-1 md:border-x md:border-white/[0.06] pb-[calc(var(--bottom-nav-h)+1rem)] md:pb-8">
             <MobileTopBar />
             {/* Keyed by route so each page fades in on navigation. */}
             <div
@@ -83,7 +83,7 @@ function DesktopSidebar() {
       ))}
       <button
         onClick={() => open()}
-        className="mt-1 flex items-center gap-4 rounded-xl px-3 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-white/5"
+        className="mt-1 flex items-center gap-4 rounded-full px-3.5 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-white/5"
       >
         <PlusSquare className="h-6 w-6" />
         {t("nav.create")}
@@ -131,8 +131,8 @@ function SideLink({
       end={end}
       className={({ isActive }) =>
         cn(
-          "flex items-center gap-4 rounded-xl px-3 py-2.5 text-[15px] transition-colors hover:bg-white/5",
-          isActive ? "font-bold text-white" : "font-medium text-ink-muted hover:text-white",
+          "flex items-center gap-4 rounded-full px-3.5 py-2.5 text-[15px] transition-all duration-300 ease-spring hover:bg-white/[0.08]",
+          isActive ? "liquid-thumb font-semibold text-white" : "font-medium text-ink-muted hover:text-white",
         )
       }
     >
@@ -222,28 +222,30 @@ function MobileTopBar() {
   const { unread: mentionUnread } = useMentions();
   const followUnread = useFollowUnread();
   return (
-    <header className="glass-soft sticky top-0 z-30 flex h-[var(--top-bar-h)] items-center justify-between border-b px-4 md:hidden">
+    // iOS 26: no hard bar edge — the header fades into the content beneath it,
+    // with actions in round glass buttons.
+    <header className="fade-bar sticky top-0 z-30 flex h-[var(--top-bar-h)] items-center justify-between pl-4 pr-3 md:hidden">
       <Logo size={28} withWordmark />
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-2">
         <button
           onClick={() => navigate("/activity")}
-          className="btn-ghost relative h-9 w-9 p-0"
+          className="liquid-btn relative"
           aria-label={t("nav.activity")}
         >
-          <Heart className="h-6 w-6" />
+          <Heart className="h-5 w-5" />
           {notifUnread + mentionUnread + followUnread > 0 && (
-            <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-ink" />
+            <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-black" />
           )}
         </button>
         {DMS_ENABLED && (
           <button
             onClick={() => navigate("/messages")}
-            className="btn-ghost relative h-9 w-9 p-0"
+            className="liquid-btn relative"
             aria-label={t("nav.messages")}
           >
-            <Send className="h-6 w-6" />
+            <Send className="h-5 w-5" />
             {unread > 0 && (
-              <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-ink" />
+              <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-black" />
             )}
           </button>
         )}
@@ -266,34 +268,41 @@ function MobileBottomNav() {
   }, [hidden]);
 
   return (
+    // iOS 26 floating Liquid Glass tab bar: an inset capsule; the selected tab
+    // sits in a brighter glass "lens".
     <nav
       className={cn(
-        "glass-soft fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t px-2 pt-2.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] transition-transform duration-300 md:hidden",
-        hidden ? "translate-y-full" : "translate-y-0",
+        "fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] transition-transform duration-500 ease-spring md:hidden",
+        hidden ? "translate-y-[calc(100%+1rem)]" : "translate-y-0",
       )}
     >
-      {/* Home fills solid when active — Instagram's signature tab behavior. */}
-      <BottomLink to="/" end icon={Home} label={t("nav.home")} fillOnActive />
-      <BottomLink to="/explore" icon={Search} label={t("nav.explore")} />
-      <button
-        onClick={() => open()}
-        className="flex min-h-[44px] items-center justify-center px-4 py-1 text-white"
-        aria-label={t("nav.create")}
-      >
-        <PlusSquare className="h-7 w-7" strokeWidth={1.75} />
-      </button>
-      <BottomLink to="/reels" icon={Film} label={t("nav.reels")} />
-      <NavLink
-        to={`/u/${address}`}
-        className="flex min-h-[44px] items-center justify-center px-4 py-1"
-        aria-label={t("nav.profile")}
-      >
-        {({ isActive }) => (
-          <span className={cn("rounded-full", isActive && "ring-2 ring-white")}>
-            <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={26} />
+      <div className="liquid flex h-[3.75rem] w-full max-w-md items-center justify-between rounded-full px-1.5">
+        {/* Home fills solid when active — Instagram's signature tab behavior. */}
+        <BottomLink to="/" end icon={Home} label={t("nav.home")} fillOnActive />
+        <BottomLink to="/explore" icon={Search} label={t("nav.explore")} />
+        <button
+          onClick={() => open()}
+          className="flex h-12 flex-1 items-center justify-center text-white transition-transform duration-200 ease-spring active:scale-90"
+          aria-label={t("nav.create")}
+        >
+          <span className="flex h-10 w-12 items-center justify-center rounded-full bg-rouge-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(168,85,247,0.7)]">
+            <Plus className="h-6 w-6" strokeWidth={2.5} />
           </span>
-        )}
-      </NavLink>
+        </button>
+        <BottomLink to="/reels" icon={Film} label={t("nav.reels")} />
+        <NavLink
+          to={`/u/${address}`}
+          className={({ isActive }) =>
+            cn(
+              "flex h-12 flex-1 items-center justify-center rounded-full transition-all duration-300 ease-spring",
+              isActive && "liquid-thumb",
+            )
+          }
+          aria-label={t("nav.profile")}
+        >
+          <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={28} />
+        </NavLink>
+      </div>
     </nav>
   );
 }
@@ -315,12 +324,17 @@ function BottomLink({
     <NavLink
       to={to}
       end={end}
-      className="flex min-h-[44px] items-center justify-center px-4 py-1"
+      className={({ isActive }) =>
+        cn(
+          "flex h-12 flex-1 items-center justify-center rounded-full transition-all duration-300 ease-spring active:scale-90",
+          isActive && "liquid-thumb",
+        )
+      }
       aria-label={label}
     >
       {({ isActive }) => (
         <Icon
-          className={cn("h-7 w-7", isActive ? "text-white" : "text-ink-muted")}
+          className={cn("h-6 w-6", isActive ? "text-white" : "text-white/60")}
           strokeWidth={isActive ? 2.25 : 1.75}
           fill={fillOnActive && isActive ? "currentColor" : "none"}
         />

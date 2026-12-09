@@ -735,16 +735,13 @@ export default function CreatePostDialog({
   return (
     <Modal onClose={busy ? () => {} : onClose} title={title} maxWidth="max-w-lg">
       {/* Mode tabs — Instagram's POST / STORY / REEL selector. */}
-      <div className="mb-4 flex rounded-xl bg-ink-soft p-1">
+      <div className="segmented mb-4">
         {(["post", "text", "story", "reel"] as CreateMode[]).map((m) => (
           <button
             key={m}
             disabled={busy}
             onClick={() => switchMode(m)}
-            className={cn(
-              "flex-1 rounded-lg py-2 text-xs font-bold uppercase tracking-wide transition-colors disabled:opacity-50",
-              mode === m ? "bg-white text-black" : "text-ink-muted hover:text-white",
-            )}
+            className={cn("segment py-2", mode === m && "segment-active")}
           >
             {t(`create.${m}`)}
           </button>

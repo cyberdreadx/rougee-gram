@@ -38,7 +38,7 @@ export default class ErrorBoundary extends Component<
           gap: 16,
           padding: 24,
           textAlign: "center",
-          background: "#0a0c12",
+          background: "#000000",
           color: "#eafffe",
           fontFamily: "Inter, system-ui, sans-serif",
         }}

@@ -11,7 +11,8 @@
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     /* Flat, full-width mobile tab bar (Instagram-style): bar height plus the
        iOS home-indicator safe area. */
-    --bottom-nav-h: calc(3.5rem + var(--safe-bottom));
+    /* Floating Liquid Glass tab bar: 3.75rem capsule + gap below it. */
+    --bottom-nav-h: calc(3.75rem + 0.5rem + max(var(--safe-bottom), 0.5rem));
     /* Where bars that sit above the bottom nav (comment / message composers)
        rest while the nav is showing. */
     --nav-offset: var(--bottom-nav-h);
@@ -29,9 +30,9 @@
 
   body {
     @apply bg-ink antialiased;
-    /* RougeChain foreground: a barely-there cyan-tinted white, not pure #fff. */
-    color: #eafffe;
-    font-feature-settings: "cv11", "ss01";
+    /* iOS label color. */
+    color: #f5f5f7;
+    letter-spacing: -0.011em;
     -webkit-tap-highlight-color: transparent;
     /* Native-app feel: kill double-tap-to-zoom and the 300ms tap delay while
        keeping normal scroll/swipe. JS in main.tsx blocks iOS pinch-zoom too. */
@@ -55,36 +56,78 @@
   /* Thin, unobtrusive scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: #262f42 transparent;
+    scrollbar-color: #3a3a3c transparent;
   }
   *::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   *::-webkit-scrollbar-thumb {
-    background: #262f42;
+    background: #3a3a3c;
     border-radius: 9999px;
   }
 }
 
 @layer components {
   .card {
-    @apply rounded-2xl border border-ink-border bg-ink-card;
+    @apply rounded-2xl border border-white/[0.06] bg-ink-card;
   }
 
-  /* iOS-style frosted glass. Translucent surface + heavy backdrop blur +
-     saturation boost, with a faint top highlight so edges read as glass.
-     Use `.glass` for panels/modals and `.glass-soft` for lighter chrome
-     (headers, nav). Tailwind emits the -webkit-backdrop-filter prefix that
-     iOS Safari/WebView needs. */
+  /* iOS 26 "Liquid Glass": a clear, refractive layer — light translucent fill,
+     strong blur + saturation, a hairline rim and a specular top highlight.
+     `.glass`   — sheets, popovers, panels
+     `.glass-soft` — bars (top bar / sticky headers)
+     `.liquid`  — floating controls (tab bar, segmented controls, round buttons) */
   .glass {
-    @apply border border-white/10 bg-ink-card/70 backdrop-blur-2xl backdrop-saturate-150;
+    @apply border border-white/[0.12] bg-[#1c1c1e]/75 backdrop-blur-3xl backdrop-saturate-[1.8];
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-      0 12px 40px -8px rgba(0, 0, 0, 0.6);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.04),
+      0 24px 60px -12px rgba(0, 0, 0, 0.7);
   }
   .glass-soft {
-    @apply border-white/10 bg-ink/60 backdrop-blur-xl backdrop-saturate-150;
+    @apply border-white/[0.06] bg-black/55 backdrop-blur-2xl backdrop-saturate-[1.8];
+  }
+  .liquid {
+    /* Dark-mode glass: a smoky tint keeps icons/text legible over bright photos. */
+    @apply border border-white/[0.14] bg-[rgba(36,36,40,0.55)] backdrop-blur-2xl backdrop-saturate-[1.8];
+    box-shadow:
+      inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.06),
+      0 10px 30px -10px rgba(0, 0, 0, 0.65);
+  }
+  /* Selected "lens" inside a liquid control (active tab / segment). */
+  .liquid-thumb {
+    @apply bg-white/[0.16];
+    box-shadow:
+      inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.35),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  }
+  /* Round glass icon button (top bar, sheet close). */
+  .liquid-btn {
+    @apply liquid flex h-10 w-10 items-center justify-center rounded-full text-white transition-transform
+      duration-200 ease-spring active:scale-90;
+  }
+  /* Bar that fades into the content instead of ending on a hard line. */
+  .fade-bar {
+    @apply bg-gradient-to-b from-black/85 via-black/60 to-black/0 backdrop-blur-xl backdrop-saturate-[1.8];
+    -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent);
+    mask-image: linear-gradient(to bottom, #000 65%, transparent);
+  }
+  /* Segmented control (iOS UISegmentedControl, glass style). */
+  .segmented {
+    @apply liquid flex gap-0.5 rounded-full p-1;
+  }
+  .segment {
+    @apply flex-1 whitespace-nowrap rounded-full px-3 py-1.5 text-center text-[13px] font-semibold text-white/60
+      transition-all duration-300 ease-spring hover:text-white disabled:opacity-50;
+  }
+  .segment-active {
+    @apply liquid-thumb text-white;
+  }
+  /* iOS large navigation title. */
+  .large-title {
+    @apply text-[34px] font-bold leading-tight tracking-[-0.02em];
   }
   /* Fallback for engines without backdrop-filter: fall back to a solid-ish
      surface so text stays legible. */
@@ -92,22 +135,26 @@
     .glass {
       @apply bg-ink-card;
     }
-    .glass-soft {
+    .glass-soft,
+    .fade-bar {
       @apply bg-ink;
+    }
+    .liquid {
+      @apply bg-ink-card;
     }
   }
 
+  /* Capsule buttons with a soft press-down, like iOS 26. */
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2
-      text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-full px-4 py-2
+      text-sm font-semibold transition-all duration-200 ease-spring active:scale-[0.97]
+      disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
     @apply btn bg-rouge-600 text-white hover:bg-rouge-500 active:bg-rouge-700;
-    /* Quantum purple glow, matching the logo. */
-    box-shadow: 0 0 18px -3px rgba(168, 85, 247, 0.5);
-  }
-  .btn-primary:hover {
-    box-shadow: 0 0 24px -2px rgba(168, 85, 247, 0.65);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.25),
+      0 6px 20px -6px rgba(168, 85, 247, 0.6);
   }
   .btn-primary:disabled {
     box-shadow: none;
@@ -118,16 +165,17 @@
     box-shadow: 0 0 20px -4px rgba(168, 85, 247, 0.55);
   }
   .btn-ghost {
-    @apply btn bg-transparent text-ink-muted hover:bg-white/5 hover:text-white;
+    @apply btn bg-transparent text-ink-muted hover:bg-white/[0.08] hover:text-white;
   }
   .btn-soft {
-    @apply btn bg-white/5 text-white hover:bg-white/10;
+    @apply btn bg-white/[0.1] text-white hover:bg-white/[0.14];
   }
 
+  /* iOS filled text field: no outline, tertiary fill, rounded. */
   .input {
-    @apply w-full rounded-xl border border-ink-border bg-ink-soft px-3.5 py-2.5 text-sm
-      text-white placeholder:text-ink-muted focus:border-rouge-500 focus:outline-none
-      focus:ring-2 focus:ring-rouge-500/30;
+    @apply w-full rounded-xl border border-transparent bg-white/[0.08] px-3.5 py-2.5 text-sm
+      text-white placeholder:text-ink-muted focus:border-rouge-500/60 focus:bg-white/[0.1]
+      focus:outline-none focus:ring-4 focus:ring-rouge-500/20;
   }
 
   .label {
