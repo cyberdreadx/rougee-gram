@@ -15,7 +15,7 @@ import { rc, resolveTxId } from "@/lib/rouge";
 import { getConfig } from "@/lib/config";
 import { useAuth } from "@/store/auth";
 import { invalidateProfile } from "@/lib/profile";
-import { decodeBody, isAdPost, encodeRepost } from "@/lib/envelope";
+import { decodeBody, isAdPost, encodeRepost, encodeStory } from "@/lib/envelope";
 import { myRepostId, recordRepost, clearRepost } from "@/lib/reposts";
 import { storyBodyFromPost } from "@/lib/shareToStory";
 import * as write from "@/lib/write";
@@ -328,6 +328,37 @@ export function useAddToStory() {
     if (!wallet) throw new Error("Unlock your wallet first.");
     const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
     if (!res.success) throw new Error(res.error || "Couldn't add to your story.");
+    invalidateFeeds(client, publicKey);
+  };
+}
+
+/**
+ * Instagram's "Add this to your story" for people tagged in a story: reposts the
+ * same media (by reference — no re-upload) as your own story, with an @sticker
+ * crediting the original author (which also notifies them).
+ */
+export function useReshareStory() {
+  const { wallet, publicKey, isExtensionWallet } = useAuth();
+  const client = useQueryClient();
+  return async (story: SocialPost, authorHandle?: string | null): Promise<void> => {
+    const d = decodeBody(story.body);
+    if (d.kind !== "story" || !d.data.cid) throw new Error("This story can't be shared.");
+    if (!wallet) throw new Error("Unlock your wallet first.");
+    const s = d.data;
+    const body = encodeStory({
+      cid: s.cid,
+      mime: s.mime,
+      w: s.w,
+      h: s.h,
+      dur: s.dur,
+      poster: s.poster,
+      tags: authorHandle ? [`@${authorHandle}`] : undefined,
+      tagPos: authorHandle && !(s.mime || "").startsWith("video/") ? [50, 82] : undefined,
+    });
+    const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
+    if (!res.success) throw new Error(res.error || "Couldn't add to your story.");
+    const id = write.newPostId(res);
+    if (id) recordMentions(id, extractMentions(body));
     invalidateFeeds(client, publicKey);
   };
 }

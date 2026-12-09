@@ -25,6 +25,7 @@ import { recordMentions, extractMentions } from "@/lib/mentions";
 import MentionCaption from "./MentionCaption";
 import { usePrefetchMentionCandidates } from "@/hooks/useMentionAutocomplete";
 import TagPeople from "./TagPeople";
+import TagStickers, { defaultTagPos } from "./TagStickers";
 import Avatar from "./Avatar";
 import { useToast } from "./Toast";
 import Modal from "./Modal";
@@ -114,7 +115,21 @@ export default function CreatePostDialog({
   const [vinfo, setVinfo] = useState<ProcessedVideo | null>(null);
   const [processing, setProcessing] = useState(false);
   const [caption, setCaption] = useState("");
-  const [storyTags, setStoryTags] = useState<string[]>([]);
+  const [storyTags, setStoryTagsRaw] = useState<string[]>([]);
+  // Flat [x, y, …] sticker positions (% of the image), parallel to storyTags.
+  const [storyTagPos, setStoryTagPos] = useState<number[]>([]);
+  const setStoryTags = (next: string[]) => {
+    // Keep each remaining tag's position when tags are added/removed.
+    setStoryTagPos((prev) =>
+      next.flatMap((h, i) => {
+        const old = storyTags.indexOf(h);
+        return old >= 0 && Number.isFinite(prev[old * 2])
+          ? [prev[old * 2], prev[old * 2 + 1]]
+          : defaultTagPos(i);
+      }),
+    );
+    setStoryTagsRaw(next);
+  };
   usePrefetchMentionCandidates(); // warm @mention suggestions from who you follow
   const [hideLikes, setHideLikes] = useState(false);
   const [noComments, setNoComments] = useState(false);
@@ -551,6 +566,7 @@ export default function CreatePostDialog({
           h: img.height,
           cap: caption.trim() || undefined,
           tags: storyTagList(),
+          tagPos: storyTagPosList(),
         }),
       );
     }
@@ -558,6 +574,14 @@ export default function CreatePostDialog({
 
   function storyTagList(): string[] | undefined {
     return storyTags.length ? storyTags.map((h) => `@${h}`) : undefined;
+  }
+
+  // Sticker positions only apply to photo stories (video stickers sit in a row).
+  function storyTagPosList(): number[] | undefined {
+    if (!storyTags.length || kind !== "image") return undefined;
+    return storyTags.flatMap((_, i) =>
+      Number.isFinite(storyTagPos[i * 2]) ? [storyTagPos[i * 2], storyTagPos[i * 2 + 1]] : defaultTagPos(i),
+    );
   }
 
   async function shareCarousel() {
@@ -864,7 +888,20 @@ export default function CreatePostDialog({
                     : "max-h-[52vh]",
               )}
             >
-              {kind === "image" ? (
+              {kind === "image" && isStory ? (
+                // Story: size the box to the image so drag positions are % of
+                // the picture itself (matches the viewer on any screen).
+                <div className="relative">
+                  <img
+                    src={previewUrl}
+                    alt={t("create.previewAlt")}
+                    className="block max-h-[52vh] max-w-full"
+                  />
+                  {storyTags.length > 0 && (
+                    <TagStickers tags={storyTags} pos={storyTagPos} onMove={setStoryTagPos} />
+                  )}
+                </div>
+              ) : kind === "image" ? (
                 <img
                   src={previewUrl}
                   alt={t("create.previewAlt")}
@@ -1012,6 +1049,9 @@ export default function CreatePostDialog({
           </div>
 
           {isStory && <TagPeople value={storyTags} onChange={setStoryTags} disabled={busy} />}
+          {isStory && kind === "image" && storyTags.length > 0 && (
+            <p className="mt-1 text-xs text-ink-muted">Drag the tags on your photo to place them.</p>
+          )}
 
           {!isStory && !isAd && (
             <label className="mt-3 flex items-center justify-between gap-3 text-sm">

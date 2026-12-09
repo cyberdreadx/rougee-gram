@@ -3,7 +3,7 @@ import { feedImageWidth } from "@/lib/media";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { X, Volume2, VolumeX, Send, Eye, Loader2, ArrowUpRight } from "lucide-react";
+import { X, Volume2, VolumeX, Send, Eye, Loader2, ArrowUpRight, PlusCircle } from "lucide-react";
 import { decodeBody, type StoryEnvelope } from "@/lib/envelope";
 import { markStoriesSeen, type StoryGroup } from "@/hooks/useStories";
 import { useProfile } from "@/hooks/useProfile";
@@ -25,6 +25,9 @@ import Avatar from "./Avatar";
 import MediaImage from "./MediaImage";
 import MediaVideo from "./MediaVideo";
 import RichText from "./RichText";
+import TagStickers from "./TagStickers";
+import { useMyUsername, useUsername } from "@/hooks/useUsername";
+import { useReshareStory } from "@/hooks/useSocial";
 
 const IMAGE_MS = 5000;
 const REACTIONS = ["❤️", "🔥", "😂", "😮", "😢", "👏"];
@@ -63,6 +66,31 @@ export default function StoryViewer({
     .map((h) => String(h).replace(/^@/, "").toLowerCase())
     .filter((h) => /^[a-z0-9_]{3,20}$/.test(h))
     .slice(0, 10);
+  const placedTags =
+    storyTags.length > 0 && !isVideo && Boolean(data?.cid) && (data?.tagPos?.length ?? 0) >= 2;
+  const openTag = (h: string) => {
+    navigate(`/@${h}`);
+    onClose();
+  };
+  // "Add this to your story" — offered to people tagged in someone else's story.
+  const { data: myHandle } = useMyUsername();
+  const { data: authorHandle } = useUsername(group?.pubkey);
+  const reshare = useReshareStory();
+  const [resharing, setResharing] = useState(false);
+  const iAmTagged =
+    !!myHandle && storyTags.includes(String(myHandle).toLowerCase()) && group?.pubkey !== publicKey;
+  const doReshare = async () => {
+    if (!story || resharing) return;
+    setResharing(true);
+    try {
+      await reshare(story, authorHandle);
+      toast("Added to your story", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't add to your story", "error");
+    } finally {
+      setResharing(false);
+    }
+  };
   const isMine = !!group && group.pubkey === publicKey;
   const myReaction = story ? reactions[story.id] : undefined;
 
@@ -271,13 +299,27 @@ export default function StoryViewer({
                 onTimeUpdate={(ct, dur) => dur && setProgress(Math.min(1, ct / dur))}
               />
             ) : (
-              <MediaImage
-                key={story.id}
-                refUri={data.cid}
-                width={feedImageWidth()}
-                alt={data.cap || t("stories.story")}
-                className="max-h-full w-full object-contain"
-              />
+              placedTags ? (
+                // Box sized to the image so sticker % positions match the composer.
+                <div className="relative">
+                  <MediaImage
+                    key={story.id}
+                    refUri={data.cid}
+                    width={feedImageWidth()}
+                    alt={data.cap || t("stories.story")}
+                    className="block max-h-[100dvh] max-w-full"
+                  />
+                  <TagStickers tags={storyTags} pos={data.tagPos ?? []} onTap={openTag} />
+                </div>
+              ) : (
+                <MediaImage
+                  key={story.id}
+                  refUri={data.cid}
+                  width={feedImageWidth()}
+                  alt={data.cap || t("stories.story")}
+                  className="max-h-full w-full object-contain"
+                />
+              )
             )
           ) : (
             // Text-card story (a re-shared text / quote post with no media).
@@ -296,15 +338,12 @@ export default function StoryViewer({
           onPointerUp={(e) => e.stopPropagation()}
         >
           {/* Tagged people — tappable @handle stickers (Instagram-style). */}
-          {storyTags.length > 0 && (
+          {storyTags.length > 0 && !placedTags && (
             <div className="flex flex-wrap justify-center gap-1.5">
               {storyTags.map((h) => (
                 <button
                   key={h}
-                  onClick={() => {
-                    navigate(`/@${h}`);
-                    onClose();
-                  }}
+                  onClick={() => openTag(h)}
                   className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-sm font-bold text-rouge-600 shadow-lg"
                 >
                   @{h}
@@ -323,6 +362,17 @@ export default function StoryViewer({
             >
               <RichText text={data.cap} />
             </p>
+          )}
+
+          {iAmTagged && data.cid && (
+            <button
+              onClick={doReshare}
+              disabled={resharing}
+              className="mx-auto flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black shadow-lg disabled:opacity-60"
+            >
+              {resharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlusCircle className="h-4 w-4" />}
+              Add this to your story
+            </button>
           )}
 
           {/* Attribution for a re-shared post ("Add to your story") — tap through
