@@ -180,6 +180,9 @@ export interface StoryEnvelope {
   ref?: string;
   /** "Add to your story" re-share: original author pubkey (attribution). */
   refBy?: string;
+  /** Tagged people, as "@handle" strings (the @ lets the mentions Worker
+   *  verify the tag against the raw on-chain body). */
+  tags?: string[];
 }
 
 /** A single "link in bio" — an external URL with an optional display label. */

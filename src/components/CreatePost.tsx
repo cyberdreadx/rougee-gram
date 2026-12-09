@@ -24,6 +24,7 @@ import { mirrorPostToNostr, getMirrorPref, setMirrorPref } from "@/lib/nostrMirr
 import { recordMentions, extractMentions } from "@/lib/mentions";
 import MentionCaption from "./MentionCaption";
 import { usePrefetchMentionCandidates } from "@/hooks/useMentionAutocomplete";
+import TagPeople from "./TagPeople";
 import Avatar from "./Avatar";
 import { useToast } from "./Toast";
 import Modal from "./Modal";
@@ -113,6 +114,7 @@ export default function CreatePostDialog({
   const [vinfo, setVinfo] = useState<ProcessedVideo | null>(null);
   const [processing, setProcessing] = useState(false);
   const [caption, setCaption] = useState("");
+  const [storyTags, setStoryTags] = useState<string[]>([]);
   usePrefetchMentionCandidates(); // warm @mention suggestions from who you follow
   const [hideLikes, setHideLikes] = useState(false);
   const [noComments, setNoComments] = useState(false);
@@ -266,6 +268,7 @@ export default function CreatePostDialog({
     setMoreImages([]);
     setMoreUrls([]);
     setCaption("");
+    setStoryTags([]);
     setHideLikes(false);
     setNoComments(false);
     setIsAd(false);
@@ -531,6 +534,7 @@ export default function CreatePostDialog({
           dur: vinfo.duration ? Math.round(vinfo.duration) : undefined,
           poster: posterRef,
           cap: caption.trim() || undefined,
+          tags: storyTagList(),
         }),
       );
     } else {
@@ -546,9 +550,14 @@ export default function CreatePostDialog({
           w: img.width,
           h: img.height,
           cap: caption.trim() || undefined,
+          tags: storyTagList(),
         }),
       );
     }
+  }
+
+  function storyTagList(): string[] | undefined {
+    return storyTags.length ? storyTags.map((h) => `@${h}`) : undefined;
   }
 
   async function shareCarousel() {
@@ -653,7 +662,9 @@ export default function CreatePostDialog({
     invalidateFeeds(client, publicKey);
 
     // Notify any @mentioned users (chain-verified server-side; best-effort).
-    const createdId = !isAd && !isStory ? write.newPostId(res) : undefined;
+    // Stories notify both caption @mentions and "Tag people" tags (they're
+    // "@handle" strings in the body, so extractMentions finds them too).
+    const createdId = !isAd ? write.newPostId(res) : undefined;
     if (createdId) recordMentions(createdId, extractMentions(body));
 
     // Index a reel's attached track so it shows on the track's sound page +
@@ -999,6 +1010,8 @@ export default function CreatePostDialog({
               {caption.length}/{CAPTION_LIMIT}
             </div>
           </div>
+
+          {isStory && <TagPeople value={storyTags} onChange={setStoryTags} disabled={busy} />}
 
           {!isStory && !isAd && (
             <label className="mt-3 flex items-center justify-between gap-3 text-sm">

@@ -24,6 +24,7 @@ import { VerifiedName } from "./UserLink";
 import Avatar from "./Avatar";
 import MediaImage from "./MediaImage";
 import MediaVideo from "./MediaVideo";
+import RichText from "./RichText";
 
 const IMAGE_MS = 5000;
 const REACTIONS = ["❤️", "🔥", "😂", "😮", "😢", "👏"];
@@ -58,6 +59,10 @@ export default function StoryViewer({
   const decoded = story ? decodeBody(story.body) : null;
   const data = decoded?.kind === "story" ? (decoded.data as StoryEnvelope) : null;
   const isVideo = (data?.mime || "").startsWith("video/");
+  const storyTags = (data?.tags ?? [])
+    .map((h) => String(h).replace(/^@/, "").toLowerCase())
+    .filter((h) => /^[a-z0-9_]{3,20}$/.test(h))
+    .slice(0, 10);
   const isMine = !!group && group.pubkey === publicKey;
   const myReaction = story ? reactions[story.id] : undefined;
 
@@ -290,7 +295,35 @@ export default function StoryViewer({
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
-          {data.cap && <p className="px-1 text-center text-sm text-white">{data.cap}</p>}
+          {/* Tagged people — tappable @handle stickers (Instagram-style). */}
+          {storyTags.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {storyTags.map((h) => (
+                <button
+                  key={h}
+                  onClick={() => {
+                    navigate(`/@${h}`);
+                    onClose();
+                  }}
+                  className="flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-sm font-bold text-rouge-600 shadow-lg"
+                >
+                  @{h}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {data.cap && (
+            <p
+              className="whitespace-pre-wrap break-words px-1 text-center text-sm text-white [&_a]:font-semibold"
+              onClick={(e) => {
+                // A tapped @mention / #tag link navigates — close the viewer too.
+                if ((e.target as HTMLElement).closest("a")) onClose();
+              }}
+            >
+              <RichText text={data.cap} />
+            </p>
+          )}
 
           {/* Attribution for a re-shared post ("Add to your story") — tap through
               to the original. */}
