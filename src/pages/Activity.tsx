@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
+import type { SocialPost } from "@rougechain/sdk";
 import { displayWidth } from "@/lib/media";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, Heart, Users, Grid3x3, MessageCircle, Repeat2, Globe, AtSign, Coins } from "lucide-react";
 import {
   useActivity,
+  usePost,
   type ActivityComment,
   type ActivityTip,
 } from "@/hooks/useSocial";
@@ -21,6 +23,8 @@ import { timeAgo, formatCount } from "@/lib/format";
 import Avatar from "@/components/Avatar";
 import MediaImage from "@/components/MediaImage";
 import UserLink from "@/components/UserLink";
+
+const StoryViewer = lazy(() => import("@/components/StoryViewer"));
 
 export default function Activity() {
   const { t } = useTranslation();
@@ -262,11 +266,15 @@ function NostrNotifRow({ item }: { item: NostrNotification }) {
 
 function MentionRow({ item }: { item: Mention }) {
   const { data: profile } = useProfile(item.from);
-  return (
-    <Link
-      to={`/p/${item.postId}`}
-      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5"
-    >
+  // Stories mention people too (caption @mentions + "Tag people"); open those
+  // in the story viewer instead of the post page.
+  const { data: postRes } = usePost(item.postId);
+  const post = (postRes as { post?: SocialPost } | undefined)?.post;
+  const isStory = post ? decodeBody(post.body).kind === "story" : false;
+  const [viewing, setViewing] = useState(false);
+
+  const inner = (
+    <>
       <div className="relative shrink-0">
         <Avatar refUri={profile?.avatarRef} seed={item.from} name={profile?.name} size={38} />
         <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-ink p-0.5">
@@ -276,10 +284,46 @@ function MentionRow({ item }: { item: Mention }) {
       <div className="min-w-0 flex-1 leading-snug">
         <p className="truncate text-sm">
           <UserLink pubkey={item.from} className="font-semibold" />{" "}
-          <span className="text-ink-muted">mentioned you in a post</span>
+          <span className="text-ink-muted">
+            {isStory ? "mentioned you in their story" : "mentioned you in a post"}
+          </span>
         </p>
         <span className="text-xs text-ink-muted">{timeAgo(item.at)}</span>
       </div>
+    </>
+  );
+
+  if (isStory && post) {
+    return (
+      <>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setViewing(true)}
+          onKeyDown={(e) => e.key === "Enter" && setViewing(true)}
+          className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5"
+        >
+          {inner}
+        </div>
+        {viewing && (
+          <Suspense fallback={null}>
+            <StoryViewer
+              groups={[{ pubkey: post.author_pubkey, stories: [post], latest: 0 }]}
+              startGroupIndex={0}
+              onClose={() => setViewing(false)}
+            />
+          </Suspense>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <Link
+      to={`/p/${item.postId}`}
+      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5"
+    >
+      {inner}
     </Link>
   );
 }

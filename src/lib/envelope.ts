@@ -180,6 +180,12 @@ export interface StoryEnvelope {
   ref?: string;
   /** "Add to your story" re-share: original author pubkey (attribution). */
   refBy?: string;
+  /** Tagged people, as "@handle" strings (the @ lets the mentions Worker
+   *  verify the tag against the raw on-chain body). */
+  tags?: string[];
+  /** Sticker positions for `tags`, flat [x0, y0, x1, y1, …] as 0–100 % of the
+   *  image. Absent → stickers sit in a row above the caption. */
+  tagPos?: number[];
 }
 
 /** A single "link in bio" — an external URL with an optional display label. */
