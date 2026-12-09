@@ -55,7 +55,7 @@ export default function NostrProfile() {
 
   return (
     <div>
-      <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-ink-border bg-ink/55 px-4 py-3 backdrop-blur">
+      <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-black/60 backdrop-saturate-[1.8] px-4 py-3 backdrop-blur">
         <Link to="/" aria-label="Back" className="text-ink-muted hover:text-ink">
           <ArrowLeft className="h-5 w-5" />
         </Link>
