@@ -172,14 +172,21 @@ jobs:
                   with urllib.request.urlopen(req) as r:
                       return r.status, json.load(r)
               except urllib.error.HTTPError as e:
-                  return e.code, {}
+                  try:
+                      body = json.load(e)
+                  except Exception:
+                      body = {}
+                  return e.code, body
+          def reason(data):
+              errs = data.get("errors") or []
+              return " | ".join(f"{x.get('title','')}: {x.get('detail','')}".strip(": ") for x in errs) or "no details"
           st, data = get(f"/v1/bundleIds?filter[identifier]={bundle}&limit=5")
           if st == 401:
-              sys.exit("::error::Apple rejected the API key. ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 must all come from the SAME key (Users and Access → Integrations → Team Keys).")
+              sys.exit("::error::Apple rejected the API key. ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 must all come from the SAME key (Users and Access → Integrations → Team Keys). Apple says: " + reason(data))
           if st == 403:
-              sys.exit("::error::The API key works but lacks permission. Create a Team Key with Admin access.")
+              sys.exit("::error::Apple refused the request (403). Apple says: " + reason(data) + " — usually an agreement to accept in App Store Connect / developer.apple.com, or a key without Admin access.")
           if st != 200:
-              sys.exit(f"::error::App Store Connect API returned HTTP {st}.")
+              sys.exit(f"::error::App Store Connect API returned HTTP {st}. Apple says: " + reason(data))
           print("API key: accepted by Apple")
           rows = [d for d in data.get("data", []) if d["attributes"].get("identifier") == bundle]
           if not rows:
