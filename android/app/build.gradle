@@ -11,7 +11,7 @@ android {
     namespace = "app.rougee"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.rougee"
+        applicationId "com.rougee.io"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode = Integer.parseInt((project.findProperty("versionCode") ?: "1").toString())
         versionName = (project.findProperty("versionName") ?: "1.0").toString()

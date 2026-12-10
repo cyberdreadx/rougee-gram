@@ -6,7 +6,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * offline-first; all data still comes from RougeChain + the Workers.
  */
 const config: CapacitorConfig = {
-  appId: "app.rougee",
+  appId: "com.rougee.io",
   appName: "RouGee",
   webDir: "dist",
   backgroundColor: "#000000",

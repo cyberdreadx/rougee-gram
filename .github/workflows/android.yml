@@ -15,7 +15,7 @@ on:
     inputs:
       version:
         description: "App version (e.g. 1.0.0)"
-        default: "1.0.0"
+        default: "2.0.0"
         required: true
   push:
     tags: ["app-v*"]
@@ -59,7 +59,7 @@ jobs:
         run: |
           V="${{ github.event.inputs.version }}"
           if [ -z "$V" ]; then
-            case "$GITHUB_REF" in refs/tags/app-v*) V="${GITHUB_REF_NAME#app-v}" ;; *) V="1.0.0" ;; esac
+            case "$GITHUB_REF" in refs/tags/app-v*) V="${GITHUB_REF_NAME#app-v}" ;; *) V="2.0.0" ;; esac
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
 
