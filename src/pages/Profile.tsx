@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { shareOrigin } from "@/lib/native";
 import { feedImageWidth } from "@/lib/media";
 import { useTranslation } from "react-i18next";
 import { useParams, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -588,7 +589,7 @@ function ShareProfileButton({ address, pubkey }: { address: string; pubkey?: str
   function share() {
     // Carry the pubkey so the profile resolves even before the wallet has any on-chain
     // activity (the pubkey is public; the address is a one-way hash of it).
-    const url = `${location.origin}/u/${address}${pubkey ? `?pk=${pubkey}` : ""}`;
+    const url = `${shareOrigin()}/u/${address}${pubkey ? `?pk=${pubkey}` : ""}`;
     navigator.clipboard.writeText(url);
     setDone(true);
     toast(t("profile.linkCopied"), "success");
