@@ -56,7 +56,7 @@ export default function NostrProfile() {
   return (
     <div>
       <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-white/[0.06] bg-black/60 backdrop-saturate-[1.8] px-4 py-3 backdrop-blur">
-        <Link to="/" aria-label="Back" className="text-ink-muted hover:text-ink">
+        <Link to="/" aria-label="Back" className="text-ink-muted hover:text-white">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <span className="truncate font-semibold">{name}</span>
@@ -96,7 +96,7 @@ export default function NostrProfile() {
             </p>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
-            <button onClick={copyNpub} className="inline-flex items-center gap-1.5 hover:text-ink">
+            <button onClick={copyNpub} className="inline-flex items-center gap-1.5 hover:text-white">
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
               ) : (
@@ -109,7 +109,7 @@ export default function NostrProfile() {
                 href={profile.website}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 hover:text-ink"
+                className="inline-flex items-center gap-1.5 hover:text-white"
               >
                 <LinkIcon className="h-3.5 w-3.5" />
                 {profile.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
@@ -119,7 +119,7 @@ export default function NostrProfile() {
               href={njump}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-ink"
+              className="inline-flex items-center gap-1.5 hover:text-white"
             >
               <ExternalLink className="h-3.5 w-3.5" /> View on Nostr
             </a>
@@ -134,7 +134,7 @@ export default function NostrProfile() {
           className={cn(
             "flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition disabled:opacity-60",
             following
-              ? "border border-ink-border text-ink hover:border-rose-500/50 hover:text-rose-400"
+              ? "border border-ink-border text-white hover:border-rose-500/50 hover:text-rose-400"
               : "bg-rouge-600 text-white hover:bg-rouge-500",
           )}
         >
@@ -145,7 +145,7 @@ export default function NostrProfile() {
           <AddToFeedButton
             member={{ id: pubkey, network: "nostr", name: profile?.name?.trim() || undefined }}
             label
-            className="flex items-center gap-1.5 rounded-full border border-ink-border px-4 py-1.5 text-sm font-semibold text-ink-muted transition hover:text-ink"
+            className="flex items-center gap-1.5 rounded-full border border-ink-border px-4 py-1.5 text-sm font-semibold text-ink-muted transition hover:text-white"
           />
         )}
         <button
@@ -155,7 +155,7 @@ export default function NostrProfile() {
             "flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-semibold transition disabled:opacity-60",
             blocked
               ? "border-rose-500/60 text-rose-400"
-              : "border-ink-border text-ink-muted hover:text-ink",
+              : "border-ink-border text-ink-muted hover:text-white",
           )}
         >
           <Ban className="h-4 w-4" />

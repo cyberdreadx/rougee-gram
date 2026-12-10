@@ -417,7 +417,7 @@ export default function NostrPostCard({
           href={n.noteUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="ml-auto inline-flex items-center gap-1.5 text-xs hover:text-ink"
+          className="ml-auto inline-flex items-center gap-1.5 text-xs hover:text-white"
         >
           <ExternalLink className="h-3.5 w-3.5" /> View on Nostr
         </a>

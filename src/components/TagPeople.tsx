@@ -56,7 +56,7 @@ export default function TagPeople({
 
   return (
     <div className="mt-3">
-      <div className="mb-1.5 flex items-center gap-1.5 text-sm text-ink">
+      <div className="mb-1.5 flex items-center gap-1.5 text-sm text-white">
         <AtSign className="h-4 w-4 text-rouge-400" /> Tag people
       </div>
       {value.length > 0 && (
@@ -109,7 +109,7 @@ export default function TagPeople({
                     e.preventDefault();
                     add(h);
                   }}
-                  className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-white/5"
+                  className="block w-full px-3 py-2 text-left text-sm text-white hover:bg-white/5"
                 >
                   @{h}
                 </button>

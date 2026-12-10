@@ -799,7 +799,7 @@ export default function CreatePostDialog({
             <button
               type="button"
               onClick={() => setShowGifPicker(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink-soft py-3 text-sm font-medium text-ink hover:bg-white/5"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink-soft py-3 text-sm font-medium text-white hover:bg-white/5"
             >
               <Sparkles className="h-4 w-4 text-rouge-400" />
               {t("create.chooseGif")}
@@ -1052,7 +1052,7 @@ export default function CreatePostDialog({
 
           {!isStory && !isAd && (
             <label className="mt-3 flex items-center justify-between gap-3 text-sm">
-              <span className="text-ink">Also post to Nostr</span>
+              <span className="text-white">Also post to Nostr</span>
               <input
                 type="checkbox"
                 checked={mirror}
