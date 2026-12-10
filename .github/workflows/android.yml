@@ -1,0 +1,99 @@
+name: Android app
+
+# Builds the RouGee Android app. Always produces an installable test APK
+# (download it from the run's Artifacts). If the signing secrets below are set,
+# it also produces a signed .aab for Google Play.
+#
+# Optional repository secrets for the Play Store bundle:
+#   ANDROID_KEYSTORE_B64   base64 of your upload keystore (.jks)
+#   ANDROID_KEYSTORE_PASS  keystore password
+#   ANDROID_KEY_ALIAS      key alias
+#   ANDROID_KEY_PASS       key password
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App version (e.g. 1.0.0)"
+        default: "1.0.0"
+        required: true
+  push:
+    tags: ["app-v*"]
+  pull_request:
+    paths:
+      - "android/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - ".github/workflows/android.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build web app (same config as rougee.app)
+        run: |
+          eval "$(node scripts/netlify-env.mjs)"
+          npm run build
+
+      - run: npx cap sync android
+
+      - name: Version
+        id: ver
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then
+            case "$GITHUB_REF" in refs/tags/app-v*) V="${GITHUB_REF_NAME#app-v}" ;; *) V="1.0.0" ;; esac
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Test APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PversionName="${{ steps.ver.outputs.version }}" -PversionCode="${{ github.run_number }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rougee-test-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Signed Play Store bundle
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        working-directory: android
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          ./gradlew bundleRelease \
+            -PversionName="${{ steps.ver.outputs.version }}" -PversionCode="${{ github.run_number }}" \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+            -Pandroid.injected.signing.store.password="$KS_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
+          rm -f "$RUNNER_TEMP/upload.jks"
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          name: rougee-play-bundle
+          path: android/app/build/outputs/bundle/release/*.aab

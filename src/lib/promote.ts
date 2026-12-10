@@ -1,4 +1,5 @@
 import type { SignedTransaction } from "@rougechain/sdk";
+import { isNativeIOS } from "./native";
 import { getConfig } from "./config";
 
 /**
@@ -14,6 +15,9 @@ export interface PromotedAd {
 }
 
 export function promoteEnabled(): boolean {
+  // Off in the iOS app: App Store rules (3.1.1) don't allow unlocking content
+  // or buying promotion with crypto outside in-app purchase.
+  if (isNativeIOS) return false;
   return Boolean(getConfig().promoteWorkerUrl);
 }
 

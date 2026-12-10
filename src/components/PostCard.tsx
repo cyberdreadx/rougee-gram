@@ -1,4 +1,5 @@
 import { useRef, useState, lazy, Suspense } from "react";
+import { shareOrigin, shareLink } from "@/lib/native";
 import { feedImageWidth } from "@/lib/media";
 import LikesSheet from "./LikesSheet";
 import { useMirrorStats } from "@/lib/mirrorStats";
@@ -719,13 +720,12 @@ function ShareButton({ postId }: { postId: string }) {
   const { data: count } = useShareCount(postId);
   const record = useRecordShare(postId);
   function share() {
-    const url = `${location.origin}/p/${postId}`;
-    if (navigator.share) {
-      navigator.share({ url, title: "RouGee" }).catch(() => {});
-    } else {
+    const url = `${shareOrigin()}/p/${postId}`;
+    shareLink(url).then((shared) => {
+      if (shared) return;
       navigator.clipboard.writeText(url);
       toast("Link copied", "success");
-    }
+    });
     record.mutate(); // tally the share (best-effort)
     setDone(true);
     setTimeout(() => setDone(false), 1500);
@@ -848,7 +848,7 @@ function PostMenu({ post }: { post: SocialPost }) {
   };
 
   const copyLink = () => {
-    navigator.clipboard.writeText(`${location.origin}/p/${post.id}`);
+    navigator.clipboard.writeText(`${shareOrigin()}/p/${post.id}`);
     toast("Link copied", "success");
     setOpen(false);
   };

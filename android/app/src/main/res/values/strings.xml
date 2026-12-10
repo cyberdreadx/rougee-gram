@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RouGee</string>
+    <string name="title_activity_main">RouGee</string>
+    <string name="package_name">app.rougee</string>
+    <string name="custom_url_scheme">app.rougee</string>
+</resources>

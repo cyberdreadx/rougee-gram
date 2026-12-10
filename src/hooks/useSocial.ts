@@ -18,6 +18,7 @@ import { invalidateProfile } from "@/lib/profile";
 import { decodeBody, isAdPost, encodeRepost, encodeStory } from "@/lib/envelope";
 import { myRepostId, recordRepost, clearRepost } from "@/lib/reposts";
 import { storyBodyFromPost } from "@/lib/shareToStory";
+import { haptic } from "@/lib/native";
 import * as write from "@/lib/write";
 import { recordTip, getPostTips } from "@/lib/tips";
 import { recordShare, getShareCount } from "@/lib/shares";
@@ -203,6 +204,7 @@ export function useToggleLike(postId: string, authorPubkey?: string) {
       return res;
     },
     onMutate: async () => {
+      haptic();
       await client.cancelQueries({ queryKey: key });
       const prev = client.getQueryData<PostStats>(key);
       if (prev) {

@@ -1,5 +1,6 @@
-import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { initNative } from "./lib/native";
 import { useAuth } from "./store/auth";
 import Layout from "./components/Layout";
 import Onboarding from "./pages/Onboarding";
@@ -33,6 +34,12 @@ const PostGate = lazy(() => import("./pages/PostGate"));
 export default function App() {
   const { status } = useAuth();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // Native app shell (status bar, splash, deep links); no-op on the web.
+  useEffect(() => {
+    initNative(navigate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (status === "loading") return <Splash />;
   // A shared post link opened without an account shows a gated teaser (author +

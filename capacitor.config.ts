@@ -1,0 +1,39 @@
+import type { CapacitorConfig } from "@capacitor/cli";
+
+/**
+ * Native iOS / Android shell (Capacitor). The app bundles the same Vite build
+ * as rougee.app (`npm run build:app` → dist/), so it opens instantly and works
+ * offline-first; all data still comes from RougeChain + the Workers.
+ */
+const config: CapacitorConfig = {
+  appId: "app.rougee",
+  appName: "RouGee",
+  webDir: "dist",
+  backgroundColor: "#000000",
+  ios: {
+    // Our CSS handles the notch / home indicator via env(safe-area-inset-*).
+    contentInset: "never",
+    scheme: "RouGee",
+    limitsNavigationsToAppBoundDomains: false,
+  },
+  android: {
+    backgroundColor: "#000000",
+  },
+  plugins: {
+    SplashScreen: {
+      launchShowDuration: 1500,
+      launchAutoHide: false, // hidden from JS once the first screen has painted
+      backgroundColor: "#000000",
+      showSpinner: false,
+    },
+    Keyboard: {
+      resize: "native",
+    },
+    StatusBar: {
+      style: "DARK",
+      overlaysWebView: true,
+    },
+  },
+};
+
+export default config;

@@ -7,12 +7,16 @@
  * a short-lived HMAC token issued to a verified subscriber (cached locally; re-
  * issued via a signed /session when it expires).
  */
+import { isNativeIOS } from "./native";
 import { signRequest, type WalletKeys } from "@rougechain/sdk";
 import { getConfig } from "./config";
 import { sha256Hex } from "./media/hash";
 import * as ext from "./extensionSigner";
 
 export function subsEnabled(): boolean {
+  // Off in the iOS app: App Store rules (3.1.1) don't allow unlocking content
+  // or buying promotion with crypto outside in-app purchase.
+  if (isNativeIOS) return false;
   return Boolean(getConfig().subsWorkerUrl);
 }
 function base(): string {
