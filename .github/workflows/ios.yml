@@ -15,8 +15,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "App version shown in the App Store (e.g. 1.0.0)"
-        default: "1.0.0"
+        description: "App version shown in the App Store (must be higher than the last App Store version, 1.2)"
+        default: "2.0.0"
         required: true
   push:
     tags: ["app-v*"]
@@ -115,7 +115,7 @@ jobs:
         run: |
           V="${{ github.event.inputs.version }}"
           if [ -z "$V" ]; then
-            case "$GITHUB_REF" in refs/tags/app-v*) V="${GITHUB_REF_NAME#app-v}" ;; *) V="1.0.0" ;; esac
+            case "$GITHUB_REF" in refs/tags/app-v*) V="${GITHUB_REF_NAME#app-v}" ;; *) V="2.0.0" ;; esac
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
