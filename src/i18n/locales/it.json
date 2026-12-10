@@ -450,7 +450,7 @@
     "block": "Blocca",
     "unblock": "Sblocca",
     "confirmTitle": "Bloccare questo account?",
-    "confirmBody": "I loro messaggi smetteranno di comparire nella tua posta in arrivo su questo dispositivo. Potranno comunque vedere i tuoi post pubblici. Puoi annullare questa azione in qualsiasi momento."
+    "confirmBody": "I suoi post, commenti, storie e messaggi verranno nascosti su questo dispositivo. Puoi annullare in qualsiasi momento in Impostazioni → Sicurezza."
   },
   "editor": {
     "edit": "Modifica",

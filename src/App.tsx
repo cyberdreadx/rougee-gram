@@ -10,6 +10,7 @@ import Splash from "./components/Splash";
 import Tutorial from "./components/Tutorial";
 import HandleRoute from "./components/HandleRoute";
 import { DMS_ENABLED } from "./lib/features";
+import TermsGate from "./components/TermsGate";
 
 // Screens other than Home load on demand, so the first paint ships only what
 // the feed needs (the whole app used to be one ~1 MB bundle).
@@ -30,6 +31,8 @@ const Settings = lazy(() => import("./pages/Settings"));
 const TagPage = lazy(() => import("./pages/TagPage"));
 const LocationPage = lazy(() => import("./pages/LocationPage"));
 const PostGate = lazy(() => import("./pages/PostGate"));
+const Terms = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Terms })));
+const Privacy = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Privacy })));
 
 export default function App() {
   const { status } = useAuth();
@@ -42,6 +45,13 @@ export default function App() {
   }, []);
 
   if (status === "loading") return <Splash />;
+  // Legal pages are public: reachable signed out (App Store review, signup link).
+  if (pathname === "/terms" || pathname === "/privacy")
+    return (
+      <Suspense fallback={<Splash />}>
+        {pathname === "/terms" ? <Terms /> : <Privacy />}
+      </Suspense>
+    );
   // A shared post link opened without an account shows a gated teaser (author +
   // stats, photo blurred) instead of the bare Welcome screen. The URL stays
   // /p/:id, so finishing signup from there lands on the real post.
@@ -59,6 +69,7 @@ export default function App() {
 
   return (
     <Layout>
+      <TermsGate />
       <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Home />} />

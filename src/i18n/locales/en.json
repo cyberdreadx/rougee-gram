@@ -205,7 +205,7 @@
     "block": "Block",
     "unblock": "Unblock",
     "confirmTitle": "Block this account?",
-    "confirmBody": "Their messages stop showing up in your inbox on this device. They can still see your public posts. You can undo this any time."
+    "confirmBody": "Their posts, comments, stories and messages will be hidden from you on this device. You can undo this any time in Settings → Safety."
   },
   "editor": {
     "edit": "Edit",

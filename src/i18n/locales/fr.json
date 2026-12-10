@@ -450,7 +450,7 @@
     "block": "Bloquer",
     "unblock": "Débloquer",
     "confirmTitle": "Bloquer ce compte ?",
-    "confirmBody": "Leurs messages n'apparaîtront plus dans votre boîte de réception sur cet appareil. Ils pourront toujours voir vos publications publiques. Vous pouvez annuler cette action à tout moment."
+    "confirmBody": "Ses publications, commentaires, stories et messages seront masqués pour vous sur cet appareil. Vous pouvez annuler à tout moment dans Réglages → Sécurité."
   },
   "editor": {
     "edit": "Modifier",

@@ -19,6 +19,8 @@ import {
   Plus,
   Pin,
   PinOff,
+  Flag,
+  Ban,
 } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { decodeBody, postOptions, postCta, isMediaBody, type RepostEnvelope, type SoundRef } from "@/lib/envelope";
@@ -44,6 +46,7 @@ import RepostButton from "./RepostButton";
 import Modal from "./Modal";
 import type { Tipper } from "@/lib/tips";
 import { useAuth } from "@/store/auth";
+import { useDmGate } from "@/hooks/useMessenger";
 import { useToast } from "./Toast";
 import { shortAddress, timeAgo, formatCount } from "@/lib/format";
 import Avatar from "./Avatar";
@@ -65,6 +68,7 @@ import { cn } from "@/lib/utils";
 
 // Only needed when an author boosts a post — load it on demand.
 const BoostModal = lazy(() => import("./BoostModal"));
+const ReportModal = lazy(() => import("./ReportModal"));
 
 export default function PostCard({
   post,
@@ -830,7 +834,13 @@ function PostMenu({ post }: { post: SocialPost }) {
   const [open, setOpen] = useState(false);
   const [boosting, setBoosting] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const gate = useDmGate();
   const isMine = publicKey === post.author_pubkey;
+  const blockAuthor = () => {
+    gate.block(post.author_pubkey);
+    toast("Blocked. You won't see their posts anymore.", "success");
+  };
   // "Add to your story" needs a wallet and a re-shareable post type.
   const canStory = !!wallet && canShareToStory(post);
   // Only media posts can be pinned (the profile grid is media-only).
@@ -937,12 +947,43 @@ function PostMenu({ post }: { post: SocialPost }) {
                 <Trash2 className="h-4 w-4" /> Delete post
               </button>
             )}
+            {!isMine && (
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
+                onClick={() => {
+                  setOpen(false);
+                  setReporting(true);
+                }}
+              >
+                <Flag className="h-4 w-4" /> Report post
+              </button>
+            )}
+            {!isMine && !!publicKey && (
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
+                onClick={() => {
+                  setOpen(false);
+                  if (confirm("Block this account? Their posts, comments and stories will be hidden from you.")) blockAuthor();
+                }}
+              >
+                <Ban className="h-4 w-4" /> Block account
+              </button>
+            )}
           </div>
         </>
       )}
       {boosting && (
         <Suspense fallback={null}>
           <BoostModal postId={post.id} onClose={() => setBoosting(false)} />
+        </Suspense>
+      )}
+      {reporting && (
+        <Suspense fallback={null}>
+          <ReportModal
+            target={{ kind: "post", id: post.id, author: post.author_pubkey }}
+            onClose={() => setReporting(false)}
+            onBlock={publicKey ? blockAuthor : undefined}
+          />
         </Suspense>
       )}
     </div>

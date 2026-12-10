@@ -67,6 +67,9 @@ import MediaImage from "@/components/MediaImage";
 import { toMediaCells } from "@/components/PhotoGrid";
 import { decodeBody } from "@/lib/envelope";
 import { validateUsername, normalizeUsername, isUsernameAvailable, USERNAME_MAX } from "@/lib/username";
+import { Link } from "react-router-dom";
+import UserLink from "@/components/UserLink";
+import { useDmGate } from "@/hooks/useMessenger";
 
 /** Operator-only sections (media backend config, network switcher) are hidden
  *  from consumers. They show in local dev, or in any build with
@@ -112,6 +115,8 @@ export default function Settings() {
         <NostrIdentitySection address={address} />
 
         <SecuritySection address={address} isExtensionWallet={isExtensionWallet} />
+
+        <SafetySection />
 
         <VerifySection publicKey={publicKey} balance={balance} />
 
@@ -1552,3 +1557,41 @@ function DangerSection({
     </Section>
   );
 }
+
+/** Blocked accounts (unblock here) + the Terms / Privacy links. */
+function SafetySection() {
+  const gate = useDmGate();
+  const blocked = [...gate.blocked];
+  return (
+    <Section icon={<ShieldCheck className="h-4 w-4" />} title="Safety">
+      <div>
+        <p className="text-sm font-medium">Blocked accounts</p>
+        {blocked.length === 0 ? (
+          <p className="mt-1 text-sm text-ink-muted">
+            You haven't blocked anyone. Block from a post's ••• menu or a profile.
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-white/[0.06]">
+            {blocked.map((pk) => (
+              <li key={pk} className="flex items-center justify-between gap-3 py-2">
+                <UserLink pubkey={pk} className="min-w-0 truncate text-sm font-medium" />
+                <button className="btn-soft shrink-0 px-3 py-1.5 text-xs" onClick={() => gate.unblock(pk)}>
+                  Unblock
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="flex gap-4 text-sm">
+        <Link to="/terms" className="text-rouge-400 hover:underline">
+          Terms of Use
+        </Link>
+        <Link to="/privacy" className="text-rouge-400 hover:underline">
+          Privacy Policy
+        </Link>
+      </div>
+    </Section>
+  );
+}
+

@@ -19,6 +19,7 @@ import { getConfig } from "@/lib/config";
 import Logo from "@/components/Logo";
 import TeaserPeek from "@/components/TeaserPeek";
 import { cn } from "@/lib/utils";
+import { Link } from "react-router-dom";
 
 type View = "welcome" | "peek" | "create" | "backup" | "import-mnemonic" | "import-keys";
 
@@ -226,6 +227,17 @@ export default function Onboarding() {
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rouge-400" />
                   <span>{t("onboarding.clearedNote")}</span>
                 </div>
+                <p className="text-center text-xs text-ink-muted">
+                  By continuing you agree to our{" "}
+                  <Link to="/terms" className="text-rouge-400 underline">
+                    Terms of Use
+                  </Link>{" "}
+                  and{" "}
+                  <Link to="/privacy" className="text-rouge-400 underline">
+                    Privacy Policy
+                  </Link>
+                  . No tolerance for objectionable content or abuse.
+                </p>
                 {extensionDetected && (
                   <p className="text-center text-xs text-ink-muted">
                     {t("onboarding.custodyNote", { wallet: walletName })}

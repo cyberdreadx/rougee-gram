@@ -450,7 +450,7 @@
     "block": "Bloquear",
     "unblock": "Desbloquear",
     "confirmTitle": "¿Bloquear esta cuenta?",
-    "confirmBody": "Sus mensajes dejarán de aparecer en tu bandeja de entrada en este dispositivo. Aún podrán ver tus publicaciones públicas. Puedes deshacerlo en cualquier momento."
+    "confirmBody": "Sus publicaciones, comentarios, historias y mensajes se ocultarán para ti en este dispositivo. Puedes deshacerlo cuando quieras en Ajustes → Seguridad."
   },
   "editor": {
     "edit": "Editar",

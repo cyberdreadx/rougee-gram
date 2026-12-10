@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
  * Block / unblock an account from their profile.
  *
  * There is no on-chain block, so this is a local (per-account, per-device) hide:
- * it keeps their DMs out of your inbox. It does not stop them following you or
- * seeing your public posts — the confirm copy says so rather than implying more.
+ * their posts, comments, stories and DMs disappear for you (useContentFilter).
+ * It does not stop them seeing your public posts.
  */
 export default function BlockButton({ pubkey }: { pubkey: string }) {
   const { t } = useTranslation();

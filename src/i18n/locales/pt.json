@@ -450,7 +450,7 @@
     "block": "Bloquear",
     "unblock": "Desbloquear",
     "confirmTitle": "Bloquear esta conta?",
-    "confirmBody": "As mensagens dela param de aparecer na sua caixa de entrada neste dispositivo. Ela ainda pode ver suas publicações públicas. Você pode desfazer isso quando quiser."
+    "confirmBody": "As publicações, comentários, stories e mensagens dessa conta ficarão ocultos para você neste dispositivo. Você pode desfazer quando quiser em Configurações → Segurança."
   },
   "editor": {
     "edit": "Editar",

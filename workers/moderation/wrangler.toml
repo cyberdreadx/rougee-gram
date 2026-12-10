@@ -1,0 +1,30 @@
+# Cloudflare Worker: RouGee moderation (App Store guideline 1.2).
+#
+# Users report posts, comments and accounts from the app; reports land here and
+# you review them at <worker-url>/admin. Hiding a post or account adds it to a
+# public "hidden" list the app checks, so it disappears for everyone.
+#
+# Storage is a SQLite-backed Durable Object, so there is nothing to create first.
+#
+# Setup:
+#   npx wrangler deploy --config workers/moderation/wrangler.toml
+#   npx wrangler secret put ADMIN_TOKEN --config workers/moderation/wrangler.toml
+#     -> any long random password; you type it into the /admin page.
+#   Optional: npx wrangler secret put NOTIFY_WEBHOOK --config workers/moderation/wrangler.toml
+#     -> a Discord (or Slack-compatible) webhook URL to ping on every new report.
+#   The app reads VITE_MODERATION_WORKER_URL (netlify.toml).
+name = "rougee-moderation"
+main = "src/index.ts"
+compatibility_date = "2024-11-06"
+
+[[durable_objects.bindings]]
+name = "MOD"
+class_name = "ModerationStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ModerationStore"]
+
+[vars]
+ALLOW_ORIGIN = "*"
+APP_ORIGIN = "https://rougee.app"

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, lazy, Suspense } from "react";
 import { isLikelySpam } from "@/lib/spam";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import {
   Bookmark,
   X,
   MoreHorizontal,
+  Flag,
   Ban,
   EyeOff,
   ImageOff,
@@ -41,6 +42,8 @@ import FeedVideo from "./FeedVideo";
 import RichText from "./RichText";
 import TranslateText from "./TranslateText";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
+
+const ReportModal = lazy(() => import("./ReportModal"));
 
 /**
  * A Nostr note mixed into the Discover feed. Identity/avatar come from the
@@ -80,6 +83,7 @@ export default function NostrPostCard({
   const [expanded, setExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const { toast } = useToast();
   const [optimistic, setOptimistic] = useState<
     { id: string; pubkey: string; content: string; created_at: number; realId?: string }[]
@@ -315,6 +319,15 @@ export default function NostrPostCard({
                 >
                   <EyeOff className="h-4 w-4" /> Hide this post
                 </button>
+                <button
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setReporting(true);
+                  }}
+                >
+                  <Flag className="h-4 w-4" /> Report post
+                </button>
                 <a
                   href={n.noteUrl}
                   target="_blank"
@@ -497,6 +510,23 @@ export default function NostrPostCard({
             </button>
           </div>
         </div>
+      )}
+
+      {reporting && (
+        <Suspense fallback={null}>
+          <ReportModal
+            target={{ kind: "nostr", id: eventId, author: n.pubkey }}
+            onClose={() => setReporting(false)}
+            onBlock={async () => {
+              setDismissed(true);
+              try {
+                await setBlock(owner, n.pubkey, true);
+              } catch {
+                /* hidden locally regardless */
+              }
+            }}
+          />
+        </Suspense>
       )}
 
       {/* tap-to-expand lightbox */}

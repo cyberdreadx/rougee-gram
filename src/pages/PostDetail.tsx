@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,7 +35,7 @@ import { useMentionAutocomplete, usePrefetchMentionCandidates } from "@/hooks/us
 import { cn } from "@/lib/utils";
 import { useMirrorStats, type NostrReply } from "@/lib/mirrorStats";
 import { useNostrProfiles } from "@/components/LikesSheet";
-import { useNostrSocial, useNoteThread } from "@/hooks/useNostrFeed";
+import { useNoteThread } from "@/hooks/useNostrFeed";
 import { setBlock } from "@/lib/nostrSocial";
 import { isLikelySpam } from "@/lib/spam";
 import type { NostrProfile } from "@/lib/nostrFeed";
@@ -43,6 +43,10 @@ import { shortNpub, publishEvent, buildThreadReply } from "@/lib/nostrAuth";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import RichText from "@/components/RichText";
 import type { SocialPost } from "@rougechain/sdk";
+import { useContentFilter } from "@/hooks/useModeration";
+import { useDmGate } from "@/hooks/useMessenger";
+
+const ReportModal = lazy(() => import("@/components/ReportModal"));
 
 /**
  * Walk up the reply chain (`reply_to_id` → parent → …) so a post opened in the
@@ -79,9 +83,11 @@ export default function PostDetail() {
   const replies = useReplies(postId);
   // Comments people left on this post's Nostr copy.
   const { data: mirror } = useMirrorStats(postId ?? "", data?.post?.author_pubkey);
-  const { mutes } = useNostrSocial();
-  const nostrReplies = (mirror?.replies ?? []).filter((r) => !mutes.has(r.pubkey)); // hide blocked
-  const nostrSpam = (mirror?.spamReplies ?? []).filter((r) => !mutes.has(r.pubkey));
+  const filter = useContentFilter();
+  const nostrReplies = (mirror?.replies ?? []).filter(
+    (r) => !filter.isBlockedAccount(r.pubkey) && !filter.isHiddenPost(r.id),
+  ); // hide blocked + removed
+  const nostrSpam = (mirror?.spamReplies ?? []).filter((r) => !filter.isBlockedAccount(r.pubkey));
   const ancestors = useAncestors(data?.post);
   const opts = data?.post ? postOptions(decodeBody(data.post.body)) : null;
   const noComments = opts?.noComments ?? false;
@@ -118,9 +124,9 @@ export default function PostDetail() {
       r.author_pubkey === rootAuthor && !isCommentEnvelope(r.body);
     return {
       thread: all.filter(isThreadPart).sort(asc),
-      comments: all.filter((r) => !isThreadPart(r)),
+      comments: all.filter((r) => !isThreadPart(r) && !filter.hides(r)),
     };
-  }, [replies.data, rootAuthor]);
+  }, [replies.data, rootAuthor, filter]);
 
   return (
     <div className="pb-[calc(var(--bottom-nav-h)+5.5rem)] md:pb-0">
@@ -154,7 +160,15 @@ export default function PostDetail() {
             </div>
           )}
 
-          <PostCard post={data.post} />
+          {filter.hides(data.post) ? (
+            <div className="px-4 py-16 text-center text-sm text-ink-muted">
+              {filter.isHiddenPost(data.post.id)
+                ? "This post was removed for breaking our Terms of Use."
+                : "This post is hidden because you blocked or removed its author."}
+            </div>
+          ) : (
+            <PostCard post={data.post} />
+          )}
 
           {/* Thread continuation — the author's own follow-up posts. */}
           {thread.length > 0 && (
@@ -238,6 +252,11 @@ function CommentRow({
   const name = profile?.name || shortAddress(profile?.address ?? comment.author_pubkey, 6, 4);
   // Lazy-load nested replies only when expanded (top-level comments only).
   const nested = useReplies(depth === 0 && expanded ? comment.id : undefined);
+  const filter = useContentFilter();
+  const { publicKey } = useAuth();
+  const [reporting, setReporting] = useState(false);
+  const gate = useDmGate();
+  const { toast } = useToast();
 
   return (
     <div className="flex items-start gap-3">
@@ -280,7 +299,29 @@ function CommentRow({
           >
             {t("post.reply")}
           </button>
+          {publicKey !== comment.author_pubkey && (
+            <button onClick={() => setReporting(true)} className="hover:text-white">
+              Report
+            </button>
+          )}
         </div>
+        {reporting && (
+          <Suspense fallback={null}>
+            <ReportModal
+              noun="comment"
+              target={{ kind: "comment", id: comment.id, author: comment.author_pubkey }}
+              onClose={() => setReporting(false)}
+              onBlock={
+                publicKey
+                  ? () => {
+                      gate.block(comment.author_pubkey);
+                      toast("Blocked. You won't see their posts anymore.", "success");
+                    }
+                  : undefined
+              }
+            />
+          </Suspense>
+        )}
 
         {depth === 0 && replyCount > 0 && (
           <button
@@ -297,7 +338,7 @@ function CommentRow({
             {nested.isLoading ? (
               <Loader2 className="h-4 w-4 animate-spin text-ink-muted" />
             ) : (
-              (nested.data ?? []).map((r) => (
+              (nested.data ?? []).filter((r) => !filter.hides(r)).map((r) => (
                 <CommentRow
                   key={r.id}
                   comment={r}

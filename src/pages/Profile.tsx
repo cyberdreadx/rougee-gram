@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import { shareOrigin } from "@/lib/native";
 import { feedImageWidth } from "@/lib/media";
 import { useTranslation } from "react-i18next";
@@ -21,7 +21,8 @@ import type { SocialPost } from "@rougechain/sdk";
 import { useResolvePubkey } from "@/hooks/useResolve";
 import { useProfile } from "@/hooks/useProfile";
 import { useUserPosts, useArtistStats, useToggleFollow } from "@/hooks/useSocial";
-import { useStartConversation } from "@/hooks/useMessenger";
+import { useStartConversation, useDmGate } from "@/hooks/useMessenger";
+import { useContentFilter } from "@/hooks/useModeration";
 import { useSavedPosts } from "@/hooks/useSaved";
 import { useSavedNostrPosts } from "@/hooks/useNostrFeed";
 import NostrPostCard from "@/components/NostrPostCard";
@@ -43,7 +44,7 @@ import { useVerified } from "@/hooks/useVerified";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import Handle from "@/components/Handle";
 import { DMS_ENABLED } from "@/lib/features";
-import { Plus } from "lucide-react";
+import { Plus, Flag } from "lucide-react";
 
 /** Display host for a link chip (drops the www. and scheme). */
 function linkHost(url: string): string {
@@ -57,6 +58,8 @@ import { decodeBody } from "@/lib/envelope";
 import { displayName, type Profile as ProfileData } from "@/lib/profile";
 import { shortAddress, formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+const ReportModal = lazy(() => import("@/components/ReportModal"));
 
 type ProfileTab = "posts" | "text" | "reels" | "tagged" | "saved";
 
@@ -90,6 +93,9 @@ export default function Profile() {
   const [showNote, setShowNote] = useState(false);
 
   const isMe = Boolean(pubkey) && pubkey === myPubkey;
+  const filter = useContentFilter();
+  const gate = useDmGate();
+  const [reporting, setReporting] = useState(false);
 
   if (resolved.isLoading && !pubkey) {
     return (
@@ -233,6 +239,16 @@ export default function Profile() {
               className="btn-soft flex h-10 w-11 shrink-0 items-center justify-center p-0"
             />
           )}
+          {!isMe && pubkey && (
+            <button
+              className="btn-soft flex h-10 w-11 shrink-0 items-center justify-center p-0"
+              onClick={() => setReporting(true)}
+              aria-label="Report account"
+              title="Report"
+            >
+              <Flag className="h-4 w-4" />
+            </button>
+          )}
           {!isMe && pubkey && <BlockButton pubkey={pubkey} />}
         </div>
       </div>
@@ -252,6 +268,18 @@ export default function Profile() {
       </div>
 
       {/* Tab content */}
+      {!isMe && filter.isBlockedAccount(pubkey) ? (
+        <div className="px-6 py-16 text-center">
+          <p className="text-sm font-semibold">
+            {gate.blocked.has(pubkey) ? "You blocked this account" : "This account isn't available"}
+          </p>
+          <p className="mt-1 text-sm text-ink-muted">
+            {gate.blocked.has(pubkey)
+              ? "Their posts, comments and stories are hidden from you. Tap the block button to undo."
+              : "It was removed for breaking our Terms of Use."}
+          </p>
+        </div>
+      ) : (
       <div className="p-0.5 sm:p-1">
         {tab === "posts" && (
           <PhotoGrid
@@ -278,6 +306,18 @@ export default function Profile() {
         {tab === "tagged" && <TaggedEmpty />}
         {tab === "saved" && isMe && <SavedGrid />}
       </div>
+      )}
+
+      {reporting && pubkey && (
+        <Suspense fallback={null}>
+          <ReportModal
+            noun="account"
+            target={{ kind: "account", id: pubkey, author: pubkey }}
+            onClose={() => setReporting(false)}
+            onBlock={myPubkey && !gate.blocked.has(pubkey) ? () => gate.block(pubkey) : undefined}
+          />
+        </Suspense>
+      )}
 
       {followList === "following" && pubkey && (
         <FollowingModal pubkey={pubkey} onClose={() => setFollowList(null)} />
