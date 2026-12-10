@@ -69,6 +69,8 @@ import { decodeBody } from "@/lib/envelope";
 import { validateUsername, normalizeUsername, isUsernameAvailable, USERNAME_MAX } from "@/lib/username";
 import { Link } from "react-router-dom";
 import UserLink from "@/components/UserLink";
+import { replayTutorial } from "@/components/Tutorial";
+import { resetTips } from "@/components/CoachMarks";
 import { useDmGate } from "@/hooks/useMessenger";
 
 /** Operator-only sections (media backend config, network switcher) are hidden
@@ -1563,7 +1565,7 @@ function SafetySection() {
   const gate = useDmGate();
   const blocked = [...gate.blocked];
   return (
-    <Section icon={<ShieldCheck className="h-4 w-4" />} title="Safety">
+    <Section icon={<ShieldCheck className="h-4 w-4" />} title="Safety & help">
       <div>
         <p className="text-sm font-medium">Blocked accounts</p>
         {blocked.length === 0 ? (
@@ -1583,7 +1585,16 @@ function SafetySection() {
           </ul>
         )}
       </div>
-      <div className="flex gap-4 text-sm">
+      <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <Link to="/about" className="text-rouge-400 hover:underline">
+          How RouGee works
+        </Link>
+        <button className="text-rouge-400 hover:underline" onClick={replayTutorial}>
+          Replay the intro
+        </button>
+        <button className="text-rouge-400 hover:underline" onClick={resetTips}>
+          Show tips again
+        </button>
         <Link to="/terms" className="text-rouge-400 hover:underline">
           Terms of Use
         </Link>

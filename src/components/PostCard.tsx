@@ -880,6 +880,7 @@ function PostMenu({ post }: { post: SocialPost }) {
     <div className="relative">
       <button
         className="text-ink-muted hover:text-white disabled:opacity-50"
+        data-tip="post-menu"
         onClick={() => setOpen((o) => !o)}
         disabled={sharing}
       >

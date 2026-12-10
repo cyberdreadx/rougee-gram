@@ -412,10 +412,13 @@
     "s2b": "Appuyez sur + pour publier des photos et des carrousels, écrire des posts texte et des fils façon X, déposer une story de 24 h ou tourner un reel.",
     "s3t": "Trouvez votre fil",
     "s3b": "L'accueil propose Abonnements et Découvrir. Explorer met en avant les publications et les profils tendance, et Reels est un fil vertical en plein écran.",
-    "s4t": "Connectez-vous en toute confidentialité",
-    "s4b": "Abonnez-vous, aimez, commentez et envoyez des pourboires en XRGE. Les messages privés sont chiffrés de bout en bout (ML-KEM-768) — même le réseau ne peut pas les lire.",
+    "s4t": "Échangez",
+    "s4b": "Suivez, aimez, commentez et identifiez vos amis. Envoyez des pourboires en XRGE directement aux créateurs : ils vont dans leur portefeuille, pas chez nous.",
     "s5t": "Tout vous appartient",
-    "s5b": "Vos photos et votre identité vivent sur la chaîne, signées par votre clé. Sauvegardez votre phrase de récupération dans les Paramètres — c'est le seul moyen d'accéder à votre compte."
+    "s5b": "Vos publications et votre identité vivent sur la chaîne, signées par votre clé. Sauvegardez votre phrase de récupération de 24 mots dans Réglages. C'est le seul moyen de revenir.",
+    "s6t": "Sûr par conception",
+    "s6b": "Décentralisé ne veut pas dire que tout est permis. Signalez une publication, un commentaire ou un compte depuis son menu •••, et bloquez qui vous voulez pour le masquer instantanément. Nous examinons les signalements sous 24 heures.",
+    "learnMore": "Comment fonctionne RouGee"
   },
   "follows": {
     "loadError": "Impossible de charger cette liste.",

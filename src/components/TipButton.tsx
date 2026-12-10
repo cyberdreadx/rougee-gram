@@ -54,6 +54,7 @@ export default function TipButton({
       {variant === "icon" ? (
         <button
           onClick={() => setOpen(true)}
+          data-tip="tip"
           className={cn("text-white transition-transform hover:text-ink-muted active:scale-90", className)}
           aria-label={t("tip.tip")}
         >

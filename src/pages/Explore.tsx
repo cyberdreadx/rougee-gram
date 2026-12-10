@@ -26,6 +26,7 @@ export default function Explore() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
           <input
             className="input rounded-full pl-9 pr-9"
+            data-tip="explore-search"
             placeholder={t("explore.searchPlaceholder")}
             value={q}
             onChange={(e) => setQ(e.target.value)}

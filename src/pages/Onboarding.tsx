@@ -238,6 +238,12 @@ export default function Onboarding() {
                   </Link>
                   . No tolerance for objectionable content or abuse.
                 </p>
+                <Link
+                  to="/about"
+                  className="block text-center text-sm font-medium text-white/80 underline-offset-4 hover:underline"
+                >
+                  New here? See how RouGee works
+                </Link>
                 {extensionDetected && (
                   <p className="text-center text-xs text-ink-muted">
                     {t("onboarding.custodyNote", { wallet: walletName })}

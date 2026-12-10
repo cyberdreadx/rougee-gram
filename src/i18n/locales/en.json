@@ -10,15 +10,17 @@
     "openOnQrougee": "Open on qRougee"
   },
   "sound": {
-    "title": "Sound",
-    "untitled": "Untitled sound",
-    "openSound": "Open sound",
-    "reelCount_one": "{{count}} reel",
-    "reelCount_other": "{{count}} reels",
-    "reelsUsing": "Reels using this sound",
-    "noReels": "No reels use this sound yet — be the first!",
-    "trending": "Trending sounds",
-    "noTrending": "Trending sounds will appear here as reels start using them."
+    "title": "Add a sound",
+    "search": "Search tracks or artists",
+    "remove": "Remove sound",
+    "loadError": "Couldn't load sounds. Try again.",
+    "emptyNone": "No tracks on RougeChain yet — add some on music.rougee.app.",
+    "emptyNoMatch": "No tracks match that search.",
+    "pause": "Pause",
+    "preview": "Preview",
+    "unknownArtist": "Unknown artist",
+    "use": "Use",
+    "soundsFrom": "Sounds from"
   },
   "nav": {
     "home": "Home",
@@ -116,13 +118,14 @@
     "s2b": "Tap + to post photos and carousels, write text posts and X-style threads, drop a 24h story, or shoot a reel.",
     "s3t": "Find your feed",
     "s3b": "Home has Following and Discover. Explore surfaces trending posts and people, and Reels is a full-screen vertical feed.",
-    "s4t": "Connect privately",
-    "s4b": "Follow, like, comment, and tip XRGE. DMs are end-to-end encrypted (ML-KEM-768) — not even the network can read them.",
+    "s4t": "Connect",
+    "s4b": "Follow, like, comment and tag friends. Tip XRGE straight to creators: it goes to their wallet, not to us.",
     "s5t": "You own it all",
-    "s5b": "Your photos and identity live on-chain, signed by your key. Back up your recovery phrase in Settings — it's the only way in.",
-    "s6t": "This is decentralized",
-    "s6b": "No company controls RouGee, and no central authority can remove posts for everyone. Content comes from across RougeChain and the global Nostr network, so you may encounter material you find offensive. You're in control: block, mute, or hide anyone from the ••• menu to shape your own feed. By continuing, you acknowledge this.",
-    "iUnderstand": "I understand"
+    "s5b": "Your posts and identity live on-chain, signed by your key. Back up your 24-word recovery phrase in Settings. It's the only way back in.",
+    "s6t": "Safe by design",
+    "s6b": "Decentralized doesn't mean anything goes. Report any post, comment or account from its ••• menu, and block anyone to hide them instantly. We review reports within 24 hours.",
+    "iUnderstand": "I understand",
+    "learnMore": "How RouGee works"
   },
   "follows": {
     "loadError": "Couldn't load this list.",
@@ -183,19 +186,6 @@
     "subscribersOnlyDesc": "Only your subscribers can view this post.",
     "monthlyPrice": "Monthly subscription price",
     "monthlyPriceHint": "What fans pay per month to unlock your subscribers-only posts. Leave 0 to turn subscriptions off."
-  },
-  "sound": {
-    "title": "Add a sound",
-    "search": "Search tracks or artists",
-    "remove": "Remove sound",
-    "loadError": "Couldn't load sounds. Try again.",
-    "emptyNone": "No tracks on RougeChain yet — add some on music.rougee.app.",
-    "emptyNoMatch": "No tracks match that search.",
-    "pause": "Pause",
-    "preview": "Preview",
-    "unknownArtist": "Unknown artist",
-    "use": "Use",
-    "soundsFrom": "Sounds from"
   },
   "block": {
     "unblocked": "Unblocked",

@@ -85,6 +85,8 @@ export async function fetchHidden(): Promise<HiddenList> {
 const TERMS_KEY = "rougee:terms-accepted";
 /** Bump when the Terms change materially, so everyone re-accepts. */
 export const TERMS_VERSION = "2026-12";
+/** Fired when the Terms are accepted, so the intro walkthrough can start. */
+export const TERMS_EVENT = "rougee:terms-accepted";
 
 export function hasAcceptedTerms(): boolean {
   try {
@@ -100,4 +102,5 @@ export function acceptTerms(): void {
   } catch {
     /* private mode: they'll be asked again next time */
   }
+  window.dispatchEvent(new Event(TERMS_EVENT));
 }

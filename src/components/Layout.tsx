@@ -83,6 +83,7 @@ function DesktopSidebar() {
       ))}
       <button
         onClick={() => open()}
+        data-tip="create"
         className="mt-1 flex items-center gap-4 rounded-full px-3.5 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-white/5"
       >
         <PlusSquare className="h-6 w-6" />
@@ -229,6 +230,7 @@ function MobileTopBar() {
       <div className="flex items-center gap-2">
         <button
           onClick={() => navigate("/activity")}
+          data-tip="activity"
           className="liquid-btn relative"
           aria-label={t("nav.activity")}
         >
@@ -282,6 +284,7 @@ function MobileBottomNav() {
         <BottomLink to="/explore" icon={Search} label={t("nav.explore")} />
         <button
           onClick={() => open()}
+          data-tip="create"
           className="flex h-12 flex-1 items-center justify-center text-white transition-transform duration-200 ease-spring active:scale-90"
           aria-label={t("nav.create")}
         >
@@ -299,6 +302,7 @@ function MobileBottomNav() {
             )
           }
           aria-label={t("nav.profile")}
+          data-tip="profile"
         >
           <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={28} />
         </NavLink>

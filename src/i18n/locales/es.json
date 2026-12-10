@@ -412,10 +412,13 @@
     "s2b": "Toca + para publicar fotos y carruseles, escribir publicaciones de texto e hilos al estilo de X, subir una historia de 24 h o grabar un reel.",
     "s3t": "Encuentra tu feed",
     "s3b": "Inicio tiene Siguiendo y Descubrir. Explorar muestra publicaciones y personas en tendencia, y Reels es un feed vertical a pantalla completa.",
-    "s4t": "Conecta en privado",
-    "s4b": "Sigue, da me gusta, comenta y envía propinas en XRGE. Los mensajes directos están cifrados de extremo a extremo (ML-KEM-768): ni siquiera la red puede leerlos.",
+    "s4t": "Conecta",
+    "s4b": "Sigue, da me gusta, comenta y etiqueta a tus amigos. Envía propinas en XRGE directamente a los creadores: van a su billetera, no a nosotros.",
     "s5t": "Todo es tuyo",
-    "s5b": "Tus fotos e identidad viven en la cadena, firmadas con tu clave. Haz una copia de tu frase de recuperación en Ajustes: es la única forma de entrar."
+    "s5b": "Tus publicaciones e identidad viven en la cadena, firmadas con tu clave. Guarda tu frase de recuperación de 24 palabras en Ajustes. Es la única forma de volver a entrar.",
+    "s6t": "Seguro por diseño",
+    "s6b": "Descentralizado no significa que todo vale. Denuncia cualquier publicación, comentario o cuenta desde su menú •••, y bloquea a quien quieras para ocultarlo al instante. Revisamos las denuncias en 24 horas.",
+    "learnMore": "Cómo funciona RouGee"
   },
   "follows": {
     "loadError": "No se pudo cargar esta lista.",

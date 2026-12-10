@@ -11,6 +11,7 @@ import Tutorial from "./components/Tutorial";
 import HandleRoute from "./components/HandleRoute";
 import { DMS_ENABLED } from "./lib/features";
 import TermsGate from "./components/TermsGate";
+import CoachMarks from "./components/CoachMarks";
 
 // Screens other than Home load on demand, so the first paint ships only what
 // the feed needs (the whole app used to be one ~1 MB bundle).
@@ -32,6 +33,7 @@ const TagPage = lazy(() => import("./pages/TagPage"));
 const LocationPage = lazy(() => import("./pages/LocationPage"));
 const PostGate = lazy(() => import("./pages/PostGate"));
 const Terms = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Terms })));
+const About = lazy(() => import("./pages/About"));
 const Privacy = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Privacy })));
 
 export default function App() {
@@ -46,10 +48,10 @@ export default function App() {
 
   if (status === "loading") return <Splash />;
   // Legal pages are public: reachable signed out (App Store review, signup link).
-  if (pathname === "/terms" || pathname === "/privacy")
+  if (pathname === "/terms" || pathname === "/privacy" || pathname === "/about")
     return (
       <Suspense fallback={<Splash />}>
-        {pathname === "/terms" ? <Terms /> : <Privacy />}
+        {pathname === "/terms" ? <Terms /> : pathname === "/privacy" ? <Privacy /> : <About />}
       </Suspense>
     );
   // A shared post link opened without an account shows a gated teaser (author +
@@ -70,6 +72,7 @@ export default function App() {
   return (
     <Layout>
       <TermsGate />
+      <CoachMarks />
       <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Home />} />

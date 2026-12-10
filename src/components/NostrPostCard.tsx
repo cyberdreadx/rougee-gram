@@ -286,6 +286,7 @@ export default function NostrPostCard({
         <div className="relative shrink-0">
           <button
             onClick={() => setMenuOpen((o) => !o)}
+            data-tip="post-menu"
             className="text-ink-muted hover:text-white"
             aria-label="More"
           >
