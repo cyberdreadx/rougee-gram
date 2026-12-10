@@ -124,7 +124,29 @@ jobs:
       - name: App Store Connect API key
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          # Rebuild a clean PEM whatever way the key was pasted: Windows line
+          # endings, missing line breaks, extra spaces, quotes, or the whole
+          # file base64-encoded. Only the base64 body between the markers is kept.
+          python3 - "$RUNNER_TEMP/keys/AuthKey.p8" <<'PY'
+          import base64, os, re, sys, textwrap
+          raw = os.environ["ASC_KEY_P8"].strip().strip('"').strip("'")
+          raw = raw.replace("\\n", "\n").replace("\r", "")
+          if "BEGIN" not in raw:
+              try:
+                  dec = base64.b64decode(re.sub(r"\s+", "", raw)).decode()
+                  if "BEGIN" in dec:
+                      raw = dec
+              except Exception:
+                  pass
+          body = re.sub(r"-----(BEGIN|END)[^-]*-----", "", raw)
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", body)
+          if len(body) < 100:
+              sys.exit("::error::ASC_KEY_P8 doesn't look like an App Store Connect .p8 key")
+          base64.b64decode(body)  # fail early if it's not valid base64
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(textwrap.wrap(body, 64)) + "\n-----END PRIVATE KEY-----\n"
+          open(sys.argv[1], "w").write(pem)
+          print(f"Key OK ({len(body)} base64 chars)")
+          PY
 
       - name: Archive
         run: |
