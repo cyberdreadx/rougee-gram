@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { restoreNostrKey } from "@/lib/nostrVault";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
@@ -68,9 +68,17 @@ const navItems = [
 function useHomeTab() {
   const newPosts = useNewPostsCount();
   const { pathname } = useLocation();
-  // Already on Home: tapping it loads the waiting posts and jumps to the top.
+  // Already on Home: double-tap it to load the waiting posts and slide to the top.
+  const lastTap = useRef(0);
   const onHomeTap = () => {
-    if (pathname === "/") showNewPosts();
+    if (pathname !== "/") return;
+    const now = Date.now();
+    if (now - lastTap.current < 400) {
+      lastTap.current = 0;
+      showNewPosts();
+    } else {
+      lastTap.current = now;
+    }
   };
   return { newPosts, onHomeTap };
 }
