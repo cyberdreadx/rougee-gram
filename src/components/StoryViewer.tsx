@@ -9,7 +9,7 @@ import { markStoriesSeen, type StoryGroup } from "@/hooks/useStories";
 import { useProfile } from "@/hooks/useProfile";
 import { useAuth } from "@/store/auth";
 import { useDmCapable, useSendStoryReply } from "@/hooks/useMessenger";
-import { DMS_ENABLED } from "@/lib/features";
+import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { useToast } from "./Toast";
 import { displayName } from "@/lib/profile";
 import { timeAgo, formatCount } from "@/lib/format";
@@ -53,6 +53,7 @@ export default function StoryViewer({
 
   const { publicKey } = useAuth();
   const dmCapable = useDmCapable();
+  const dmsEnabled = useDmsEnabled();
   const sendReply = useSendStoryReply();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -418,7 +419,7 @@ export default function StoryViewer({
                   ))}
                 </div>
               )}
-              {DMS_ENABLED && dmCapable && (
+              {dmsEnabled && dmCapable && (
                 <div className="flex items-center gap-2">
                   <input
                     value={reply}

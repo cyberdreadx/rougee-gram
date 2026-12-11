@@ -53,6 +53,11 @@
   # Mentions Worker ("@handle mentioned you", chain-verified). See workers/mentions.
   VITE_MENTIONS_WORKER_URL = "https://rougee-mentions.rougee.workers.dev"
 
+  # Push notifications (iPhone app). The ID of the RouGee project on expo.dev,
+  # which holds the APNs key for com.rougee.io. The RougeChain node sends the
+  # pushes through Expo. Blank = push stays off.
+  VITE_EXPO_PROJECT_ID = ""
+
   # Moderation Worker (Report button + moderator-hidden posts). See workers/moderation.
   VITE_MODERATION_WORKER_URL = "https://rougee-moderation.rougee.workers.dev"
 

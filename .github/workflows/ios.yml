@@ -214,6 +214,27 @@ jobs:
             | tail -n 80
           test "${PIPESTATUS[0]}" -eq 0
 
+      # The unsigned archive carries no entitlements, and the App Store export
+      # re-signs with whatever the app already declares. Stamp the push
+      # entitlement on with a throwaway ad-hoc signature so the store build can
+      # receive notifications (src/lib/push.ts).
+      - name: Add push entitlement to the archive
+        run: |
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          cat > "$RUNNER_TEMP/push.entitlements" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>aps-environment</key><string>production</string>
+          </dict>
+          </plist>
+          PLIST
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/push.entitlements" "$APP"
+          codesign -d --entitlements - "$APP" 2>/dev/null | grep -q aps-environment \
+            && echo "Push entitlement added." \
+            || { echo "::error::Couldn't add the push entitlement"; exit 1; }
+
       - name: Upload to TestFlight
         run: |
           TEAM="$(echo "$APPLE_TEAM_ID" | tr -d '[:space:]')"

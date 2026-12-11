@@ -22,6 +22,7 @@ import {
   Languages,
   ChevronDown,
   Compass,
+  Bell,
 } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { useAuth } from "@/store/auth";
@@ -67,11 +68,12 @@ import MediaImage from "@/components/MediaImage";
 import { toMediaCells } from "@/components/PhotoGrid";
 import { decodeBody } from "@/lib/envelope";
 import { validateUsername, normalizeUsername, isUsernameAvailable, USERNAME_MAX } from "@/lib/username";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import UserLink from "@/components/UserLink";
 import { replayTutorial } from "@/components/Tutorial";
 import { resetTips } from "@/components/CoachMarks";
 import { useDmGate } from "@/hooks/useMessenger";
+import { getPushState, pushSupported, startPush, type PushState } from "@/lib/push";
 
 /** Operator-only sections (media backend config, network switcher) are hidden
  *  from consumers. They show in local dev, or in any build with
@@ -117,6 +119,8 @@ export default function Settings() {
         <NostrIdentitySection address={address} />
 
         <SecuritySection address={address} isExtensionWallet={isExtensionWallet} />
+
+        <NotificationsSection />
 
         <SafetySection />
 
@@ -1602,6 +1606,37 @@ function SafetySection() {
           Privacy Policy
         </Link>
       </div>
+    </Section>
+  );
+}
+
+/** iPhone app: push notification status + turn on. Hidden elsewhere. */
+function NotificationsSection() {
+  const { wallet, isExtensionWallet } = useAuth();
+  const navigate = useNavigate();
+  const [state, setState] = useState<PushState>("unsupported");
+  useEffect(() => {
+    getPushState().then(setState).catch(() => {});
+  }, []);
+  if (!pushSupported() || isExtensionWallet || !wallet || state === "unsupported") return null;
+  return (
+    <Section icon={<Bell className="h-4 w-4" />} title="Notifications">
+      {state === "granted" ? (
+        <p className="text-sm text-ink-muted">
+          On. You'll get likes, comments, follows, reposts, messages and tips.
+        </p>
+      ) : state === "denied" ? (
+        <p className="text-sm text-ink-muted">
+          Off. Turn them on in the iPhone Settings app → RouGee → Notifications.
+        </p>
+      ) : (
+        <button
+          className="btn-primary w-full"
+          onClick={async () => setState(await startPush(wallet, navigate, { ask: true }))}
+        >
+          <Bell className="h-4 w-4" /> Turn on notifications
+        </button>
+      )}
     </Section>
   );
 }
