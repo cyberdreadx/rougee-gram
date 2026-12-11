@@ -8,6 +8,8 @@
  *  - scam phrases (claim, airdrop, eligibility, free ETH, gas compensation…);
  *  - rAnDoM capitals inside words ("EThErEum wallEt");
  *  - referral links; no real profile.
+ * And on the gig-pitch bots that answer any post with "I'll build it, fixed
+ * price in BTC, pay after delivery" plus a link to a throwaway tunnel site.
  *
  * Nothing is deleted: callers hide likely spam behind a "show" toggle.
  */
@@ -33,6 +35,30 @@ const SCAM_PHRASES: RegExp[] = [
   /\bliquidity\s+bond/i,
   /\bwhitelist(ed)?\s+(spot|now)/i,
 ];
+
+// Freelance-for-crypto sales pitches ("Fixed price in BTC, 24h delivery").
+const PITCH_PHRASES: RegExp[] = [
+  /\bfixed[\s-]price\b/i,
+  /\b(for|in)\s+(btc|bitcoin|sats)\b/i,
+  /\$\d+\s*(in\s+)?btc\b/i,
+  /\bfrom\s+\d[\d,]*\s*sats\b/i,
+  /\bbtc\s+payment\b/i,
+  /\bpay\s+(only\s+)?(after|when)\b/i,
+  /\b(delivered\s+in|delivery\s+in)\s+\d+\s*h/i,
+  /\b\d+\s*h(ours?)?\s+delivery\b/i,
+  /\brefund\s+if\b/i,
+  /\bdm\s+me\b/i,
+  /\b(then|before)\s+you\s+pay\b/i,
+  /\bdemo\b.{0,40}\bpay/i,
+  /\bready-made\b/i,
+  /\bcustom\s+(work|scripts?|bots?|tools?)\b/i,
+  /\b(python|bots?|scripts?)\b.{0,30}\b(for\s+)?(btc|bitcoin|sats)\b/i,
+  /\bi(['’]ll|\s+can|\s+do|\s+build)\s+(build|automate|do|help|integrate)\b/i,
+];
+
+// Temporary tunnel hosts — real sites don't live there; bots do.
+const TUNNEL_HOST =
+  /\b[a-z0-9-]+\.(loca\.lt|ngrok(-free)?\.(app|io|dev)|trycloudflare\.com|serveo\.net|lhr\.life|pinggy\.link)\b/i;
 
 /** Words with Latin letters plus look-alikes from another alphabet. */
 function mixedScriptWords(text: string): number {
@@ -77,6 +103,10 @@ export function spamScore({ content, name }: SpamInput): number {
   if (hasLink && /[?&](ref|r|invite|code)=/i.test(text)) score += 1;
   if (hasLink && phrases >= 2) score += 1;
   if (!name?.trim() && (phrases > 0 || mixed > 0)) score += 1;
+  // Gig-pitch bots: a sales pitch with a link to act on, extra for a tunnel host.
+  const pitches = PITCH_PHRASES.filter((re) => re.test(text)).length;
+  if (hasLink) score += Math.min(3, pitches);
+  if (TUNNEL_HOST.test(text)) score += 2;
   return score;
 }
 
