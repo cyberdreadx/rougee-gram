@@ -17,7 +17,7 @@ import {
 import { Fragment, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { useAuth } from "@/store/auth";
-import { DMS_ENABLED } from "@/lib/features";
+import { DMS_FEATURE } from "@/lib/features";
 import { resetTips } from "@/components/CoachMarks";
 import { replayTutorial } from "@/components/Tutorial";
 
@@ -176,7 +176,7 @@ export default function About() {
           </p>
         </Section>
 
-        {DMS_ENABLED && (
+        {DMS_FEATURE && (
         <Section icon={Lock} title="Private messages">
           <p>
             DMs are end-to-end encrypted on your device with post-quantum encryption (ML-KEM-768).

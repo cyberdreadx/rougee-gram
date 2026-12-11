@@ -25,7 +25,7 @@ import {
   parseGate,
   subscribeGate,
 } from "@/lib/dmGate";
-import { DMS_ENABLED } from "@/lib/features";
+import { DMS_FEATURE } from "@/lib/features";
 
 /**
  * A conversation's member pubkeys. The node serializes this as `participant_ids`
@@ -166,7 +166,7 @@ export function useEnsureRegistered() {
   }, [wallet, kem, publicKey, address, isExtensionWallet, bridge]);
 }
 
-export function useConversations(opts?: { background?: boolean }) {
+export function useConversations(_opts?: { background?: boolean }) {
   const { wallet, publicKey, isExtensionWallet } = useAuth();
   const canDm = useDmCapable();
   // A provider wallet (Qwalla) signs EVERY messenger read, which pops a wallet
@@ -176,7 +176,7 @@ export function useConversations(opts?: { background?: boolean }) {
   // do the signed read for them when the user actively opens Messages. Local
   // wallets sign silently in-page, so they're unaffected either way.
   const enabled =
-    DMS_ENABLED && !!wallet && canDm && !(isExtensionWallet && opts?.background);
+    DMS_FEATURE && !isExtensionWallet && !!wallet && canDm;
   return useQuery({
     queryKey: ["conversations", publicKey],
     enabled,
@@ -220,7 +220,7 @@ export function useMessages(
     queryKey: ["messages", conversationId, publicKey],
     // `enabled` lets callers keep a request's contents un-fetched (and thus
     // un-decrypted) until it's accepted — see the message-request gate.
-    enabled: DMS_ENABLED && (opts?.enabled ?? true) && !!wallet && !!conversationId && !!kem,
+    enabled: DMS_FEATURE && (opts?.enabled ?? true) && !!wallet && !!conversationId && !!kem,
     // See useConversations: don't background-poll provider wallets (each poll is
     // a wallet signature prompt). Fetch on open; local wallets stay live.
     refetchInterval: isExtensionWallet ? false : 8000,

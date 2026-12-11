@@ -18,6 +18,7 @@ import {
   type StoredWalletMeta,
 } from "@/lib/keystore";
 import { requestFaucet, getXrgeBalance } from "@/lib/rouge";
+import { stopPush } from "@/lib/push";
 import { invalidateProfile, clearProfileCache } from "@/lib/profile";
 import { getConfig, updateConfig, NETWORKS } from "@/lib/config";
 import * as extSigner from "@/lib/extensionSigner";
@@ -409,6 +410,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(
     async (addr: string) => {
+      // Stop this device's pushes for the account being removed.
+      if (wallet && !isExtensionWallet) await stopPush(wallet);
       clearSession();
       clearExtSession();
       if (addr) await deleteWallet(addr);
@@ -421,7 +424,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsExtensionWallet(false);
       setStatus(list.length > 0 ? "locked" : "onboarding");
     },
-    [wallet],
+    [wallet, isExtensionWallet],
   );
 
   const refreshBalance = useCallback(async () => {

@@ -4,13 +4,13 @@
  */
 
 /**
- * Direct messages. Disabled for now: the messenger works, but signed reads prompt
- * the wallet on provider (Qwalla) accounts, and a safe silent-read path needs a
- * node-side `action:"read"` domain separator (see docs). Re-enable by flipping to
- * true once that lands. Hides the Messages nav/header entries, the /messages
- * routes, the profile Message button, and the story-reply composer.
+ * Direct messages (post-quantum end-to-end encrypted). On for accounts whose key
+ * lives in RouGee. Still off for provider (Qwalla / extension) connections: there
+ * every signed read pops the wallet, until the node gets an `action:"read"` domain
+ * separator for silent reads (see docs). Qwalla has its own Chats tab meanwhile.
+ * Use useDmsEnabled() in components; this is the global switch.
  */
-export const DMS_ENABLED = false;
+export const DMS_FEATURE = true;
 
 /* Who-liked: served by the node at GET /api/social/post/:postId/likers (see
  * usePostLikers, which detects nodes without it and stops asking). */

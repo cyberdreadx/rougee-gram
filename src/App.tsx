@@ -9,9 +9,10 @@ import Home from "./pages/Home";
 import Splash from "./components/Splash";
 import Tutorial from "./components/Tutorial";
 import HandleRoute from "./components/HandleRoute";
-import { DMS_ENABLED } from "./lib/features";
+import { useDmsEnabled } from "./hooks/useDmsEnabled";
 import TermsGate from "./components/TermsGate";
 import CoachMarks from "./components/CoachMarks";
+import PushPrompt from "./components/PushPrompt";
 
 // Screens other than Home load on demand, so the first paint ships only what
 // the feed needs (the whole app used to be one ~1 MB bundle).
@@ -38,6 +39,7 @@ const Privacy = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Pri
 
 export default function App() {
   const { status } = useAuth();
+  const dmsEnabled = useDmsEnabled();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   // Native app shell (status bar, splash, deep links); no-op on the web.
@@ -73,14 +75,15 @@ export default function App() {
     <Layout>
       <TermsGate />
       <CoachMarks />
+      <PushPrompt />
       <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/reels" element={<Reels />} />
         <Route path="/activity" element={<Activity />} />
-        {DMS_ENABLED && <Route path="/messages" element={<Messages />} />}
-        {DMS_ENABLED && <Route path="/messages/:id" element={<Chat />} />}
+        {dmsEnabled && <Route path="/messages" element={<Messages />} />}
+        {dmsEnabled && <Route path="/messages/:id" element={<Chat />} />}
         <Route path="/p/:postId" element={<PostDetail />} />
         <Route path="/n/:eventId" element={<NostrPost />} />
         <Route path="/open/:entity" element={<OpenNostr />} />

@@ -17,7 +17,7 @@ import { useFollowUnread } from "@/hooks/useSocial";
 import { useNostrNotifications } from "@/hooks/useNostrFeed";
 import { useMentions } from "@/hooks/useMentions";
 import { startNostrNotifications } from "@/lib/nostrNotifications";
-import { DMS_ENABLED } from "@/lib/features";
+import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -88,6 +88,7 @@ function useHomeTab() {
 function DesktopSidebar() {
   const { newPosts, onHomeTap } = useHomeTab();
   const { t } = useTranslation();
+  const dmsEnabled = useDmsEnabled();
   const { address } = useAuth();
   const { open } = useCreatePost();
   const profile = useMyProfile();
@@ -121,7 +122,7 @@ function DesktopSidebar() {
         {t("nav.create")}
       </button>
       <SideLink to="/activity" label={t("nav.activity")} icon={Heart} end={false} badge={notifUnread + mentionUnread + followUnread} />
-      {DMS_ENABLED && (
+      {dmsEnabled && (
         <SideLink to="/messages" label={t("nav.messages")} icon={Send} end={false} badge={unread} />
       )}
       <SideLink
@@ -251,6 +252,7 @@ function useHideOnScroll(threshold = 8): boolean {
 
 function MobileTopBar() {
   const { t } = useTranslation();
+  const dmsEnabled = useDmsEnabled();
   const navigate = useNavigate();
   const unread = useUnreadCount();
   const { unread: notifUnread } = useNostrNotifications();
@@ -273,7 +275,7 @@ function MobileTopBar() {
             <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-black" />
           )}
         </button>
-        {DMS_ENABLED && (
+        {dmsEnabled && (
           <button
             onClick={() => navigate("/messages")}
             className="liquid-btn relative"

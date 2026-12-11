@@ -29,6 +29,10 @@ const config: CapacitorConfig = {
     Keyboard: {
       resize: "native",
     },
+    PushNotifications: {
+      // Show banners while the app is open too.
+      presentationOptions: ["badge", "sound", "alert"],
+    },
     StatusBar: {
       style: "DARK",
       overlaysWebView: true,
