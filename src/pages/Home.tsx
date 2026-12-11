@@ -4,7 +4,8 @@ import { useAuth } from "@/store/auth";
 import { loadNostrLists } from "@/lib/nostrSocial";
 import { getHomeTab, setHomeTab } from "@/lib/homeTab";
 import { Link } from "react-router-dom";
-import { Compass, Camera, ArrowUp, Plus } from "lucide-react";
+import { Compass, Camera, Plus } from "lucide-react";
+import { setNewPosts } from "@/lib/newPosts";
 import { useFollowingFeed } from "@/hooks/useSocial";
 import { useDiscoverFeed, useNostrFollowingFeed } from "@/hooks/useNostrFeed";
 import { DISCOVER_TOPICS, toMs, type FeedPost } from "@/lib/nostrFeed";
@@ -48,6 +49,15 @@ export default function Home() {
   const discover = useDiscoverFeed(topic, tab === "discover");
   const { open } = useCreatePost();
   const { address } = useAuth();
+
+  // New Discover posts show as a badge on the Home tab icon (see Layout);
+  // tapping Home reveals them.
+  const pendingNew = tab === "discover" ? discover.newCount : 0;
+  const revealNew = discover.showNew;
+  useEffect(() => {
+    setNewPosts(pendingNew, revealNew);
+  }, [pendingNew, revealNew]);
+  useEffect(() => () => setNewPosts(0, null), []);
 
   // Load the viewer's Nostr follows / mutes / bookmarks once, for the cards.
   useEffect(() => {
@@ -153,18 +163,6 @@ export default function Home() {
         </div>
       )}
 
-      {tab === "discover" && discover.newCount > 0 && (
-        <button
-          onClick={() => {
-            discover.showNew();
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-          className="fixed left-1/2 top-[calc(var(--top-bar-h)+3.25rem)] z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-ink-border bg-ink/80 px-3 py-1 text-[11px] font-medium text-ink-muted shadow-sm backdrop-blur transition hover:border-rouge-500/50 hover:text-white md:top-14"
-        >
-          <ArrowUp className="h-3 w-3 text-rouge-400" />
-          {discover.newCount} new
-        </button>
-      )}
 
       {customFeed ? (
         <CustomFeedView key={customFeed.id} feed={customFeed} />

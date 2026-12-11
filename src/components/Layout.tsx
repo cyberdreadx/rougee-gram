@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { restoreNostrKey } from "@/lib/nostrVault";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
@@ -18,6 +18,7 @@ import { useNostrNotifications } from "@/hooks/useNostrFeed";
 import { useMentions } from "@/hooks/useMentions";
 import { startNostrNotifications } from "@/lib/nostrNotifications";
 import { DMS_ENABLED } from "@/lib/features";
+import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 
 export default function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
@@ -63,7 +64,29 @@ const navItems = [
   { to: "/reels", labelKey: "nav.reels", icon: Film, end: false },
 ];
 
+/** New Discover posts waiting (badge on Home) + what tapping Home does. */
+function useHomeTab() {
+  const newPosts = useNewPostsCount();
+  const { pathname } = useLocation();
+  // Already on Home: one tap slides to the top; a double-tap also loads the
+  // waiting new posts.
+  const lastTap = useRef(0);
+  const onHomeTap = () => {
+    if (pathname !== "/") return;
+    const now = Date.now();
+    if (now - lastTap.current < 400) {
+      lastTap.current = 0;
+      showNewPosts();
+    } else {
+      lastTap.current = now;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+  return { newPosts, onHomeTap };
+}
+
 function DesktopSidebar() {
+  const { newPosts, onHomeTap } = useHomeTab();
   const { t } = useTranslation();
   const { address } = useAuth();
   const { open } = useCreatePost();
@@ -79,7 +102,15 @@ function DesktopSidebar() {
         <Logo size={32} withWordmark />
       </div>
       {navItems.map((item) => (
-        <SideLink key={item.to} to={item.to} icon={item.icon} end={item.end} label={t(item.labelKey)} />
+        <SideLink
+          key={item.to}
+          to={item.to}
+          icon={item.icon}
+          end={item.end}
+          label={t(item.labelKey)}
+          badge={item.to === "/" ? newPosts : undefined}
+          onClick={item.to === "/" ? onHomeTap : undefined}
+        />
       ))}
       <button
         onClick={() => open()}
@@ -117,6 +148,7 @@ function SideLink({
   end,
   renderIcon,
   badge,
+  onClick,
 }: {
   to: string;
   label: string;
@@ -124,11 +156,13 @@ function SideLink({
   end: boolean;
   renderIcon?: () => ReactNode;
   badge?: number;
+  onClick?: () => void;
 }) {
   return (
     <NavLink
       to={to}
       end={end}
+      onClick={onClick}
       className={({ isActive }) =>
         cn(
           "flex items-center gap-4 rounded-full px-3.5 py-2.5 text-[15px] transition-all duration-300 ease-spring hover:bg-white/[0.08]",
@@ -256,6 +290,7 @@ function MobileTopBar() {
 
 function MobileBottomNav() {
   const { t } = useTranslation();
+  const { newPosts, onHomeTap } = useHomeTab();
   const { address } = useAuth();
   const { open } = useCreatePost();
   const profile = useMyProfile();
@@ -278,7 +313,15 @@ function MobileBottomNav() {
     >
       <div className="liquid flex h-[3.75rem] w-full max-w-md items-center justify-between rounded-full px-1.5">
         {/* Home fills solid when active — Instagram's signature tab behavior. */}
-        <BottomLink to="/" end icon={Home} label={t("nav.home")} fillOnActive />
+        <BottomLink
+          to="/"
+          end
+          icon={Home}
+          label={newPosts ? `${t("nav.home")}, ${newPosts} new posts` : t("nav.home")}
+          fillOnActive
+          badge={newPosts}
+          onClick={onHomeTap}
+        />
         <BottomLink to="/explore" icon={Search} label={t("nav.explore")} />
         <button
           onClick={() => open()}
@@ -313,17 +356,23 @@ function BottomLink({
   icon: Icon,
   label,
   fillOnActive,
+  badge,
+  onClick,
 }: {
   to: string;
   end?: boolean;
   icon: LucideIcon;
   label: string;
   fillOnActive?: boolean;
+  /** Count bubble on the icon's top-right corner (e.g. new posts on Home). */
+  badge?: number;
+  onClick?: () => void;
 }) {
   return (
     <NavLink
       to={to}
       end={end}
+      onClick={onClick}
       className={({ isActive }) =>
         cn(
           "flex h-12 flex-1 items-center justify-center rounded-full transition-all duration-300 ease-spring active:scale-90",
@@ -333,11 +382,18 @@ function BottomLink({
       aria-label={label}
     >
       {({ isActive }) => (
-        <Icon
-          className={cn("h-6 w-6", isActive ? "text-white" : "text-white/60")}
-          strokeWidth={isActive ? 2.25 : 1.75}
-          fill={fillOnActive && isActive ? "currentColor" : "none"}
-        />
+        <span className="relative">
+          <Icon
+            className={cn("h-6 w-6", isActive ? "text-white" : "text-white/60")}
+            strokeWidth={isActive ? 2.25 : 1.75}
+            fill={fillOnActive && isActive ? "currentColor" : "none"}
+          />
+          {badge ? (
+            <span className="absolute -right-2.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rouge-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-black">
+              {badge > 99 ? "99+" : badge}
+            </span>
+          ) : null}
+        </span>
       )}
     </NavLink>
   );
