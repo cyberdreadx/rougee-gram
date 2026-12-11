@@ -68,7 +68,8 @@ const navItems = [
 function useHomeTab() {
   const newPosts = useNewPostsCount();
   const { pathname } = useLocation();
-  // Already on Home: double-tap it to load the waiting posts and slide to the top.
+  // Already on Home: one tap slides to the top; a double-tap also loads the
+  // waiting new posts.
   const lastTap = useRef(0);
   const onHomeTap = () => {
     if (pathname !== "/") return;
@@ -78,6 +79,7 @@ function useHomeTab() {
       showNewPosts();
     } else {
       lastTap.current = now;
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
   return { newPosts, onHomeTap };
