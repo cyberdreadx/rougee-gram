@@ -10,6 +10,7 @@ import { useSponsoredPosts } from "@/hooks/usePromote";
 import { recordImpression } from "@/lib/promote";
 import { useAuth } from "@/store/auth";
 import { useToast } from "./Toast";
+import { useContentFilter } from "@/hooks/useModeration";
 
 type Cell = ReturnType<typeof toMediaCells>[number];
 
@@ -27,6 +28,7 @@ export default function ExploreGrid({
   showSponsored?: boolean;
 }) {
   const { t } = useTranslation();
+  const filter = useContentFilter();
   if (isLoading) {
     // Varied skeleton heights so the loading state reads as masonry, not a grid.
     const ratios = [1, 1.4, 0.7, 1, 0.8, 1.3, 1, 0.9, 1.2];
@@ -43,7 +45,7 @@ export default function ExploreGrid({
     );
   }
 
-  const cells = toMediaCells(posts);
+  const cells = toMediaCells(posts).filter((c) => !filter.hides(c.post));
   if (cells.length === 0) {
     return (
       <div className="px-4 py-16 text-center text-sm text-ink-muted">

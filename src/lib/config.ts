@@ -35,6 +35,8 @@ export interface RuntimeConfig {
   translateWorkerUrl: string;
   /** RouGee mentions Worker base URL ("@handle mentioned you"). */
   mentionsWorkerUrl: string;
+  /** RouGee moderation Worker base URL (reports + moderator-hidden content). */
+  moderationWorkerUrl: string;
   /** RouGee username directory Worker base URL (prefix search for @mentions). */
   directoryWorkerUrl: string;
   /** RouGee subscriptions + content-gate Worker base URL (creator subscriptions). */
@@ -84,6 +86,7 @@ const defaults: RuntimeConfig = {
   sharesWorkerUrl: import.meta.env.VITE_SHARES_WORKER_URL || "",
   translateWorkerUrl: import.meta.env.VITE_TRANSLATE_WORKER_URL || "",
   mentionsWorkerUrl: import.meta.env.VITE_MENTIONS_WORKER_URL || "",
+  moderationWorkerUrl: import.meta.env.VITE_MODERATION_WORKER_URL || "",
   directoryWorkerUrl: import.meta.env.VITE_DIRECTORY_WORKER_URL || "",
   subsWorkerUrl: import.meta.env.VITE_SUBS_WORKER_URL || "",
   soundsWorkerUrl: import.meta.env.VITE_SOUNDS_WORKER_URL || "",
@@ -114,6 +117,7 @@ const DEPLOY_ONLY: (keyof RuntimeConfig)[] = [
   "sharesWorkerUrl",
   "translateWorkerUrl",
   "mentionsWorkerUrl",
+  "moderationWorkerUrl",
   "directoryWorkerUrl",
   "subsWorkerUrl",
   "soundsWorkerUrl",

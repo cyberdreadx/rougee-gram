@@ -5,6 +5,7 @@ import type { SocialPost } from "@rougechain/sdk";
 import { decodeBody } from "@/lib/envelope";
 import MediaImage from "./MediaImage";
 import { cn } from "@/lib/utils";
+import { useContentFilter } from "@/hooks/useModeration";
 
 interface Cell {
   post: SocialPost;
@@ -94,6 +95,7 @@ export default function PhotoGrid({
   pinnedIds?: Set<string>;
 }) {
   const { t } = useTranslation();
+  const filter = useContentFilter();
   // Masonry via CSS columns: cells keep their real aspect ratio and flow into
   // three columns of varying height (tall stays tall, wide stays wide), instead
   // of the uniform square crop. `break-inside-avoid` keeps a cell whole.
@@ -113,7 +115,7 @@ export default function PhotoGrid({
     );
   }
 
-  let cells = toMediaCells(posts);
+  let cells = toMediaCells(posts).filter((c) => !filter.isHiddenPost(c.post.id));
   if (only === "reels") cells = cells.filter((c) => c.isReel);
   if (cells.length === 0) {
     return (

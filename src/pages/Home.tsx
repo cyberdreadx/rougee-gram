@@ -114,7 +114,7 @@ export default function Home() {
       <div
         className="sticky top-[var(--top-bar-h)] z-20 px-3 py-2 md:top-0"
       >
-        <div className="segmented overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+        <div className="segmented overflow-x-auto" style={{ scrollbarWidth: "none" }} data-tip="home-tabs">
         <TabButton active={tab === "discover"} onClick={() => selectTab("discover")}>
           {t("home.discover")}
         </TabButton>

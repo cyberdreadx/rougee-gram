@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -7,14 +7,27 @@ import {
   Compass,
   Heart,
   KeyRound,
-  ShieldAlert,
+  ShieldCheck,
   ArrowRight,
   type LucideIcon,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import Logo from "./Logo";
+import { hasAcceptedTerms, TERMS_EVENT } from "@/lib/moderation";
 import { cn } from "@/lib/utils";
 
 const SEEN_KEY = "rougee-gram:tutorial-seen";
+const REPLAY_EVENT = "rougee:tutorial-replay";
+
+/** Show the walkthrough again (Settings / About → "Replay the intro"). */
+export function replayTutorial() {
+  try {
+    localStorage.removeItem(SEEN_KEY);
+  } catch {
+    /* ignore */
+  }
+  window.dispatchEvent(new Event(REPLAY_EVENT));
+}
 
 interface Slide {
   icon: LucideIcon;
@@ -30,7 +43,7 @@ const SLIDES: Slide[] = [
   { icon: Compass, n: 3 },
   { icon: Heart, n: 4 },
   { icon: KeyRound, n: 5 },
-  { icon: ShieldAlert, n: 6, warn: true },
+  { icon: ShieldCheck, n: 6 },
 ];
 
 /**
@@ -48,7 +61,24 @@ export default function Tutorial() {
   });
   const [i, setI] = useState(0);
 
-  if (seen) return null;
+  // The Terms screen comes first; start once it's accepted.
+  const [termsOk, setTermsOk] = useState(hasAcceptedTerms);
+  useEffect(() => {
+    const on = () => setTermsOk(true);
+    window.addEventListener(TERMS_EVENT, on);
+    return () => window.removeEventListener(TERMS_EVENT, on);
+  }, []);
+
+  useEffect(() => {
+    const onReplay = () => {
+      setI(0);
+      setSeen(false);
+    };
+    window.addEventListener(REPLAY_EVENT, onReplay);
+    return () => window.removeEventListener(REPLAY_EVENT, onReplay);
+  }, []);
+
+  if (seen || !termsOk) return null;
 
   function finish() {
     try {
@@ -92,6 +122,11 @@ export default function Tutorial() {
           </span>
           <h2 className="text-xl font-bold">{t(`tutorial.s${slide.n}t`)}</h2>
           <p className="max-w-xs text-sm leading-relaxed text-ink-muted">{t(`tutorial.s${slide.n}b`)}</p>
+          {last && (
+            <Link to="/about" onClick={finish} className="text-sm font-medium text-rouge-400 hover:underline">
+              {t("tutorial.learnMore")}
+            </Link>
+          )}
         </div>
 
         {/* dots */}

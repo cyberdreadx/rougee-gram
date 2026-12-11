@@ -412,10 +412,13 @@
     "s2b": "Toque em + para publicar fotos e carrosséis, escrever posts de texto e threads no estilo do X, soltar um story de 24h ou gravar um reel.",
     "s3t": "Encontre seu feed",
     "s3b": "A Início tem Seguindo e Descobrir. O Explorar mostra publicações e pessoas em alta, e os Reels são um feed vertical em tela cheia.",
-    "s4t": "Conecte-se com privacidade",
-    "s4b": "Siga, curta, comente e envie gorjetas em XRGE. As DMs têm criptografia de ponta a ponta (ML-KEM-768) — nem a rede consegue lê-las.",
+    "s4t": "Conecte-se",
+    "s4b": "Siga, curta, comente e marque amigos. Envie gorjetas em XRGE direto para os criadores: vão para a carteira deles, não para nós.",
     "s5t": "Tudo é seu",
-    "s5b": "Suas fotos e sua identidade ficam na blockchain, assinadas pela sua chave. Faça backup da sua frase de recuperação nas Configurações — é a única forma de entrar."
+    "s5b": "Suas publicações e identidade ficam na blockchain, assinadas pela sua chave. Guarde sua frase de recuperação de 24 palavras em Configurações. É o único jeito de voltar.",
+    "s6t": "Seguro por natureza",
+    "s6b": "Descentralizado não significa vale-tudo. Denuncie qualquer publicação, comentário ou conta pelo menu •••, e bloqueie quem quiser para ocultar na hora. Analisamos denúncias em até 24 horas.",
+    "learnMore": "Como o RouGee funciona"
   },
   "follows": {
     "loadError": "Não foi possível carregar esta lista.",
@@ -450,7 +453,7 @@
     "block": "Bloquear",
     "unblock": "Desbloquear",
     "confirmTitle": "Bloquear esta conta?",
-    "confirmBody": "As mensagens dela param de aparecer na sua caixa de entrada neste dispositivo. Ela ainda pode ver suas publicações públicas. Você pode desfazer isso quando quiser."
+    "confirmBody": "As publicações, comentários, stories e mensagens dessa conta ficarão ocultos para você neste dispositivo. Você pode desfazer quando quiser em Configurações → Segurança."
   },
   "editor": {
     "edit": "Editar",

@@ -29,7 +29,7 @@ export default function StoriesTray() {
   const others = groups.filter((g) => g.pubkey !== publicKey);
 
   return (
-    <div className="flex gap-4 overflow-x-auto px-4 py-3 hide-scrollbar">
+    <div className="flex gap-4 overflow-x-auto px-4 py-3 hide-scrollbar" data-tip="stories">
       {/* Your story */}
       <button
         onClick={() => (selfGroup ? setViewerAt(selfIndex) : open("story"))}

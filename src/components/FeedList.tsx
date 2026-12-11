@@ -8,6 +8,7 @@ import { decodeBody } from "@/lib/envelope";
 import { isNostrPost, type FeedPost } from "@/lib/nostrFeed";
 import { prefetchPosts } from "@/lib/prefetch";
 import NostrPostCard from "./NostrPostCard";
+import { useContentFilter } from "@/hooks/useModeration";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 interface Props {
@@ -33,6 +34,7 @@ export default function FeedList({
   showSponsored,
 }: Props) {
   const { t } = useTranslation();
+  const filter = useContentFilter();
   if (isLoading) {
     return (
       <div>
@@ -52,6 +54,7 @@ export default function FeedList({
   }
 
   const visible = (posts ?? []).filter((p) => {
+    if (filter.hides(p)) return false; // blocked accounts + moderator-removed posts
     if (isNostrPost(p)) return true; // mixed-in Nostr notes bypass the envelope filters
     if (!isRenderablePost(p)) return false;
     const kind = decodeBody(p.body).kind;

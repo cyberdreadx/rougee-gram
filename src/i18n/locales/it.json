@@ -412,10 +412,13 @@
     "s2b": "Tocca + per pubblicare foto e caroselli, scrivere post di testo e thread in stile X, lasciare una storia da 24h o girare un reel.",
     "s3t": "Trova il tuo feed",
     "s3b": "Home ha Seguiti e Scopri. Esplora mette in evidenza post e persone di tendenza, e Reels è un feed verticale a schermo intero.",
-    "s4t": "Connettiti in privato",
-    "s4b": "Segui, metti mi piace, commenta e manda mance in XRGE. I messaggi diretti sono cifrati end-to-end (ML-KEM-768): nemmeno la rete può leggerli.",
+    "s4t": "Connettiti",
+    "s4b": "Segui, metti mi piace, commenta e tagga gli amici. Invia mance in XRGE direttamente ai creator: vanno nel loro wallet, non a noi.",
     "s5t": "È tutto tuo",
-    "s5b": "Le tue foto e la tua identità vivono on-chain, firmate dalla tua chiave. Fai il backup della tua frase di recupero nelle Impostazioni: è l'unico modo per entrare."
+    "s5b": "I tuoi post e la tua identità vivono sulla blockchain, firmati con la tua chiave. Salva la frase di recupero di 24 parole in Impostazioni. È l'unico modo per rientrare.",
+    "s6t": "Sicuro per natura",
+    "s6b": "Decentralizzato non significa che tutto è permesso. Segnala qualsiasi post, commento o account dal suo menu •••, e blocca chiunque per nasconderlo subito. Esaminiamo le segnalazioni entro 24 ore.",
+    "learnMore": "Come funziona RouGee"
   },
   "follows": {
     "loadError": "Impossibile caricare questo elenco.",
@@ -450,7 +453,7 @@
     "block": "Blocca",
     "unblock": "Sblocca",
     "confirmTitle": "Bloccare questo account?",
-    "confirmBody": "I loro messaggi smetteranno di comparire nella tua posta in arrivo su questo dispositivo. Potranno comunque vedere i tuoi post pubblici. Puoi annullare questa azione in qualsiasi momento."
+    "confirmBody": "I suoi post, commenti, storie e messaggi verranno nascosti su questo dispositivo. Puoi annullare in qualsiasi momento in Impostazioni → Sicurezza."
   },
   "editor": {
     "edit": "Modifica",

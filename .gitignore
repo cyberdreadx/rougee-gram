@@ -17,3 +17,4 @@ Thumbs.db
 
 # Local wrangler dev state/cache
 .wrangler/
+.dev.vars
