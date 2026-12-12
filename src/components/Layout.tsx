@@ -22,7 +22,6 @@ import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const location = useLocation();
   const { address, publicKey, wallet, isExtensionWallet } = useAuth();
   // "@you" alert while the app is open (tags + caption mentions).
   const { toast } = useToast();
@@ -51,11 +50,9 @@ export default function Layout({ children }: { children: ReactNode }) {
           <DesktopSidebar />
           <main className="min-h-screen min-w-0 flex-1 md:border-x md:border-white/[0.06] pb-[calc(var(--bottom-nav-h)+1rem)] md:pb-8">
             <MobileTopBar />
-            {/* Keyed by route so each page fades in on navigation. */}
-            <div
-              key={location.pathname}
-              className="mx-auto w-full max-w-[620px] animate-fade-in px-0 sm:px-4"
-            >
+            {/* Not keyed by route: that would remount every screen (Home
+                included) on each navigation. App fades the routed screen in. */}
+            <div className="mx-auto w-full max-w-[620px] px-0 sm:px-4">
               {children}
             </div>
           </main>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { initNative } from "./lib/native";
 import { useAuth } from "./store/auth";
@@ -13,18 +13,33 @@ import { useDmsEnabled } from "./hooks/useDmsEnabled";
 import TermsGate from "./components/TermsGate";
 import CoachMarks from "./components/CoachMarks";
 import PushPrompt from "./components/PushPrompt";
+import { useAfterFirstPaint } from "./lib/idle";
 
 // Screens other than Home load on demand, so the first paint ships only what
 // the feed needs (the whole app used to be one ~1 MB bundle).
-const Explore = lazy(() => import("./pages/Explore"));
-const Reels = lazy(() => import("./pages/Reels"));
-const Activity = lazy(() => import("./pages/Activity"));
-const Messages = lazy(() => import("./pages/Messages"));
-const Chat = lazy(() => import("./pages/Chat"));
-const Profile = lazy(() => import("./pages/Profile"));
-const NostrProfile = lazy(() => import("./pages/NostrProfile"));
-const PostDetail = lazy(() => import("./pages/PostDetail"));
-const NostrPost = lazy(() => import("./pages/NostrPost"));
+// The screens people jump to most. Their code is fetched in the background
+// once the feed is up (see usePreloadScreens), so the first tap doesn't wait
+// on a download.
+const screens = {
+  explore: () => import("./pages/Explore"),
+  reels: () => import("./pages/Reels"),
+  activity: () => import("./pages/Activity"),
+  messages: () => import("./pages/Messages"),
+  chat: () => import("./pages/Chat"),
+  profile: () => import("./pages/Profile"),
+  nostrProfile: () => import("./pages/NostrProfile"),
+  postDetail: () => import("./pages/PostDetail"),
+  nostrPost: () => import("./pages/NostrPost"),
+};
+const Explore = lazy(screens.explore);
+const Reels = lazy(screens.reels);
+const Activity = lazy(screens.activity);
+const Messages = lazy(screens.messages);
+const Chat = lazy(screens.chat);
+const Profile = lazy(screens.profile);
+const NostrProfile = lazy(screens.nostrProfile);
+const PostDetail = lazy(screens.postDetail);
+const NostrPost = lazy(screens.nostrPost);
 const OpenNostr = lazy(() => import("./pages/OpenNostr"));
 const AnnounceApp = lazy(() => import("./pages/AnnounceApp"));
 const SoundPage = lazy(() => import("./pages/SoundPage"));
@@ -42,6 +57,7 @@ export default function App() {
   const dmsEnabled = useDmsEnabled();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  usePreloadScreens(status === "ready");
   // Native app shell (status bar, splash, deep links); no-op on the web.
   useEffect(() => {
     initNative(navigate);
@@ -76,9 +92,15 @@ export default function App() {
       <TermsGate />
       <CoachMarks />
       <PushPrompt />
+      {/* Home stays mounted while you visit other screens (Instagram-style):
+          coming back is instant, keeps your scroll spot, and the live feed
+          isn't torn down and re-fetched from the relays every time. */}
+      <KeepAliveHome active={pathname === "/"} />
+      {/* Keyed by route so each screen fades in on navigation. */}
+      <div key={pathname} className="animate-fade-in">
       <Suspense fallback={<RouteFallback />}>
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={null} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/reels" element={<Reels />} />
         <Route path="/activity" element={<Activity />} />
@@ -101,8 +123,79 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
+      </div>
       <Tutorial />
     </Layout>
+  );
+}
+
+/** After the first screen is up and the browser is idle, fetch the main
+ *  screens' code one by one (cheap: they're cached after this). */
+function usePreloadScreens(enabled: boolean) {
+  const firstPaint = useAfterFirstPaint();
+  useEffect(() => {
+    if (!enabled || !firstPaint) return;
+    let cancelled = false;
+    const order = [
+      screens.activity,
+      screens.postDetail,
+      screens.nostrPost,
+      screens.profile,
+      screens.explore,
+      screens.reels,
+      screens.messages,
+      screens.nostrProfile,
+      screens.chat,
+    ];
+    (async () => {
+      for (const load of order) {
+        if (cancelled) return;
+        await load().catch(() => {});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, firstPaint]);
+}
+
+/**
+ * Renders Home once it's first visited and then keeps it mounted, just hidden
+ * (display:none) while another screen is showing. Remembers the scroll spot:
+ * other screens open at the top, and returning to Home puts you back where you
+ * were. Hidden feed videos pause on their own (their IntersectionObserver
+ * reports them off-screen).
+ */
+function KeepAliveHome({ active }: { active: boolean }) {
+  const [mounted, setMounted] = useState(active);
+  if (active && !mounted) setMounted(true);
+  const savedY = useRef(0);
+  const wasActive = useRef(active);
+
+  // Track Home's scroll position while it's showing.
+  useEffect(() => {
+    if (!active) return;
+    const onScroll = () => {
+      // Ignore the scroll the browser fires while Home is being hidden.
+      if (wasActive.current) savedY.current = window.scrollY;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [active]);
+
+  // Before paint: leaving Home → the next screen starts at the top;
+  // coming back → restore Home's spot.
+  useLayoutEffect(() => {
+    if (active && !wasActive.current) window.scrollTo(0, savedY.current);
+    if (!active && wasActive.current) window.scrollTo(0, 0);
+    wasActive.current = active;
+  }, [active]);
+
+  if (!mounted) return null;
+  return (
+    <div style={active ? undefined : { display: "none" }} aria-hidden={!active || undefined}>
+      <Home />
+    </div>
   );
 }
 

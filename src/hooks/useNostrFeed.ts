@@ -29,6 +29,8 @@ import {
   mentionsWord,
   isTagStuffed,
   MAX_PER_AUTHOR_IN_TAG,
+  cachedNote,
+  cachedProfile,
 } from "@/lib/nostrFeed";
 import { isLikelySpam } from "@/lib/spam";
 import { useGlobalTimeline } from "./useSocial";
@@ -611,38 +613,55 @@ export function useNostrPost(eventId: string | undefined): {
       return;
     }
     let cancelled = false;
-    setLoading(true);
-    setPost(null);
     setRougeeId(undefined);
     setParentId(undefined);
+
+    // Show a note as soon as we have it; fill in the author's profile after.
+    const show = (ev: Event): boolean => {
+      // A rougee mirror links home via an `r` tag — route to the native post.
+      const ref = rougeePostIdFromEvent(ev);
+      if (ref) {
+        setRougeeId(ref);
+        setLoading(false);
+        return false;
+      }
+      setPost(eventToFeedPost(ev, cachedProfile(ev.pubkey)));
+      setParentId(replyTargetOf(ev));
+      setLoading(false);
+      return true;
+    };
+    const fillProfile = async (ev: Event) => {
+      if (cachedProfile(ev.pubkey)) return;
+      try {
+        const meta = await getPool().get(NOSTR_RELAYS, { kinds: [0], authors: [ev.pubkey] }, { maxWait: 4000 });
+        const prof = meta ? parseProfile(meta.content) : null;
+        if (!cancelled && prof) setPost(eventToFeedPost(ev, prof));
+      } catch {
+        /* keep the note without a profile */
+      }
+    };
+
+    // Already seen in a feed → instant, no relay round trip.
+    const hit = cachedNote(eventId);
+    if (hit) {
+      if (show(hit)) fillProfile(hit);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setLoading(true);
+    setPost(null);
     (async () => {
       try {
-        const pool = getPool();
-        const evs = await pool.querySync(NOSTR_RELAYS, { ids: [eventId] }, { maxWait: 4000 });
-        const ev = evs[0];
-        if (!ev) {
-          if (!cancelled) setLoading(false);
-          return;
-        }
-        // A rougee mirror links home via an `r` tag — route to the native post.
-        const ref = rougeePostIdFromEvent(ev);
-        if (ref) {
-          if (!cancelled) {
-            setRougeeId(ref);
-            setLoading(false);
-          }
-          return;
-        }
-        const metas = await pool.querySync(
-          NOSTR_RELAYS,
-          { kinds: [0], authors: [ev.pubkey] },
-          { maxWait: 4000 },
-        );
-        const prof = metas[0] ? parseProfile(metas[0].content) : undefined;
+        // First relay to answer wins (querySync waited for every relay).
+        const ev = await getPool().get(NOSTR_RELAYS, { ids: [eventId] }, { maxWait: 4000 });
         if (cancelled) return;
-        setPost(eventToFeedPost(ev, prof ?? undefined));
-        setParentId(replyTargetOf(ev));
-        setLoading(false);
+        if (!ev) {
+          setLoading(false);
+          return;
+        }
+        if (show(ev)) fillProfile(ev);
       } catch {
         if (!cancelled) setLoading(false);
       }
