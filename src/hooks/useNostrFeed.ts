@@ -26,7 +26,11 @@ import {
   type FeedPost,
   type NostrProfile,
   SEARCH_RELAYS,
+  mentionsWord,
+  isTagStuffed,
+  MAX_PER_AUTHOR_IN_TAG,
 } from "@/lib/nostrFeed";
+import { isLikelySpam } from "@/lib/spam";
 import { useGlobalTimeline } from "./useSocial";
 import { useSavedIds } from "./useSaved";
 import { useAuth } from "@/store/auth";
@@ -418,8 +422,8 @@ export function useHashtagFeed(
     const accept = (e: Event) => {
       if (replyTargetOf(e) || isMachineNote(e.content)) return;
       if (!e.content.trim() && imagesOf(e).length === 0 && videosOf(e).length === 0) return;
-      // Drop hashtag-stuffing spam (SEO notes tag dozens of topics at once).
-      if (hashtagsOf(e).length > 15) return;
+      // Drop hashtag-stuffing SEO spam and the usual scam/bot notes.
+      if (isTagStuffed(e) || isLikelySpam({ content: e.content })) return;
       buffer.push(e);
       wantProfiles.current.add(e.pubkey);
     };
@@ -438,12 +442,12 @@ export function useHashtagFeed(
       },
     );
     // Full-text search (NIP-50) finds posts that mention the word without
-    // tagging it. Only kept if the word really appears (relays fuzz-match).
-    const word = new RegExp(`(^|[^\\p{L}\\p{N}])${slug.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "iu");
+    // tagging it. Relays fuzz/prefix-match, so only keep notes that use it as a
+    // whole word outside links (not "firewall" or an address containing it).
     const search = pool.subscribeMany(
       SEARCH_RELAYS,
       { kinds: [1], search: slug, limit: 200 },
-      { onevent: (e) => word.test(e.content) && accept(e) },
+      { onevent: (e) => mentionsWord(e.content, slug) && accept(e) },
     );
     return () => {
       clearInterval(timer);
@@ -485,9 +489,16 @@ export function useHashtagFeed(
 
   const posts = useMemo<FeedPost[]>(() => {
     if (!slug) return [];
+    const perAuthor = new Map<string, number>();
     const nostr = [...events.values()]
       .filter((e) => !mutes.has(e.pubkey)) // respect blocked (muted) authors
       .sort((a, b) => b.created_at - a.created_at)
+      // A few notes per account, so one bot can't fill the results.
+      .filter((e) => {
+        const n = perAuthor.get(e.pubkey) ?? 0;
+        perAuthor.set(e.pubkey, n + 1);
+        return n < MAX_PER_AUTHOR_IN_TAG;
+      })
       .slice(0, 500) // FeedList renders these in batches as you scroll
       .map((e) => eventToFeedPost(e, profiles.get(e.pubkey)));
     const rouge = ((global.data ?? []) as FeedPost[]).filter(
