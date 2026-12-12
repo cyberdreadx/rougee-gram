@@ -346,6 +346,7 @@ export default function CreatePostDialog({
       nc: noComments || undefined,
       nmc: noMediaComments || undefined,
       loc: location.trim() || undefined,
+      tags: isAd ? undefined : storyTagList(),
       ad: isAd || undefined,
       cta: buildAdCta(),
       g: gate || undefined,
@@ -386,6 +387,7 @@ export default function CreatePostDialog({
         nc: noComments || undefined,
         nmc: noMediaComments || undefined,
         loc: location.trim() || undefined,
+        tags: isAd ? undefined : storyTagList(),
         ad: isAd || undefined,
         cta: buildAdCta(),
       }),
@@ -431,6 +433,7 @@ export default function CreatePostDialog({
             nc: noComments || undefined,
             nmc: noMediaComments || undefined,
             loc: location.trim() || undefined,
+            tags: isAd ? undefined : storyTagList(),
             ad: isAd || undefined,
             cta: buildAdCta(),
             audio: audioEnv, // kept for attribution (♪ chip + sound page)
@@ -479,6 +482,7 @@ export default function CreatePostDialog({
           nc: noComments || undefined,
           nmc: noMediaComments || undefined,
           loc: location.trim() || undefined,
+          tags: isAd ? undefined : storyTagList(),
           ad: isAd || undefined,
           cta: buildAdCta(),
           audio: audioEnv,
@@ -521,6 +525,7 @@ export default function CreatePostDialog({
       nc: noComments || undefined,
       nmc: noMediaComments || undefined,
       loc: location.trim() || undefined,
+      tags: isAd ? undefined : storyTagList(),
       ad: isAd || undefined,
       cta: buildAdCta(),
       audio: audioEnv,
@@ -604,6 +609,7 @@ export default function CreatePostDialog({
         nc: noComments || undefined,
         nmc: noMediaComments || undefined,
         loc: location.trim() || undefined,
+        tags: isAd ? undefined : storyTagList(),
         ad: isAd || undefined,
         cta: buildAdCta(),
       }),
@@ -1034,7 +1040,7 @@ export default function CreatePostDialog({
           <div>
             <MentionCaption
               className="input h-24 resize-none"
-              placeholder={t("create.writeCaption")}
+              placeholder={t("create.writeCaptionTag", "Write a caption… type @ to mention someone")}
               value={caption}
               maxLength={CAPTION_LIMIT}
               onChange={setCaption}
@@ -1045,7 +1051,7 @@ export default function CreatePostDialog({
             </div>
           </div>
 
-          {isStory && <TagPeople value={storyTags} onChange={setStoryTags} disabled={busy} />}
+          {!isAd && <TagPeople value={storyTags} onChange={setStoryTags} disabled={busy} />}
           {isStory && kind === "image" && storyTags.length > 0 && (
             <p className="mt-1 text-xs text-ink-muted">Drag the tags on your photo to place them.</p>
           )}

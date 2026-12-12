@@ -6,7 +6,7 @@ import { searchUsers } from "@/lib/directory";
 export const STORY_TAG_MAX = 10;
 
 /**
- * "Tag people" for stories (Instagram-style mention stickers). Search by
+ * "Tag people" for posts and stories (Instagram-style). Search by
  * username, tap to add; each tag shows as a tappable @handle on the story and
  * notifies that person in their Activity.
  */
@@ -100,7 +100,7 @@ export default function TagPeople({
             }}
           />
           {results.length > 0 && (
-            <div className="absolute left-0 right-0 z-30 mt-1 overflow-hidden rounded-lg border border-ink-border bg-ink-card shadow-lg">
+            <div className="absolute bottom-full left-0 right-0 z-30 mb-1 max-h-60 overflow-y-auto rounded-lg border border-ink-border bg-ink-card shadow-lg">
               {results.map((h) => (
                 <button
                   key={h}

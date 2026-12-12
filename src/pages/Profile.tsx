@@ -58,6 +58,7 @@ import { decodeBody } from "@/lib/envelope";
 import { displayName, type Profile as ProfileData } from "@/lib/profile";
 import { shortAddress, formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import ClaimUsernameNudge from "@/components/ClaimUsername";
 
 const ReportModal = lazy(() => import("@/components/ReportModal"));
 
@@ -256,6 +257,8 @@ export default function Profile() {
 
       {/* Story Highlights */}
       {pubkey && <HighlightsRow pubkey={pubkey} isMe={isMe} />}
+
+      {isMe && <ClaimUsernameNudge className="mx-4 mb-4" />}
 
       {/* Tabs */}
       <div className="flex border-t border-ink-border">

@@ -14,11 +14,12 @@ import {
 } from "@/hooks/useSocial";
 import { useProfile } from "@/hooks/useProfile";
 import { useNostrNotifications } from "@/hooks/useNostrFeed";
-import { useMentions } from "@/hooks/useMentions";
+import { useMentions, useMyHandle } from "@/hooks/useMentions";
+import ClaimUsernameNudge from "@/components/ClaimUsername";
 import { markNotificationsRead, type NostrNotification } from "@/lib/nostrNotifications";
 import { type Mention } from "@/lib/mentions";
 import { shortNpub } from "@/lib/nostrAuth";
-import { decodeBody } from "@/lib/envelope";
+import { decodeBody, postOptions } from "@/lib/envelope";
 import { timeAgo, formatCount } from "@/lib/format";
 import Avatar from "@/components/Avatar";
 import MediaImage from "@/components/MediaImage";
@@ -58,6 +59,21 @@ export default function Activity() {
         <p className="text-xs text-ink-muted">{t("activity.subtitle")}</p>
       </header>
 
+      <ClaimUsernameNudge className="mx-4 mt-4" />
+
+      {mentions.length > 0 && (
+        <>
+          <h2 className="flex items-center gap-1.5 px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <AtSign className="h-3.5 w-3.5" /> Mentions &amp; tags
+          </h2>
+          <div className="divide-y divide-ink-border/60">
+            {mentions.map((m) => (
+              <MentionRow key={m.postId} item={m} />
+            ))}
+          </div>
+        </>
+      )}
+
       {allNotifs.length > 0 && (
         <>
           <h2 className="flex items-center gap-1.5 px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">
@@ -87,18 +103,6 @@ export default function Activity() {
         </>
       )}
 
-      {mentions.length > 0 && (
-        <>
-          <h2 className="flex items-center gap-1.5 px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-            <AtSign className="h-3.5 w-3.5" /> Mentions
-          </h2>
-          <div className="divide-y divide-ink-border/60">
-            {mentions.map((m) => (
-              <MentionRow key={m.postId} item={m} />
-            ))}
-          </div>
-        </>
-      )}
 
       {isLoading && (
         <div className="flex justify-center py-16">
@@ -270,7 +274,16 @@ function MentionRow({ item }: { item: Mention }) {
   // in the story viewer instead of the post page.
   const { data: postRes } = usePost(item.postId);
   const post = (postRes as { post?: SocialPost } | undefined)?.post;
-  const isStory = post ? decodeBody(post.body).kind === "story" : false;
+  const decoded = post ? decodeBody(post.body) : null;
+  const isStory = decoded?.kind === "story";
+  const { data: myHandle } = useMyHandle();
+  const me = (myHandle ?? "").toLowerCase();
+  const taggedList = !decoded
+    ? []
+    : decoded.kind === "story"
+      ? ((decoded.data as { tags?: string[] }).tags ?? []).map((h) => h.replace(/^@/, "").toLowerCase())
+      : postOptions(decoded).tags;
+  const tagged = Boolean(me) && taggedList.includes(me);
   const [viewing, setViewing] = useState(false);
 
   const inner = (
@@ -285,7 +298,13 @@ function MentionRow({ item }: { item: Mention }) {
         <p className="truncate text-sm">
           <UserLink pubkey={item.from} className="font-semibold" />{" "}
           <span className="text-ink-muted">
-            {isStory ? "mentioned you in their story" : "mentioned you in a post"}
+            {tagged
+              ? isStory
+                ? "tagged you in their story"
+                : "tagged you in a post"
+              : isStory
+                ? "mentioned you in their story"
+                : "mentioned you in a post"}
           </span>
         </p>
         <span className="text-xs text-ink-muted">{timeAgo(item.at)}</span>

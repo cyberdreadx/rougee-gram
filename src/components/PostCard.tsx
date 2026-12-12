@@ -63,7 +63,7 @@ import TranslateText from "./TranslateText";
 import { promoteEnabled, recordClick } from "@/lib/promote";
 import Caption from "./Caption";
 import FeedVideo from "./FeedVideo";
-import { Film, MapPin } from "lucide-react";
+import { Film, MapPin, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Only needed when an author boosts a post — load it on demand.
@@ -131,7 +131,7 @@ export default function PostCard({
     return <TextPostCard post={post} profile={profile} embedded={embedded} />;
   }
 
-  const { hideLikes, noComments, location } = postOptions(decoded);
+  const { hideLikes, noComments, location, tags } = postOptions(decoded);
 
   const isCarousel = decoded.kind === "carousel";
   const carouselItems = decoded.kind === "carousel" ? decoded.data.items : null;
@@ -235,6 +235,22 @@ export default function PostCard({
               <MapPin className="h-3 w-3 shrink-0 text-rouge-400" />
               <span className="truncate">{location}</span>
             </button>
+          ) : null}
+          {tags.length > 0 ? (
+            <div className="flex items-center gap-1 truncate text-xs text-white/90">
+              <UserRound className="h-3 w-3 shrink-0 text-rouge-400" />
+              <span className="truncate">
+                with{" "}
+                {tags.map((h, i) => (
+                  <span key={h}>
+                    {i > 0 ? ", " : ""}
+                    <Link to={`/@${h}`} className="font-medium hover:underline">
+                      @{h}
+                    </Link>
+                  </span>
+                ))}
+              </span>
+            </div>
           ) : null}
           <div className="truncate text-xs text-ink-muted">
             <span className="font-mono">{shortAddress(profile?.address ?? "", 10, 5)}</span> · {timeAgo(post.created_at)}

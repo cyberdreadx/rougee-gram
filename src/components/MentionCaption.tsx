@@ -51,7 +51,8 @@ export default function MentionCaption({
         spellCheck
       />
       {suggestions.length > 0 && (
-        <div className="absolute left-0 z-30 mt-1 w-56 overflow-hidden rounded-lg border border-ink-border bg-ink-card shadow-lg">
+        // Opens ABOVE the box so the iPhone keyboard / sheet edge never hides it.
+        <div className="absolute bottom-full left-0 right-0 z-30 mb-1 max-h-60 overflow-y-auto rounded-lg border border-ink-border bg-ink-card shadow-lg">
           {suggestions.map((s) => (
             <button
               key={s.pubkey}
@@ -60,7 +61,7 @@ export default function MentionCaption({
                 e.preventDefault(); // keep focus; fire before blur
                 pick(s.handle, ref.current);
               }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-white/5"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
             >
               <Avatar seed={s.pubkey} size={24} />
               <span className="font-medium">@{s.handle}</span>

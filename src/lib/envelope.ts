@@ -44,6 +44,10 @@ export interface PostOptions {
   /** Gated ("subscribers only"): media is a `gate:<creator>/<key>` ref served
    *  only to the author's active subscribers (see lib/subs). */
   g?: boolean;
+  /** Tagged people, as "@handle" strings (the @ lets the mentions Worker
+   *  verify the tag against the raw on-chain body, so tagged users are
+   *  notified just like caption @mentions). */
+  tags?: string[];
 }
 
 /** An ad's call-to-action button: a preset label + an external destination. */
@@ -335,6 +339,7 @@ export function postOptions(d: Decoded): {
   noComments: boolean;
   noMediaComments: boolean;
   location?: string;
+  tags: string[];
 } {
   if (d.kind === "photo" || d.kind === "video" || d.kind === "carousel") {
     const data = d.data as PostOptions;
@@ -343,9 +348,16 @@ export function postOptions(d: Decoded): {
       noComments: !!data.nc,
       noMediaComments: !!data.nmc,
       location: data.loc || undefined,
+      tags: Array.isArray(data.tags)
+        ? data.tags
+            .filter((h): h is string => typeof h === "string")
+            .map((h) => h.replace(/^@/, "").toLowerCase())
+            .filter((h) => /^[a-z0-9_]{3,20}$/.test(h))
+            .slice(0, 10)
+        : [],
     };
   }
-  return { hideLikes: false, noComments: false, noMediaComments: false };
+  return { hideLikes: false, noComments: false, noMediaComments: false, tags: [] };
 }
 
 /** True for an ad "dark post": exclude it from the author's profile and all

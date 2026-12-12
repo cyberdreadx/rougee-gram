@@ -16,6 +16,7 @@ import { CustomFeedView, NewFeedModal, useFeedOwner } from "@/components/CustomF
 import { syncFeeds, useCustomFeeds } from "@/lib/customFeeds";
 import { loadFeedSnapshot, saveFeedSnapshot } from "@/lib/feedSnapshot";
 import { cn } from "@/lib/utils";
+import ClaimUsernameNudge from "@/components/ClaimUsername";
 
 /** Built-in tabs, or `feed:<id>` for one of the viewer's custom feeds. */
 type Tab = "following" | "discover" | `feed:${string}`;
@@ -109,6 +110,7 @@ export default function Home() {
   return (
     <div>
       <StoriesTray />
+      <ClaimUsernameNudge className="mx-3 mt-2" />
 
       {/* Segmented tabs */}
       <div

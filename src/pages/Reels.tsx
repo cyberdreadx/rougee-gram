@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
-import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, Film, Music2, Rocket, ExternalLink, Users } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, Film, Music2, Rocket, ExternalLink, UserRound, Users } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import {
   useGlobalTimeline,
@@ -23,10 +23,11 @@ import TipButton from "@/components/TipButton";
 import { useTrackArtist } from "@/hooks/useSounds";
 import { ROYALTY_BPS } from "@/lib/royalty";
 import { useCreatePost } from "@/components/CreatePostContext";
-import { decodeBody, type VideoEnvelope } from "@/lib/envelope";
+import { decodeBody, postOptions, type VideoEnvelope } from "@/lib/envelope";
 import { formatCount } from "@/lib/format";
 import Avatar from "@/components/Avatar";
 import MediaVideo from "@/components/MediaVideo";
+import VideoScrubber, { useScrubReveal } from "@/components/VideoScrubber";
 import UserLink from "@/components/UserLink";
 import SaveButton from "@/components/SaveButton";
 import { Loader2 } from "lucide-react";
@@ -236,6 +237,7 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
   const { toast } = useToast();
   const impFired = useRef(false);
   const reel = decoded.kind === "video" ? (decoded.data as VideoEnvelope) : null;
+  const { tags } = postOptions(decoded);
   const { data: profile } = useProfile(post.author_pubkey);
   const { data: stats } = usePostStats(post.id);
   const like = useToggleLike(post.id, post.author_pubkey);
@@ -247,7 +249,8 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
   const [burst, setBurst] = useState(false);
-  const [muteHint, setMuteHint] = useState(false);
+  const scrub = useScrubReveal();
+  const [scrubbing, setScrubbing] = useState(false);
   const liked = stats?.liked ?? false;
 
   // Attached qRougee sound (mixed over the muted video). See envelope SoundRef.
@@ -305,13 +308,13 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Gestures (Instagram/X-style): single tap = mute, double tap = like,
-  // press-and-hold = pause in place, release = resume.
+  // Gestures (TikTok/Reels-style): single tap = show the scrub bar (drag it to
+  // seek), double tap = like, press-and-hold = pause in place, release = resume.
+  // Mute lives on the speaker button.
   const gestures = useTapGestures({
     onSingleTap: () => {
-      setMuted(!muted);
-      setMuteHint(true);
-      window.setTimeout(() => setMuteHint(false), 650);
+      if (scrub.visible) scrub.hide();
+      else scrub.reveal();
     },
     onDoubleTap: () => {
       if (!liked) {
@@ -375,7 +378,7 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
         />
       )}
 
-      {/* gesture layer — tap: mute · double-tap: like · hold: pause */}
+      {/* gesture layer — tap: scrub bar · double-tap: like · hold: pause */}
       <div
         className="absolute inset-0 touch-pan-y select-none"
         style={{ WebkitTouchCallout: "none" }}
@@ -391,17 +394,6 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
             <Pause className="h-14 w-14 fill-white/80 text-white/80 drop-shadow-lg" />
           </span>
         )}
-        {muteHint && !holding && !burst && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="animate-pop rounded-full bg-black/50 p-4 backdrop-blur">
-              {muted ? (
-                <VolumeX className="h-8 w-8 text-white" />
-              ) : (
-                <Volume2 className="h-8 w-8 text-white" />
-              )}
-            </span>
-          </span>
-        )}
       </div>
 
       {/* mute toggle */}
@@ -414,7 +406,12 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
       </button>
 
       {/* action rail */}
-      <div className="absolute bottom-24 right-3 flex flex-col items-center gap-5 text-white">
+      <div
+        className={cn(
+          "absolute bottom-24 right-3 flex flex-col items-center gap-5 text-white transition-opacity",
+          scrubbing && "pointer-events-none opacity-0",
+        )}
+      >
         <button
           onClick={() => like.mutate()}
           className="flex flex-col items-center gap-1"
@@ -454,13 +451,34 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
       </div>
 
       {/* author + caption */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-6 pr-16 text-white">
+      <div
+        className={cn(
+          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-8 pr-16 text-white transition-opacity",
+          scrubbing && "pointer-events-none opacity-0",
+        )}
+      >
         <div className="flex items-center gap-2">
           <Avatar refUri={profile?.avatarRef} seed={post.author_pubkey} name={profile?.name} size={34} />
           <UserLink pubkey={post.author_pubkey} className="text-sm font-semibold" />
         </div>
         {reel.cap && (
           <p className="mt-2 line-clamp-2 text-sm text-white/90">{reel.cap}</p>
+        )}
+        {tags.length > 0 && (
+          <p className="mt-1 flex items-center gap-1 truncate text-xs text-white/90">
+            <UserRound className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              with{" "}
+              {tags.map((h, i) => (
+                <span key={h}>
+                  {i > 0 ? ", " : ""}
+                  <Link to={`/@${h}`} className="font-semibold hover:underline">
+                    @{h}
+                  </Link>
+                </span>
+              ))}
+            </span>
+          </p>
         )}
         {sound && (
           <div className="mt-2 flex max-w-full items-center gap-2">
@@ -490,6 +508,18 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
           </div>
         )}
       </div>
+
+      <VideoScrubber
+        videoRef={videoRef}
+        visible={scrub.visible}
+        onHold={(d) => {
+          setScrubbing(d);
+          scrub.hold(d);
+        }}
+        clipStart={reel.start}
+        clipEnd={reel.end}
+        className="bottom-0"
+      />
     </div>
   );
 }
