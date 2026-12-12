@@ -30,6 +30,10 @@ import UserLink from "@/components/UserLink";
 import SaveButton from "@/components/SaveButton";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useNostrReels } from "@/hooks/useNostrReels";
+import NostrReelItem from "@/components/NostrReelItem";
+import type { NostrReel } from "@/lib/nostrReels";
+import type { NostrProfile } from "@/lib/nostrFeed";
 
 const isReel = (p: SocialPost): boolean => {
   if (p.reply_to_id) return false;
@@ -40,6 +44,13 @@ const isReel = (p: SocialPost): boolean => {
 /** Reels kept mounted on each side of the one in view. Each mounted reel
  *  preloads its whole video, so mounting every reel at once was very heavy. */
 const REEL_WINDOW = 2;
+
+/** Nostr reels placed after each RouGee reel. */
+const NOSTR_PER_ROUGE = 2;
+
+type FeedItem =
+  | { type: "rouge"; post: SocialPost; sponsored: boolean }
+  | { type: "nostr"; reel: NostrReel; profile?: NostrProfile };
 
 export default function Reels() {
   const { data, isLoading } = useGlobalTimeline();
@@ -57,17 +68,26 @@ export default function Reels() {
   const sponsoredReels = (sponsored ?? [])
     .filter(isReel)
     .filter((p) => !reels.some((r) => r.id === p.id));
-  // Intersperse one sponsored reel after every 4th organic reel.
-  const feed: { post: SocialPost; sponsored: boolean }[] = [];
+  // Nostr video reels, mixed in so the tab never runs dry.
+  const nostr = useNostrReels();
+
+  // RouGee reels lead; after each one, NOSTR_PER_ROUGE Nostr reels; leftovers
+  // follow. One sponsored reel after every 4th RouGee reel, as before.
+  const feed: FeedItem[] = [];
   let s = 0;
+  let n = 0;
   reels.forEach((post, i) => {
-    feed.push({ post, sponsored: false });
+    feed.push({ type: "rouge", post, sponsored: false });
     if (s < sponsoredReels.length && (i + 1) % 4 === 0) {
-      feed.push({ post: sponsoredReels[s++], sponsored: true });
+      feed.push({ type: "rouge", post: sponsoredReels[s++], sponsored: true });
+    }
+    for (let k = 0; k < NOSTR_PER_ROUGE && n < nostr.reels.length; k++) {
+      feed.push({ type: "nostr", reel: nostr.reels[n++] });
     }
   });
+  while (n < nostr.reels.length) feed.push({ type: "nostr", reel: nostr.reels[n++] });
 
-  if (isLoading) {
+  if (isLoading || (reels.length === 0 && nostr.isLoading)) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
         <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
@@ -75,7 +95,7 @@ export default function Reels() {
     );
   }
 
-  if (reels.length === 0) {
+  if (feed.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 px-6 py-24 text-center">
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-rouge-600/15 text-rouge-400">
@@ -99,13 +119,21 @@ export default function Reels() {
       onScroll={onScroll}
       className="hide-scrollbar h-[calc(100dvh-var(--top-bar-h)-var(--bottom-nav-h))] snap-y snap-mandatory overflow-y-auto md:h-[calc(100dvh-2rem)]"
     >
-      {feed.map(({ post, sponsored }, i) => {
-        const key = sponsored ? `ad-${post.id}-${i}` : post.id;
+      {feed.map((item, i) => {
+        const key =
+          item.type === "nostr"
+            ? item.reel.id
+            : item.sponsored
+              ? `ad-${item.post.id}-${i}`
+              : item.post.id;
         // Far-away reels are empty full-height slots so snapping still works.
-        return Math.abs(i - active) <= REEL_WINDOW ? (
-          <ReelItem key={key} post={post} sponsored={sponsored} />
+        if (Math.abs(i - active) > REEL_WINDOW) {
+          return <div key={key} className="h-full w-full snap-start snap-always bg-black" />;
+        }
+        return item.type === "nostr" ? (
+          <NostrReelItem key={key} reel={item.reel} profile={nostr.profiles.get(item.reel.pubkey)} />
         ) : (
-          <div key={key} className="h-full w-full snap-start snap-always bg-black" />
+          <ReelItem key={key} post={item.post} sponsored={item.sponsored} />
         );
       })}
     </div>
