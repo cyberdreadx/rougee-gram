@@ -62,6 +62,8 @@ import type { Sound } from "@/hooks/useSounds";
 import * as write from "@/lib/write";
 import SoundPicker from "./SoundPicker";
 import ReelMusicPreview from "./ReelMusicPreview";
+import TextCardPicker, { NO_CARD, cardActive, type CardState } from "./TextCardPicker";
+import { renderCardBlob, CARD_MAX_CHARS } from "@/lib/textCard";
 import PhotoEditor from "./PhotoEditor";
 import LocationAutocomplete from "./LocationAutocomplete";
 import { promoteEnabled } from "@/lib/promote";
@@ -149,6 +151,8 @@ export default function CreatePostDialog({
   // Text/thread composer: one string per thread segment (X-style). First entry
   // is the top-level post; the rest are chained self-replies.
   const [segments, setSegments] = useState<string[]>([""]);
+  // Text card: a themed background / meme photo for a single text post.
+  const [card, setCard] = useState<CardState>(NO_CARD);
 
   const audioEnv = sound
     ? {
@@ -276,6 +280,8 @@ export default function CreatePostDialog({
   );
 
   function reset() {
+    if (card.photoUrl) URL.revokeObjectURL(card.photoUrl);
+    setCard(NO_CARD);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     moreUrls.forEach((u) => URL.revokeObjectURL(u));
     setFile(null);
@@ -622,12 +628,40 @@ export default function CreatePostDialog({
    * root, not chained one-to-the-next) so the whole thread comes back from a
    * single `getPostReplies(root)` and renders top-down. Empty parts are dropped.
    */
+  /** A text post on a themed background (or a meme on your photo): drawn to
+   *  an image and posted as a photo, the words kept as its alt text. */
+  async function shareCard(text: string) {
+    setStage(t("card.rendering", "Making your card…"));
+    const img = await renderCardBlob({
+      text,
+      themeId: card.themeId ?? "black",
+      styleId: card.styleId,
+      photo: card.photo,
+    });
+    setStage(uploadStage());
+    const media = await putImage(img.blob, "photo");
+    setStage(t("create.signingPosting"));
+    await submit(
+      encodePhoto({
+        cid: media.ref,
+        mime: img.mime,
+        w: img.w,
+        h: img.h,
+        alt: text.slice(0, CARD_MAX_CHARS),
+      }),
+    );
+  }
+
   async function shareText() {
     if (!wallet) return;
     const writer = { wallet, publicKey, isExtensionWallet };
     const parts = segments.map((s) => s.trim()).filter(Boolean);
     if (!parts.length) {
       toast(t("create.writeSomething"), "error");
+      return;
+    }
+    if (parts.length === 1 && cardActive(card) && parts[0].length <= CARD_MAX_CHARS) {
+      await shareCard(parts[0]);
       return;
     }
     let rootId: string | undefined;
@@ -797,6 +831,8 @@ export default function CreatePostDialog({
           busy={busy}
           stage={stage}
           onShare={share}
+          card={card}
+          setCard={setCard}
         />
       ) : !file && !gifPick ? (
         <div className="space-y-3">
@@ -1369,6 +1405,8 @@ function ThreadComposer({
   busy,
   stage,
   onShare,
+  card,
+  setCard,
 }: {
   segments: string[];
   setSegments: React.Dispatch<React.SetStateAction<string[]>>;
@@ -1376,6 +1414,8 @@ function ThreadComposer({
   busy: boolean;
   stage: string;
   onShare: () => void;
+  card: CardState;
+  setCard: (c: CardState) => void;
 }) {
   const { t } = useTranslation();
   const { address, publicKey } = useAuth();
@@ -1457,7 +1497,11 @@ function ThreadComposer({
         );
       })}
 
-      {allowThread && (
+      {!isThread && (
+        <TextCardPicker text={segments[0]} card={card} onChange={setCard} disabled={busy} />
+      )}
+
+      {allowThread && !cardActive(card) && (
         <button
           type="button"
           onClick={add}
