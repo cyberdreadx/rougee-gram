@@ -157,11 +157,49 @@ export function useUserPosts(pubkey: string | undefined) {
 
 export function usePost(postId: string | undefined) {
   const { publicKey } = useAuth();
+  const client = useQueryClient();
   return useQuery({
     queryKey: qk.post(postId ?? ""),
     enabled: Boolean(postId),
     queryFn: () => rc().social.getPost(postId as string, publicKey),
+    // Tapping a post you just saw in a feed opens instantly with that copy,
+    // while the full post (with stats) loads in the background.
+    placeholderData: () => {
+      const post = postId ? findCachedPost(client, postId) : undefined;
+      return post ? { post, stats: undefined as unknown as PostStats } : undefined;
+    },
   });
+}
+
+/** A post already sitting in any cached feed/list (timeline, following,
+ *  profile grids, search…), so detail screens can paint it immediately. */
+export function findCachedPost(client: QueryClient, postId: string): SocialPost | undefined {
+  const isPost = (v: unknown): v is SocialPost =>
+    !!v && typeof v === "object" && (v as SocialPost).id === postId && typeof (v as SocialPost).body === "string";
+  const scan = (v: unknown, depth: number): SocialPost | undefined => {
+    if (depth > 3 || !v || typeof v !== "object") return undefined;
+    if (isPost(v)) return v;
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        if (isPost(x)) return x;
+        if (x && typeof x === "object" && !("id" in x)) {
+          const hit = scan(x, depth + 1);
+          if (hit) return hit;
+        }
+      }
+      return undefined;
+    }
+    for (const k of ["post", "posts", "pages", "items", "results"]) {
+      const hit = scan((v as Record<string, unknown>)[k], depth + 1);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  for (const q of client.getQueryCache().getAll()) {
+    const hit = scan(q.state.data, 0);
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 export function usePostStats(postId: string) {
