@@ -15,6 +15,7 @@ import { useTapGestures } from "@/hooks/useTapGestures";
 import { useFeedMuted } from "@/lib/mute";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import MediaVideo from "./MediaVideo";
+import VideoScrubber, { useScrubReveal } from "./VideoScrubber";
 import Avatar from "./Avatar";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +33,8 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
   const [burst, setBurst] = useState(false);
-  const [muteHint, setMuteHint] = useState(false);
+  const scrub = useScrubReveal();
+  const [scrubbing, setScrubbing] = useState(false);
   const [broken, setBroken] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [vertical, setVertical] = useState(reel.vertical);
@@ -110,10 +112,10 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
   };
 
   const gestures = useTapGestures({
+    // Single tap = scrub bar (drag to seek); mute lives on the speaker button.
     onSingleTap: () => {
-      setMuted(!muted);
-      setMuteHint(true);
-      window.setTimeout(() => setMuteHint(false), 650);
+      if (scrub.visible) scrub.hide();
+      else scrub.reveal();
     },
     onDoubleTap: () => {
       if (!acted?.liked) {
@@ -184,13 +186,6 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
             <Pause className="h-14 w-14 fill-white/80 text-white/80 drop-shadow-lg" />
           </span>
         )}
-        {muteHint && !holding && !burst && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="animate-pop rounded-full bg-black/50 p-4 backdrop-blur">
-              {muted ? <VolumeX className="h-8 w-8 text-white" /> : <Volume2 className="h-8 w-8 text-white" />}
-            </span>
-          </span>
-        )}
       </div>
 
       <button
@@ -202,7 +197,12 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
       </button>
 
       {/* action rail */}
-      <div className="absolute bottom-24 right-3 flex flex-col items-center gap-5 text-white">
+      <div
+        className={cn(
+          "absolute bottom-24 right-3 flex flex-col items-center gap-5 text-white transition-opacity",
+          scrubbing && "pointer-events-none opacity-0",
+        )}
+      >
         <button onClick={() => void like()} className="flex flex-col items-center gap-1" aria-label="Like">
           <Heart className={cn("h-8 w-8 drop-shadow", acted?.liked && "fill-rouge-500 text-rouge-500")} />
         </button>
@@ -283,7 +283,12 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
       )}
 
       {/* author + caption */}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-6 pr-16 text-white">
+      <div
+        className={cn(
+          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-8 pr-16 text-white transition-opacity",
+          scrubbing && "pointer-events-none opacity-0",
+        )}
+      >
         <button
           onClick={() => navigate(`/nostr/${reel.pubkey}`)}
           className="flex items-center gap-2 text-left"
@@ -300,6 +305,16 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
           </p>
         )}
       </div>
+
+      <VideoScrubber
+        videoRef={videoRef}
+        visible={scrub.visible}
+        onHold={(d) => {
+          setScrubbing(d);
+          scrub.hold(d);
+        }}
+        className="bottom-0"
+      />
     </div>
   );
 }
