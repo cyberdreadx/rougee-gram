@@ -7,6 +7,7 @@ import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { CreatePostProvider, useCreatePost } from "./CreatePostContext";
 import Logo from "./Logo";
+import ReelViewerHost from "./ReelViewerHost";
 import Avatar from "./Avatar";
 import WhoToFollow from "./WhoToFollow";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <RightRail />
         </div>
         <MobileBottomNav />
+        <ReelViewerHost />
       </div>
     </CreatePostProvider>
   );

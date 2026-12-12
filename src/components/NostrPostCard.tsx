@@ -39,6 +39,7 @@ import { resolveMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import Avatar from "./Avatar";
 import FeedVideo from "./FeedVideo";
+import { openReelViewer } from "@/lib/reelViewer";
 import RichText from "./RichText";
 import TranslateText from "./TranslateText";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
@@ -353,7 +354,7 @@ export default function NostrPostCard({
       )}
 
       {/* videos — same in-feed player as RougeChain posts: inline muted autoplay
-          while on screen, tap = scrub bar, double-tap = like, hold = pause. */}
+          while on screen, tap = open full screen, double-tap = like, hold = pause. */}
       {videos.map((url) => (
         <NostrVideo
           key={url}
@@ -363,6 +364,28 @@ export default function NostrPostCard({
           onLike={() => {
             if (!acted?.liked && busy === null) like();
           }}
+          onOpen={(rect, time, resume, snapshot) =>
+            openReelViewer({
+              item: {
+                type: "nostr",
+                reel: {
+                  id: post.id,
+                  eventId,
+                  kind: 1,
+                  pubkey: n.pubkey,
+                  url,
+                  caption: post.body,
+                  created_at: Math.floor(Date.parse(post.created_at) / 1000) || Math.floor(Date.now() / 1000),
+                  hashtags: [],
+                },
+                profile: { name: n.name, picture: n.avatar },
+              },
+              rect,
+              startAt: time,
+              snapshot,
+              onClose: resume,
+            })
+          }
         />
       ))}
 
@@ -559,7 +582,7 @@ export default function NostrPostCard({
 
 /**
  * A Nostr note's video, played with the same in-feed player as RougeChain posts
- * (FeedVideo: inline muted autoplay on screen, tap = scrub bar, double-tap = like,
+ * (FeedVideo: inline muted autoplay on screen, tap = open full screen, double-tap = like,
  * hold = pause). Nostr notes carry no dimensions, so the container sizes itself
  * from the video's intrinsic ratio once metadata loads (16:9 until then).
  */
@@ -568,11 +591,13 @@ function NostrVideo({
   liked,
   onLike,
   noteUrl,
+  onOpen,
 }: {
   url: string;
   liked: boolean;
   onLike: () => void;
   noteUrl: string;
+  onOpen?: (rect: DOMRect, time: number, resume: () => void, snapshot?: string) => void;
 }) {
   const [ar, setAr] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
@@ -594,6 +619,7 @@ function NostrVideo({
         liked={liked}
         onLike={onLike}
         onLoadedMeta={(w, h) => h > 0 && setAr(w / h)}
+        onOpen={onOpen}
       />
     </div>
   );

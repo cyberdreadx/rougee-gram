@@ -13,7 +13,7 @@ import VideoScrubber, { useScrubReveal } from "@/components/VideoScrubber";
 /**
  * In-feed video player (Instagram-style): autoplays muted while on screen, loops,
  * and plays INLINE — never opens a separate/native fullscreen view. Gestures:
- * single tap = show a scrub bar (drag to seek), double tap = like, press-and-hold = pause / release
+ * single tap = open full screen (or, without `onOpen`, show a scrub bar), double tap = like, press-and-hold = pause / release
  * = resume. When the video carries an attached `sound` (a reel's track), it's
  * mixed over the muted video and attributed — same as the reels feed.
  */
@@ -28,6 +28,7 @@ export default function FeedVideo({
   onLoadedMeta,
   sound,
   muxed,
+  onOpen,
 }: {
   refUri: string;
   poster?: string;
@@ -43,6 +44,12 @@ export default function FeedVideo({
   sound?: SoundRef;
   /** The track is already baked into the video file (single-file playback). */
   muxed?: boolean;
+  /**
+   * Single tap opens the video full screen (the reel viewer) instead of the
+   * scrub bar. Gets the video's on-screen rect + current time, and a `resume`
+   * callback to restart the inline video once the viewer closes.
+   */
+  onOpen?: (rect: DOMRect, time: number, resume: () => void, snapshot?: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -92,6 +99,19 @@ export default function FeedVideo({
 
   const gestures = useTapGestures({
     onSingleTap: () => {
+      const v = videoRef.current;
+      if (onOpen && containerRef.current) {
+        v?.pause();
+        onOpen(
+          containerRef.current.getBoundingClientRect(),
+          v?.currentTime ?? 0,
+          () => {
+            v?.play().catch(() => {});
+          },
+          v ? snapshotOf(v) : undefined,
+        );
+        return;
+      }
       if (scrub.visible) scrub.hide();
       else scrub.reveal();
     },
@@ -192,4 +212,21 @@ export default function FeedVideo({
       </button>
     </div>
   );
+}
+
+/** The video's current frame as an image (cross-origin video → its poster). */
+function snapshotOf(v: HTMLVideoElement): string | undefined {
+  try {
+    if (v.videoWidth > 0) {
+      const scale = Math.min(1, 720 / v.videoWidth);
+      const c = document.createElement("canvas");
+      c.width = Math.round(v.videoWidth * scale);
+      c.height = Math.round(v.videoHeight * scale);
+      c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.8);
+    }
+  } catch {
+    /* tainted canvas */
+  }
+  return v.poster || undefined;
 }

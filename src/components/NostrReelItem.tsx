@@ -17,13 +17,24 @@ import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import MediaVideo from "./MediaVideo";
 import VideoScrubber, { useScrubReveal } from "./VideoScrubber";
 import Avatar from "./Avatar";
+import CommentsSheet from "./CommentsSheet";
+import NostrThreadPanel from "./NostrThreadPanel";
 import { cn } from "@/lib/utils";
 
 const ReportModal = lazy(() => import("./ReportModal"));
 
 /** A Nostr video shown full-screen in Reels. Likes/reposts publish to Nostr,
  *  comments open the note's page. Same gestures as a RouGee reel. */
-export default function NostrReelItem({ reel, profile }: { reel: NostrReel; profile?: NostrProfile }) {
+export default function NostrReelItem({
+  reel,
+  profile,
+  startAt,
+}: {
+  reel: NostrReel;
+  profile?: NostrProfile;
+  /** Begin at this time (seconds) — continuing a feed video that was tapped. */
+  startAt?: number;
+}) {
   const navigate = useNavigate();
   const { address, publicKey } = useAuth();
   const myProfile = useMyProfile();
@@ -41,6 +52,8 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [hidden, setHidden] = useState<null | "hidden" | "blocked">(null);
+  const [comments, setComments] = useState(false);
+  const pendingStart = useRef(startAt);
   const { toast } = useToast();
   const name = profile?.name?.trim() || `${reel.pubkey.slice(0, 8)}…`;
   const owner = address || "anon";
@@ -157,7 +170,22 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
         <MediaVideo
           onRef={(el) => {
             videoRef.current = el;
-            if (el) el.onerror = () => setBroken(true);
+            if (!el) return;
+            el.onerror = () => setBroken(true);
+            // Continue where the tapped feed video was.
+            const at = pendingStart.current;
+            if (at) {
+              pendingStart.current = undefined;
+              const go = () => {
+                try {
+                  el.currentTime = at;
+                } catch {
+                  /* not seekable yet */
+                }
+              };
+              if (el.readyState >= 1) go();
+              else el.addEventListener("loadedmetadata", go, { once: true });
+            }
           }}
           refUri={reel.url}
           poster={reel.poster}
@@ -207,7 +235,7 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
           <Heart className={cn("h-8 w-8 drop-shadow", acted?.liked && "fill-rouge-500 text-rouge-500")} />
         </button>
         <button
-          onClick={() => navigate(`/n/${reel.eventId}`)}
+          onClick={() => setComments(true)}
           className="flex flex-col items-center gap-1"
           aria-label="Comments"
         >
@@ -315,6 +343,12 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
         }}
         className="bottom-0"
       />
+
+      {comments && (
+        <CommentsSheet onClose={() => setComments(false)}>
+          <NostrThreadPanel eventId={reel.eventId} authorPubkey={reel.pubkey} />
+        </CommentsSheet>
+      )}
     </div>
   );
 }

@@ -228,6 +228,70 @@ export default function PostDetail() {
   );
 }
 
+/**
+ * A post's comments (RouGee + its Nostr copy's) with the composer pinned at
+ * the bottom — the body of the reels comments sheet, so you can read and reply
+ * without leaving the reel.
+ */
+export function PostComments({ postId }: { postId: string }) {
+  const { t } = useTranslation();
+  const { data } = usePost(postId);
+  const replies = useReplies(postId);
+  const { data: mirror } = useMirrorStats(postId, data?.post?.author_pubkey);
+  const filter = useContentFilter();
+  const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
+  const opts = data?.post ? postOptions(decodeBody(data.post.body)) : null;
+  const nostrReplies = (mirror?.replies ?? []).filter(
+    (r) => !filter.isBlockedAccount(r.pubkey) && !filter.isHiddenPost(r.id),
+  );
+  const nostrSpam = (mirror?.spamReplies ?? []).filter((r) => !filter.isBlockedAccount(r.pubkey));
+  const rootAuthor = data?.post?.author_pubkey;
+  const comments = (replies.data ?? [])
+    .filter((r) => !(r.author_pubkey === rootAuthor && !isCommentEnvelope(r.body)))
+    .filter((r) => !filter.hides(r));
+
+  if (opts?.noComments)
+    return (
+      <div className="px-6 py-10 text-center">
+        <p className="text-sm font-medium">{t("post.commentsOff")}</p>
+        <p className="mt-1 text-sm text-ink-muted">{t("post.commentsOffBody")}</p>
+      </div>
+    );
+
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+        {replies.isLoading ? (
+          <div className="py-8 text-center">
+            <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
+          </div>
+        ) : comments.length > 0 || nostrReplies.length > 0 || nostrSpam.length > 0 ? (
+          <div className="space-y-4">
+            {comments.map((c) => (
+              <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
+            ))}
+            {(nostrReplies.length > 0 || nostrSpam.length > 0) && (
+              <NostrComments replies={nostrReplies} spam={nostrSpam} note={mirror?.note} />
+            )}
+          </div>
+        ) : (
+          <p className="py-10 text-center text-sm text-ink-muted">{t("post.noComments")}</p>
+        )}
+      </div>
+      {data?.post && (
+        <Composer
+          inline
+          postId={postId}
+          allowMedia={!opts?.noMediaComments}
+          replyTo={replyTo}
+          onClearReply={() => setReplyTo(null)}
+          context={{ pubkey: data.post.author_pubkey, text: snippetOf(data.post.body) }}
+        />
+      )}
+    </>
+  );
+}
+
 function CommentRow({
   comment,
   onReply,
@@ -391,6 +455,7 @@ function Composer({
   replyTo,
   onClearReply,
   context,
+  inline = false,
 }: {
   postId: string;
   allowMedia: boolean;
@@ -398,6 +463,8 @@ function Composer({
   onClearReply: () => void;
   /** The post being replied to (author + text) for the expanded header. */
   context?: { pubkey: string; text: string };
+  /** Inside a sheet: sit at the bottom of it instead of floating over the page. */
+  inline?: boolean;
 }) {
   const { t } = useTranslation();
   const { address } = useAuth();
@@ -470,7 +537,13 @@ function Composer({
   }
 
   return (
-    <div className="above-nav fixed inset-x-0 z-20 px-3 pb-2 md:sticky md:bottom-0 md:mt-2 md:px-0">
+    <div
+      className={
+        inline
+          ? "shrink-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-2"
+          : "above-nav fixed inset-x-0 z-20 px-3 pb-2 md:sticky md:bottom-0 md:mt-2 md:px-0"
+      }
+    >
       <div
         className={cn(
           "liquid-lens mx-auto max-w-[620px] transition-[border-radius,padding] duration-300 ease-spring",
