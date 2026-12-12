@@ -6,6 +6,12 @@ import {
   releaseUsername,
 } from "@/lib/username";
 import { indexUsername } from "@/lib/directory";
+import { requestFaucet } from "@/lib/rouge";
+
+function needsFunds(error?: string): boolean {
+  const e = (error ?? "").toLowerCase();
+  return /balance|fund|insufficient|fee/.test(e);
+}
 
 const usernameKey = (pubkey: string) => ["username", pubkey] as const;
 
@@ -31,7 +37,14 @@ export function useRegisterUsername() {
   return useMutation({
     mutationFn: async (name: string) => {
       if (!wallet) throw new Error("Locked");
-      const res = await registerUsername({ wallet, publicKey, isExtensionWallet }, name);
+      const writer = { wallet, publicKey, isExtensionWallet };
+      let res = await registerUsername(writer, name);
+      // Brand-new account with no XRGE for the fee: top up from the faucet once
+      // and retry (same as posting).
+      if (!res.success && needsFunds(res.error) && !isExtensionWallet) {
+        await requestFaucet(wallet);
+        res = await registerUsername(writer, name);
+      }
       if (!res.success) throw new Error(res.error || "Couldn't claim that username.");
       return res;
     },

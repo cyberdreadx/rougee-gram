@@ -15,6 +15,7 @@ import {
 import { useProfile } from "@/hooks/useProfile";
 import { useNostrNotifications } from "@/hooks/useNostrFeed";
 import { useMentions, useMyHandle } from "@/hooks/useMentions";
+import ClaimUsernameNudge from "@/components/ClaimUsername";
 import { markNotificationsRead, type NostrNotification } from "@/lib/nostrNotifications";
 import { type Mention } from "@/lib/mentions";
 import { shortNpub } from "@/lib/nostrAuth";
@@ -57,6 +58,8 @@ export default function Activity() {
         <h1 className="text-base font-semibold">{t("activity.title")}</h1>
         <p className="text-xs text-ink-muted">{t("activity.subtitle")}</p>
       </header>
+
+      <ClaimUsernameNudge className="mx-4 mt-4" />
 
       {mentions.length > 0 && (
         <>
