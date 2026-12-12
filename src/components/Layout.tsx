@@ -230,18 +230,18 @@ function RightRail() {
   );
 }
 
-/** Hide the mobile chrome while scrolling down, reveal it when scrolling up. */
-function useHideOnScroll(threshold = 8): boolean {
+/** Collapse the mobile nav while scrolling down, open it again when scrolling
+ *  up (or near the top). The setter lets a tap open it until the next scroll. */
+function useHideOnScroll(threshold = 8): [boolean, (v: boolean) => void] {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
     let lastY = window.scrollY;
     let ticking = false;
     const update = () => {
       const y = window.scrollY;
-      if (Math.abs(y - lastY) > threshold) {
-        setHidden(y > lastY && y > 64); // down (past a bit) hides; up reveals
-        lastY = y;
-      }
+      if (y <= 64) setHidden(false);
+      else if (Math.abs(y - lastY) > threshold) setHidden(y > lastY); // down collapses; up opens
+      if (Math.abs(y - lastY) > threshold || y <= 64) lastY = y;
       ticking = false;
     };
     const onScroll = () => {
@@ -253,7 +253,7 @@ function useHideOnScroll(threshold = 8): boolean {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [threshold]);
-  return hidden;
+  return [hidden, setHidden];
 }
 
 function MobileTopBar() {
@@ -304,59 +304,122 @@ function MobileBottomNav() {
   const { address } = useAuth();
   const { open } = useCreatePost();
   const profile = useMyProfile();
-  const hidden = useHideOnScroll();
-  // Let bars that sit above the nav (comment / message composers) drop into its
-  // place while it's hidden — see .above-nav in index.css.
+  const { pathname } = useLocation();
+  const [collapsed, setCollapsed] = useHideOnScroll();
+  // Bars that sit above the nav (comment / message composers) slide down beside
+  // the collapsed bubble — see .above-nav in index.css.
   useEffect(() => {
-    document.documentElement.toggleAttribute("data-nav-hidden", hidden);
-    return () => document.documentElement.removeAttribute("data-nav-hidden");
-  }, [hidden]);
+    document.documentElement.toggleAttribute("data-nav-collapsed", collapsed);
+    return () => document.documentElement.removeAttribute("data-nav-collapsed");
+  }, [collapsed]);
+
+  // Screens with their own bottom composer don't get the floating "+".
+  const hasComposer = /^\/(p|n|messages)\//.test(pathname);
+  const onProfile = !!address && pathname.startsWith(`/u/${address}`);
+  const BubbleIcon =
+    pathname.startsWith("/explore") ? Search : pathname.startsWith("/reels") ? Film : Home;
 
   return (
-    // iOS 26 floating Liquid Glass tab bar: an inset capsule; the selected tab
-    // sits in a brighter glass "lens".
-    <nav
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] transition-transform duration-500 ease-spring md:hidden",
-        hidden ? "translate-y-[calc(100%+1rem)]" : "translate-y-0",
-      )}
-    >
-      <div className="liquid flex h-[3.75rem] w-full max-w-md items-center justify-between rounded-full px-1.5">
-        {/* Home fills solid when active — Instagram's signature tab behavior. */}
-        <BottomLink
-          to="/"
-          end
-          icon={Home}
-          label={newPosts ? `${t("nav.home")}, ${newPosts} new posts` : t("nav.home")}
-          fillOnActive
-          badge={newPosts}
-          onClick={onHomeTap}
-        />
-        <BottomLink to="/explore" icon={Search} label={t("nav.explore")} />
+    // X / iOS 26 floating Liquid Glass tab bar. Scrolling down shrinks it into
+    // one glass bubble (bottom-left) plus a floating "+"; scrolling up or
+    // tapping the bubble opens it again.
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] md:hidden">
+      <div className="relative mx-auto h-[3.75rem] max-w-md">
+        <div
+          className={cn(
+            "liquid-lens absolute inset-0 flex items-center justify-between rounded-full px-1.5 transition-[clip-path] duration-500 ease-spring",
+            collapsed ? "pointer-events-none" : "pointer-events-auto",
+          )}
+          style={{
+            clipPath: collapsed
+              ? "inset(0 calc(100% - 3.75rem) 0 0 round 999px)"
+              : "inset(0 0 0 0 round 999px)",
+          }}
+          aria-hidden={collapsed || undefined}
+        >
+          <div
+            className={cn(
+              "flex w-full items-center justify-between transition-opacity duration-200",
+              collapsed ? "opacity-0" : "opacity-100 delay-100",
+            )}
+          >
+            {/* Home fills solid when active — Instagram's signature tab behavior. */}
+            <BottomLink
+              to="/"
+              end
+              icon={Home}
+              label={newPosts ? `${t("nav.home")}, ${newPosts} new posts` : t("nav.home")}
+              fillOnActive
+              badge={newPosts}
+              onClick={onHomeTap}
+            />
+            <BottomLink to="/explore" icon={Search} label={t("nav.explore")} />
+            <button
+              onClick={() => open()}
+              data-tip="create"
+              className="flex h-12 flex-1 items-center justify-center text-white transition-transform duration-200 ease-spring active:scale-90"
+              aria-label={t("nav.create")}
+            >
+              <span className="flex h-10 w-12 items-center justify-center rounded-full bg-rouge-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(168,85,247,0.7)]">
+                <Plus className="h-6 w-6" strokeWidth={2.5} />
+              </span>
+            </button>
+            <BottomLink to="/reels" icon={Film} label={t("nav.reels")} />
+            <NavLink
+              to={`/u/${address}`}
+              className={({ isActive }) =>
+                cn(
+                  "flex h-12 flex-1 items-center justify-center rounded-full transition-all duration-300 ease-spring",
+                  isActive && "liquid-thumb",
+                )
+              }
+              aria-label={t("nav.profile")}
+              data-tip="profile"
+            >
+              <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={28} />
+            </NavLink>
+          </div>
+        </div>
+
+        {/* Collapsed: one glass bubble showing where you are. Tap = open the bar. */}
         <button
-          onClick={() => open()}
-          data-tip="create"
-          className="flex h-12 flex-1 items-center justify-center text-white transition-transform duration-200 ease-spring active:scale-90"
-          aria-label={t("nav.create")}
+          type="button"
+          onClick={() => setCollapsed(false)}
+          className={cn(
+            "liquid-lens absolute left-0 top-0 flex h-[3.75rem] w-[3.75rem] items-center justify-center rounded-full text-white transition-[opacity,transform] duration-300 ease-spring active:scale-90",
+            collapsed ? "pointer-events-auto opacity-100" : "pointer-events-none scale-90 opacity-0",
+          )}
+          aria-label={t("nav.showMenu", "Show menu")}
+          tabIndex={collapsed ? 0 : -1}
         >
-          <span className="flex h-10 w-12 items-center justify-center rounded-full bg-rouge-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(168,85,247,0.7)]">
-            <Plus className="h-6 w-6" strokeWidth={2.5} />
-          </span>
+          {onProfile ? (
+            <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={30} />
+          ) : (
+            <span className="relative">
+              <BubbleIcon className="h-6 w-6" strokeWidth={2.25} fill={BubbleIcon === Home ? "currentColor" : "none"} />
+              {newPosts && BubbleIcon === Home ? (
+                <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-black" />
+              ) : null}
+            </span>
+          )}
         </button>
-        <BottomLink to="/reels" icon={Film} label={t("nav.reels")} />
-        <NavLink
-          to={`/u/${address}`}
-          className={({ isActive }) =>
-            cn(
-              "flex h-12 flex-1 items-center justify-center rounded-full transition-all duration-300 ease-spring",
-              isActive && "liquid-thumb",
-            )
-          }
-          aria-label={t("nav.profile")}
-          data-tip="profile"
-        >
-          <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={28} />
-        </NavLink>
+
+        {/* Collapsed: floating create button (X-style FAB). */}
+        {!hasComposer && (
+          <button
+            type="button"
+            onClick={() => open()}
+            className={cn(
+              "absolute right-0 top-0.5 flex h-14 w-14 items-center justify-center rounded-full bg-rouge-600 text-white transition-[opacity,transform] duration-300 ease-spring active:scale-90",
+              "shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-2px_6px_rgba(0,0,0,0.25),0_10px_24px_-6px_rgba(168,85,247,0.75)]",
+              collapsed ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-50 opacity-0",
+            )}
+            aria-label={t("nav.create")}
+            tabIndex={collapsed ? 0 : -1}
+          >
+            <Plus className="h-7 w-7" strokeWidth={2.5} />
+          </button>
+        )}
       </div>
     </nav>
   );

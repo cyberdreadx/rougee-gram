@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Loader2, Send, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUp, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import {
   useConversations,
   useMessages,
@@ -145,10 +145,10 @@ export default function Chat() {
             <div ref={bottomRef} />
           </div>
 
-          <div className="above-nav fixed inset-x-0 z-20 border-t border-ink-border bg-ink/95 p-3 backdrop-blur md:static md:bottom-0">
-        <div className="mx-auto flex max-w-[620px] items-center gap-2">
+          <div className="above-nav fixed inset-x-0 z-20 px-3 pb-2 md:static md:bottom-0 md:px-0 md:pt-2">
+        <div className="liquid-lens mx-auto flex max-w-[620px] items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5">
           <input
-            className="input flex-1"
+            className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] text-white placeholder:text-white/50 focus:outline-none"
             placeholder="Message…"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -164,7 +164,12 @@ export default function Chat() {
             spellCheck
           />
           <button
-            className="btn-primary h-10 w-10 shrink-0 p-0"
+            className={cn(
+              "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-all duration-200 ease-spring active:scale-90",
+              text.trim()
+                ? "bg-rouge-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(168,85,247,0.7)]"
+                : "bg-white/[0.1] text-white/40",
+            )}
             onClick={submit}
             disabled={send.isPending || !text.trim()}
             aria-label="Send"
@@ -172,7 +177,7 @@ export default function Chat() {
             {send.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Send className="h-4 w-4" />
+              <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
             )}
           </button>
             </div>
