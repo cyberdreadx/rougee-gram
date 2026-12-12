@@ -267,7 +267,7 @@ function MobileTopBar() {
   return (
     // iOS 26: no hard bar edge — the header fades into the content beneath it,
     // with actions in round glass buttons.
-    <header className="fade-bar sticky top-0 z-30 flex h-[var(--top-bar-h)] items-center justify-between pl-4 pr-3 md:hidden">
+    <header className="fade-bar sticky top-0 z-30 flex h-[var(--top-bar-h)] items-center justify-between pl-4 pr-3 pt-[var(--safe-top)] md:hidden">
       <Logo size={28} withWordmark />
       <div className="flex items-center gap-2">
         <button

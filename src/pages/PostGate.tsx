@@ -73,7 +73,7 @@ export default function PostGate({ postId }: { postId: string }) {
 
   return (
     <div className="min-h-screen bg-ink">
-      <header className="flex items-center justify-between border-b border-ink-border px-4 py-3">
+      <header className="flex items-center justify-between border-b border-ink-border px-4 py-3 pt-[calc(var(--safe-top)+0.75rem)]">
         <Logo size={28} withWordmark />
         <button
           onClick={() => setAuthing(returning ? "unlock" : "onboard")}

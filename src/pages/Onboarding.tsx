@@ -17,7 +17,7 @@ import { useAuth } from "@/store/auth";
 import { useToast } from "@/components/Toast";
 import { getConfig } from "@/lib/config";
 import Logo from "@/components/Logo";
-import TeaserPeek from "@/components/TeaserPeek";
+import GuestFeed from "@/components/GuestFeed";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
 
@@ -116,8 +116,18 @@ export default function Onboarding() {
     });
   }
 
+  if (view === "peek") {
+    return (
+      <GuestFeed
+        onBack={() => setView("welcome")}
+        onJoin={() => setView("create")}
+        onLogin={() => setView("import-mnemonic")}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-ink">
+    <div className="min-h-screen bg-ink pb-[var(--safe-bottom)] pt-[var(--safe-top)]">
       <div className="mx-auto grid min-h-screen max-w-5xl grid-cols-1 md:grid-cols-2">
         {/* Left: pitch */}
         <div className="relative hidden flex-col justify-between overflow-hidden p-10 md:flex">
@@ -249,20 +259,6 @@ export default function Onboarding() {
                     {t("onboarding.custodyNote", { wallet: walletName })}
                   </p>
                 )}
-              </div>
-            )}
-
-            {view === "peek" && (
-              <div className="animate-fade-in space-y-4">
-                <BackButton onClick={() => setView("welcome")} />
-                <div>
-                  <h2 className="text-2xl font-bold">{t("onboarding.peekTitle")}</h2>
-                  <p className="mt-1 text-sm text-ink-muted">{t("onboarding.peekBody")}</p>
-                </div>
-                <TeaserPeek limit={3} />
-                <button className="btn-primary w-full py-3" onClick={() => setView("create")}>
-                  {t("onboarding.createAccount")}
-                </button>
               </div>
             )}
 

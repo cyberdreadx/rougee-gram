@@ -41,7 +41,7 @@ export default function Unlock() {
   const active = wallets.find((w) => w.address === selected);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ink p-6">
+    <div className="flex min-h-screen items-center justify-center bg-ink p-6 pt-[calc(var(--safe-top)+1.5rem)]">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex justify-center">
           <Logo size={44} withWordmark />
