@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, ExternalLink } from "lucide-react";
+import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, ExternalLink, MoreHorizontal, Ban, EyeOff, Flag } from "lucide-react";
+import { setBlock } from "@/lib/nostrSocial";
+import { useToast } from "./Toast";
 import type { NostrReel } from "@/lib/nostrReels";
 import type { NostrProfile } from "@/lib/nostrFeed";
 import { buildReaction, buildRepost, publishEvent, markActed } from "@/lib/nostrAuth";
@@ -15,6 +17,8 @@ import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import MediaVideo from "./MediaVideo";
 import Avatar from "./Avatar";
 import { cn } from "@/lib/utils";
+
+const ReportModal = lazy(() => import("./ReportModal"));
 
 /** A Nostr video shown full-screen in Reels. Likes/reposts publish to Nostr,
  *  comments open the note's page. Same gestures as a RouGee reel. */
@@ -32,6 +36,10 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
   const [broken, setBroken] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [vertical, setVertical] = useState(reel.vertical);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [hidden, setHidden] = useState<null | "hidden" | "blocked">(null);
+  const { toast } = useToast();
   const name = profile?.name?.trim() || `${reel.pubkey.slice(0, 8)}…`;
   const owner = address || "anon";
   const note = { id: reel.eventId, pubkey: reel.pubkey, kind: reel.kind };
@@ -90,6 +98,17 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
     }
   };
 
+  const block = async () => {
+    setHidden("blocked");
+    videoRef.current?.pause();
+    try {
+      await setBlock(owner, reel.pubkey, true); // also drops their reels from the feed
+      toast(`Blocked ${name}`, "success");
+    } catch {
+      toast("Couldn't block", "error");
+    }
+  };
+
   const gestures = useTapGestures({
     onSingleTap: () => {
       setMuted(!muted);
@@ -112,6 +131,18 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
       setHolding(false);
     },
   });
+
+  if (hidden) {
+    return (
+      <div className="flex h-full w-full snap-start snap-always flex-col items-center justify-center gap-2 bg-black px-8 text-center text-white">
+        <EyeOff className="h-8 w-8 text-white/50" />
+        <p className="text-sm text-white/80">
+          {hidden === "blocked" ? `You won't see posts from ${name} anymore.` : "Reel hidden."}
+        </p>
+        <p className="text-xs text-white/50">Swipe up for the next one.</p>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -185,16 +216,71 @@ export default function NostrReelItem({ reel, profile }: { reel: NostrReel; prof
         <button onClick={() => void repost()} className="flex flex-col items-center gap-1" aria-label="Repost">
           <Repeat2 className={cn("h-8 w-8 drop-shadow", acted?.reposted && "text-emerald-400")} />
         </button>
-        <a
-          href={`https://njump.me/${reel.eventId}`}
-          target="_blank"
-          rel="noreferrer"
-          className="flex flex-col items-center gap-1"
-          aria-label="Open on Nostr"
-        >
-          <ExternalLink className="h-7 w-7 drop-shadow" />
-        </a>
+        <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center gap-1" aria-label="More">
+          <MoreHorizontal className="h-8 w-8 drop-shadow" />
+        </button>
       </div>
+
+      {menuOpen && (
+        <>
+          <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
+          <div className="glass absolute bottom-24 right-14 z-30 w-56 overflow-hidden rounded-xl text-white" role="menu">
+            <button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                setReporting(true);
+                videoRef.current?.pause();
+              }}
+            >
+              <Flag className="h-4 w-4" /> Report reel
+            </button>
+            <button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                void block();
+              }}
+            >
+              <Ban className="h-4 w-4" /> <span className="truncate">Block {name}</span>
+            </button>
+            <button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                setHidden("hidden");
+                videoRef.current?.pause();
+              }}
+            >
+              <EyeOff className="h-4 w-4" /> Hide this reel
+            </button>
+            <a
+              role="menuitem"
+              href={`https://njump.me/${reel.eventId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => setMenuOpen(false)}
+            >
+              <ExternalLink className="h-4 w-4" /> View on Nostr
+            </a>
+          </div>
+        </>
+      )}
+
+      {reporting && (
+        <Suspense fallback={null}>
+          <ReportModal
+            target={{ kind: "nostr", id: reel.eventId, author: reel.pubkey }}
+            noun="reel"
+            onClose={() => setReporting(false)}
+            onBlock={() => void block()}
+          />
+        </Suspense>
+      )}
 
       {/* author + caption */}
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-6 pr-16 text-white">
