@@ -56,6 +56,7 @@ import { VerifiedName } from "./UserLink";
 import SaveButton from "./SaveButton";
 import TipButton from "./TipButton";
 import { useTrackArtist } from "@/hooks/useSounds";
+import PhotoMusic from "./PhotoMusic";
 import { ROYALTY_BPS } from "@/lib/royalty";
 import Handle from "./Handle";
 import RichText from "./RichText";
@@ -145,6 +146,7 @@ export default function PostCard({
           h: first?.h,
           cap: decoded.data.cap,
           alt: decoded.data.alt,
+          audio: decoded.data.audio,
         }
       : decoded.data
   ) as {
@@ -166,7 +168,9 @@ export default function PostCard({
     !isCarousel && ((media.mime ?? "").startsWith("video/") || decoded.kind === "video");
   const isReel = decoded.kind === "video" && media.t === "reel";
   // A reel's track artist — a share of a creator tip routes to them (royalty).
-  const { data: trackArtist } = useTrackArtist(isVideo ? media.audio?.id : undefined);
+  // Photos and carousels can carry a track too (played over the media).
+  const { data: trackArtist } = useTrackArtist(media.audio?.id);
+  const photoSound = !isVideo && media.audio?.url ? media.audio : undefined;
   const posterRef = isVideo ? media.poster : undefined;
   const cropped = media.crop === "9:16";
   const liked = stats?.liked ?? false;
@@ -297,6 +301,7 @@ export default function PostCard({
             width={feedImageWidth()}
           />
         )}
+        {photoSound && <PhotoMusic sound={photoSound} />}
         {isReel && (
           <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white backdrop-blur">
             <Film className="h-3 w-3" /> Reel

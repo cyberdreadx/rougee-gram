@@ -113,7 +113,10 @@ function ReelTile({ postId }: { postId: string }) {
   const poster = (() => {
     if (!data?.post) return undefined;
     const d = decodeBody(data.post.body);
-    return d.kind === "video" ? d.data.poster || d.data.cid : undefined;
+    if (d.kind === "video") return d.data.poster || d.data.cid;
+    if (d.kind === "photo") return d.data.cid;
+    if (d.kind === "carousel") return d.data.items[0]?.cid;
+    return undefined;
   })();
   return (
     <Link to={`/p/${postId}`} className="block aspect-[9/16] overflow-hidden rounded-lg bg-ink-soft">

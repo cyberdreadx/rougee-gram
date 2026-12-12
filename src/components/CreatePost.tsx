@@ -62,6 +62,7 @@ import type { Sound } from "@/hooks/useSounds";
 import * as write from "@/lib/write";
 import SoundPicker from "./SoundPicker";
 import ReelMusicPreview from "./ReelMusicPreview";
+import PhotoMusicPicker from "./PhotoMusicPicker";
 import PhotoEditor from "./PhotoEditor";
 import LocationAutocomplete from "./LocationAutocomplete";
 import { promoteEnabled } from "@/lib/promote";
@@ -179,6 +180,9 @@ export default function CreatePostDialog({
   const carouselUrls = [previewUrl, ...moreUrls];
   const reelAllowed =
     !vinfo?.duration || vinfo.duration <= REEL_MAX_SECONDS;
+  // Music: reels/videos, and photo or carousel posts (not stories or GIFs).
+  const musicAllowed =
+    !isStory && (kind === "video" || ((kind === "image" || kind === "carousel") && !gifMode));
 
   const pickFiles = useCallback(
     async (list: FileList | File[] | null) => {
@@ -350,6 +354,7 @@ export default function CreatePostDialog({
       ad: isAd || undefined,
       cta: buildAdCta(),
       g: gate || undefined,
+      audio: audioEnv,
     });
     await submit(body);
   }
@@ -612,6 +617,7 @@ export default function CreatePostDialog({
         tags: isAd ? undefined : storyTagList(),
         ad: isAd || undefined,
         cta: buildAdCta(),
+        audio: audioEnv,
       }),
     );
   }
@@ -701,7 +707,11 @@ export default function CreatePostDialog({
     // trending (chain-verified server-side; best-effort, no-op while dormant).
     if (createdId) {
       const d = decodeBody(body);
-      if (d.kind === "video" && d.data.audio?.id) recordSoundUse(createdId, d.data.audio.id);
+      if (
+        (d.kind === "video" || d.kind === "photo" || d.kind === "carousel") &&
+        d.data.audio?.id
+      )
+        recordSoundUse(createdId, d.data.audio.id);
     }
 
     // Opt-in: broadcast a copy to Nostr (skip ads + ephemeral stories).
@@ -1075,7 +1085,7 @@ export default function CreatePostDialog({
             <LocationAutocomplete value={location} onChange={setLocation} disabled={busy} />
           )}
 
-          {kind === "video" && !isStory && (
+          {musicAllowed && (
             <button
               type="button"
               onClick={() => setShowSounds(true)}
@@ -1095,6 +1105,21 @@ export default function CreatePostDialog({
                 {sound ? t("create.changeSound") : t("create.browseSound")}
               </span>
             </button>
+          )}
+
+          {musicAllowed && kind !== "video" && sound && (
+            <PhotoMusicPicker
+              audioUrl={sound.audioUrl}
+              soundStart={soundStart}
+              onChangeStart={setSoundStart}
+              onRemove={() => {
+                setSound(null);
+                setSoundStart(0);
+              }}
+              title={sound.title}
+              artist={sound.artist}
+              peaks={sound.waveform}
+            />
           )}
 
           {subsEnabled() && kind === "image" && !isStory && !gifMode && !isAd && (
