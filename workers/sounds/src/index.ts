@@ -2,7 +2,7 @@
  * RouGee sounds — discovery index for reels that use a qRougee music track.
  *
  *   POST /use  {network, postId, soundId}  -> { recorded: boolean }
- *       Records that <postId> is a reel using <soundId>. VERIFIED on-chain: the
+ *       Records that <postId> (a reel, or a photo/carousel post) uses <soundId>. VERIFIED on-chain: the
  *       Worker fetches the post and only records it when its envelope actually
  *       carries that track (`audio.id === soundId`), so a use can't be faked.
  *       The author + timestamp are read from the post (chain-truth).
@@ -132,7 +132,9 @@ export default {
           t?: string;
           audio?: { id?: string; title?: string; artist?: string };
         };
-        if ((env0.t !== "video" && env0.t !== "reel") || env0.audio?.id !== soundId) {
+        // Reels/videos, and photo/carousel posts with music.
+        const kinds = ["video", "reel", "photo", "carousel"];
+        if (!kinds.includes(env0.t || "") || env0.audio?.id !== soundId) {
           return json({ error: "post does not use this sound" }, 409, env);
         }
         from = r.post.author_pubkey || "";

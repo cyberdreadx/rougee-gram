@@ -96,7 +96,12 @@ export interface PhotoEnvelope extends PostOptions {
   cap?: string;
   /** Alt text for accessibility */
   alt?: string;
+  /** Music played over the photo in the feed (qRougee track). */
+  audio?: SoundRef;
 }
+
+/** How much of an attached song a photo/carousel post plays (then loops). */
+export const PHOTO_MUSIC_SECONDS = 30;
 
 /**
  * A "sound" attached to a reel — a music track from qRougee (music.rougee.app),
@@ -159,6 +164,8 @@ export interface CarouselEnvelope extends PostOptions {
   items: CarouselItem[];
   cap?: string;
   alt?: string;
+  /** Music played over the slides in the feed (qRougee track). */
+  audio?: SoundRef;
 }
 
 export const CAROUSEL_MAX = 10;
