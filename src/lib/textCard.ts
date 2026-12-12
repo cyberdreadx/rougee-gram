@@ -17,6 +17,8 @@ export interface CardTheme {
   style?: string;
   /** Where the text block sits, as fractions of the height [top, bottom]. */
   textBox?: [number, number];
+  /** Effects painted over everything, text included (e.g. the VHS look). */
+  post?: (c: CanvasRenderingContext2D, w: number, h: number) => void;
   paint: (c: CanvasRenderingContext2D, w: number, h: number) => void;
 }
 
@@ -69,6 +71,80 @@ function vignette(c: CanvasRenderingContext2D, w: number, h: number, alpha = 0.5
   c.fillRect(0, 0, w, h);
 }
 
+/**
+ * Worn-VHS look over the whole frame (text included): red/cyan colour bleed,
+ * a tracking-glitch band, scanlines, tape noise and the camcorder OSD.
+ */
+function vhsPass(c: CanvasRenderingContext2D, w: number, h: number) {
+  const r = rng(42);
+  // Colour bleed: red drifts left, blue drifts right.
+  try {
+    const img = c.getImageData(0, 0, w, h);
+    const src = new Uint8ClampedArray(img.data);
+    const d = img.data;
+    const o = Math.max(2, Math.round(w / 260));
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const i = (row + x) * 4;
+        const xr = Math.min(w - 1, x + o);
+        const xb = Math.max(0, x - o);
+        d[i] = src[(row + xr) * 4];
+        d[i + 2] = src[(row + xb) * 4 + 2];
+      }
+    }
+    // Tracking glitch: a couple of thin strips slid sideways.
+    for (let k = 0; k < 2; k++) {
+      const y0 = Math.floor(h * (0.7 + r() * 0.22));
+      const bandH = Math.max(3, Math.round(h * (0.008 + r() * 0.012)));
+      const shift = Math.round(w * (0.015 + r() * 0.03)) * (k ? -1 : 1);
+      for (let y = y0; y < Math.min(h, y0 + bandH); y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          const sx = Math.min(w - 1, Math.max(0, x - shift));
+          const i = (row + x) * 4, j = (row + sx) * 4;
+          d[i] = src[j];
+          d[i + 1] = src[j + 1];
+          d[i + 2] = src[j + 2];
+        }
+      }
+    }
+    c.putImageData(img, 0, 0);
+  } catch {
+    /* canvas not readable — skip the bleed */
+  }
+  // Tape noise band near the bottom + speckle.
+  const ny = h * (0.86 + r() * 0.06);
+  for (let i = 0; i < w * 0.9; i++) {
+    c.fillStyle = `rgba(255,255,255,${r() * 0.35})`;
+    c.fillRect(r() * w, ny + (r() - 0.5) * h * 0.025, 1 + r() * 3, 1);
+  }
+  for (let i = 0; i < 900; i++) {
+    c.fillStyle = `rgba(255,255,255,${r() * 0.12})`;
+    c.fillRect(r() * w, r() * h, 1.5, 1.5);
+  }
+  scanlines(c, w, h, 0.2);
+  // Soft washed-out glow.
+  c.fillStyle = "rgba(120,60,160,0.06)";
+  c.fillRect(0, 0, w, h);
+  vignette(c, w, h, 0.5);
+  // Camcorder OSD.
+  const px = Math.round(w / 17);
+  c.font = `400 ${px}px 'Bebas Neue', sans-serif`;
+  c.textBaseline = "alphabetic";
+  c.shadowColor = "rgba(0,0,0,0.6)";
+  c.shadowBlur = px * 0.15;
+  c.fillStyle = "rgba(255,255,255,0.9)";
+  c.textAlign = "left";
+  c.fillText("PLAY ▶", w * 0.055, h * 0.085);
+  c.textAlign = "right";
+  c.fillText("SP", w * 0.945, h * 0.085);
+  c.font = `400 ${Math.round(px * 0.8)}px 'Bebas Neue', sans-serif`;
+  c.fillText("AM 3:33  DEC 12 1987", w * 0.945, h * 0.955);
+  c.textAlign = "left";
+  c.shadowBlur = 0;
+}
+
 export const CARD_THEMES: CardTheme[] = [
   {
     id: "rouge",
@@ -82,7 +158,8 @@ export const CARD_THEMES: CardTheme[] = [
     label: "Synthwave",
     ink: "#ffffff",
     style: "neon",
-    textBox: [0.05, 0.44],
+    textBox: [0.1, 0.46],
+    post: vhsPass,
     swatch: "linear-gradient(180deg,#1a0633 0%,#7a1f6e 55%,#ff7a59 56%,#120326 57%)",
     paint: (c, w, h) => {
       linear(c, w, h, ["#0b0220", "#2a0845", "#7a1f6e"], 90);
@@ -473,8 +550,18 @@ export function drawCard(canvas: HTMLCanvasElement, spec: CardSpec, long = 1080)
   const { w, h } = cardSize(spec, long);
   canvas.width = w;
   canvas.height = h;
-  const c = canvas.getContext("2d");
+  const c = canvas.getContext("2d", { willReadFrequently: true });
   if (!c) return;
+  paintCard(c, spec, w, h);
+  const theme = themeById(spec.themeId);
+  if (!spec.photo && theme.post) {
+    c.save();
+    theme.post(c, w, h);
+    c.restore();
+  }
+}
+
+function paintCard(c: CanvasRenderingContext2D, spec: CardSpec, w: number, h: number): void {
   const style = styleById(spec.styleId);
   const theme = themeById(spec.themeId);
   const raw = spec.text.trim() || "";
