@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { initNative } from "./lib/native";
@@ -133,16 +134,18 @@ export default function App() {
  *  screens' code one by one (cheap: they're cached after this). */
 function usePreloadScreens(enabled: boolean) {
   const firstPaint = useAfterFirstPaint();
+  const client = useQueryClient();
   useEffect(() => {
     if (!enabled || !firstPaint) return;
     let cancelled = false;
     const order = [
+      // Reels first (a main tab), then warm its first video in the background.
+      () => screens.reels().then((m) => m.warmFirstReel(client)),
       screens.activity,
       screens.postDetail,
       screens.nostrPost,
       screens.profile,
       screens.explore,
-      screens.reels,
       screens.messages,
       screens.nostrProfile,
       screens.chat,
@@ -156,7 +159,7 @@ function usePreloadScreens(enabled: boolean) {
     return () => {
       cancelled = true;
     };
-  }, [enabled, firstPaint]);
+  }, [enabled, firstPaint, client]);
 }
 
 /**

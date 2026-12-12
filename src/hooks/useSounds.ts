@@ -1,7 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { SocialPost } from "@rougechain/sdk";
 import { rc } from "@/lib/rouge";
+import { decodeBody } from "@/lib/envelope";
 import { getConfig } from "@/lib/config";
-import { soundsEnabled, fetchSoundReels, fetchTrendingSounds } from "@/lib/sounds";
+import {
+  soundsEnabled,
+  fetchSoundReels,
+  fetchTrendingSounds,
+  type SoundSummary,
+  type SoundUse,
+} from "@/lib/sounds";
 
 /**
  * A selectable "sound" for reels, sourced from qRougee (music.rougee.app). Both
@@ -159,13 +167,74 @@ export function useSoundTrack(soundId: string | undefined) {
   });
 }
 
-/** Reels using a track (from the sounds Worker). Empty while the Worker is dormant. */
+/** The track a post's envelope carries (reel, video, photo or carousel). */
+function soundOf(p: SocialPost): { id: string; title?: string; artist?: string } | null {
+  const d = decodeBody(p.body);
+  if (d.kind !== "video" && d.kind !== "photo" && d.kind !== "carousel") return null;
+  const a = d.data.audio;
+  return a?.id ? { id: a.id, title: a.title, artist: a.artist } : null;
+}
+
+/**
+ * Posts using a track found straight from the chain: the global timeline plus
+ * every post list already cached in this session (feeds, profiles, single
+ * posts). Works with no sounds Worker, and catches posts the Worker missed.
+ */
+async function scanSoundUses(
+  client: QueryClient,
+  soundId: string,
+): Promise<{ uses: SoundUse[]; title: string; artist: string }> {
+  const posts = new Map<string, SocialPost>();
+  const add = (p: unknown) => {
+    const post = p as SocialPost | undefined;
+    if (post?.id && typeof post.body === "string") posts.set(post.id, post);
+  };
+  for (const [, data] of client.getQueriesData<unknown>({})) {
+    if (Array.isArray(data)) data.forEach(add);
+    else if (data && typeof data === "object" && "post" in data) add((data as { post: unknown }).post);
+  }
+  try {
+    (await rc().social.getGlobalTimeline(200, 0)).forEach(add);
+  } catch {
+    /* use what's cached */
+  }
+  let title = "";
+  let artist = "";
+  const uses: SoundUse[] = [];
+  for (const p of posts.values()) {
+    const s = soundOf(p);
+    if (s?.id !== soundId) continue;
+    title ||= s.title || "";
+    artist ||= s.artist || "";
+    uses.push({ postId: p.id, from: p.author_pubkey, at: Date.parse(p.created_at) || 0 });
+  }
+  return { uses, title, artist };
+}
+
+/** Reels (and posts) using a track: the sounds Worker's index merged with a chain scan. */
 export function useSoundReels(soundId: string | undefined) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: ["sound-reels", soundId, getConfig().network],
-    enabled: !!soundId && soundsEnabled(),
+    enabled: !!soundId,
     staleTime: 60_000,
-    queryFn: () => fetchSoundReels(soundId as string),
+    queryFn: async (): Promise<SoundSummary> => {
+      const id = soundId as string;
+      const [indexed, scanned] = await Promise.all([
+        soundsEnabled() ? fetchSoundReels(id) : Promise.resolve(null),
+        scanSoundUses(client, id),
+      ]);
+      const byId = new Map<string, SoundUse>();
+      for (const u of [...(indexed?.reels ?? []), ...scanned.uses]) byId.set(u.postId, u);
+      const reels = [...byId.values()].sort((a, b) => b.at - a.at);
+      return {
+        soundId: id,
+        title: indexed?.title || scanned.title,
+        artist: indexed?.artist || scanned.artist,
+        count: Math.max(indexed?.count ?? 0, reels.length),
+        reels,
+      };
+    },
   });
 }
 

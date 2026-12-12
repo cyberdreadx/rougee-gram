@@ -9,7 +9,11 @@ import {
   usePostStats,
   useToggleLike,
   useToggleRepost,
+  qk,
 } from "@/hooks/useSocial";
+import type { QueryClient } from "@tanstack/react-query";
+import { resolveMediaUrl } from "@/lib/media";
+import { warmHls } from "@/lib/hlsWarm";
 import { useProfile } from "@/hooks/useProfile";
 import { useSponsoredPosts } from "@/hooks/usePromote";
 import { recordImpression } from "@/lib/promote";
@@ -32,6 +36,9 @@ import UserLink from "@/components/UserLink";
 import SaveButton from "@/components/SaveButton";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import ViewCount from "@/components/ViewCount";
+import { useTrackView } from "@/hooks/useViews";
+import { hasViewed } from "@/lib/views";
 import { useNostrReels, type ReelsMode } from "@/hooks/useNostrReels";
 import { loadNostrLists } from "@/lib/nostrSocial";
 import { toMs } from "@/lib/nostrFeed";
@@ -118,9 +125,100 @@ export function useReelFeed(tab: ReelsMode, enabled = true) {
     for (const x of items) feed.push(x.item);
   }
 
-  const loading = source.isLoading || (feed.length === 0 && nostr.isLoading);
+  const freshLoading = source.isLoading || (feed.length === 0 && nostr.isLoading);
 
-  return { feed, loading, profiles: nostr.profiles };
+  // Instant open: reels saved from the last visit (ones you hadn't watched
+  // yet) play right away while the fresh feed loads, then the fresh feed
+  // follows them — nothing is swapped out from under you.
+  const [heads] = useState(() => new Map<ReelsMode, FeedItem[]>());
+  if (!heads.has(tab)) heads.set(tab, loadReelSnap(tab));
+  const head = heads.get(tab)!;
+  const withHead = head.length
+    ? [...head, ...feed.filter((x) => !head.some((h) => feedItemId(h) === feedItemId(x)))]
+    : feed;
+
+  useEffect(() => {
+    if (freshLoading || !feed.length) return;
+    const shown = new Set(head.map(feedItemId));
+    saveReelSnap(
+      tab,
+      feed.filter((x) => !(x.type === "rouge" && x.sponsored) && !shown.has(feedItemId(x))),
+      nostr.profiles,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshLoading, feed.length, tab]);
+
+  return {
+    feed: withHead,
+    loading: head.length ? false : freshLoading,
+    profiles: nostr.profiles,
+  };
+}
+
+/**
+ * Warm up the first reel while you're still on Home (called once the Reels
+ * code has preloaded): fetch its stream manifest / start buffering its file,
+ * so opening Reels starts playing almost at once. Skipped on data saver.
+ */
+export async function warmFirstReel(client: QueryClient): Promise<void> {
+  const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return;
+  const head = loadReelSnap(readTab())[0];
+  let ref: string | undefined;
+  let poster: string | undefined;
+  if (head?.type === "nostr") {
+    ref = head.reel.url;
+    poster = head.reel.poster;
+  } else {
+    const post = head?.post ?? client.getQueryData<SocialPost[]>(qk.timeline)?.find(isReel);
+    const d = post ? decodeBody(post.body) : null;
+    if (d?.kind === "video") {
+      ref = d.data.cid;
+      poster = d.data.poster;
+    }
+  }
+  if (poster) {
+    const img = new Image();
+    void resolveMediaUrl(poster).then((u) => u && (img.src = u)).catch(() => {});
+  }
+  if (!ref) return;
+  const url = await resolveMediaUrl(ref).catch(() => null);
+  if (!url) return;
+  if (/\.m3u8($|\?)/i.test(url)) {
+    await warmHls(url);
+    return;
+  }
+  const v = document.createElement("video");
+  v.muted = true;
+  v.preload = "auto";
+  v.src = url;
+  window.setTimeout(() => {
+    v.removeAttribute("src");
+    v.load();
+  }, 20_000);
+}
+
+export const feedItemId = (x: FeedItem) => (x.type === "nostr" ? x.reel.id : x.post.id);
+
+const SNAP_KEY = "rougee:reels-snap:";
+function loadReelSnap(tab: ReelsMode): FeedItem[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(SNAP_KEY + tab) || "[]") as FeedItem[];
+    return Array.isArray(v) ? v.filter((x) => !hasViewed(feedItemId(x))) : [];
+  } catch {
+    return [];
+  }
+}
+function saveReelSnap(tab: ReelsMode, items: FeedItem[], profiles: Map<string, NostrProfile>) {
+  const next = items
+    .filter((x) => !hasViewed(feedItemId(x)))
+    .slice(0, 3)
+    .map((x) => (x.type === "nostr" ? { ...x, profile: x.profile ?? profiles.get(x.reel.pubkey) } : x));
+  try {
+    localStorage.setItem(SNAP_KEY + tab, JSON.stringify(next));
+  } catch {
+    /* quota / private mode */
+  }
 }
 
 /** Vertical snap list of reels; only reels near the visible one are mounted. */
@@ -292,6 +390,7 @@ export function ReelItem({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  useTrackView(videoRef, post.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
   const [burst, setBurst] = useState(false);
@@ -524,6 +623,7 @@ export function ReelItem({
         <div className="flex items-center gap-2">
           <Avatar refUri={profile?.avatarRef} seed={post.author_pubkey} name={profile?.name} size={34} />
           <UserLink pubkey={post.author_pubkey} className="text-sm font-semibold" />
+          <ViewCount postId={post.id} className="ml-1 text-white/80" />
         </div>
         {reel.cap && (
           <p className="mt-2 line-clamp-2 text-sm text-white/90">{reel.cap}</p>

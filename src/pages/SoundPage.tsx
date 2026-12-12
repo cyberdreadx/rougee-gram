@@ -5,7 +5,6 @@ import { useSoundTrack, useSoundReels, useTrackArtist } from "@/hooks/useSounds"
 import { usePost } from "@/hooks/useSocial";
 import { useCreatePost } from "@/components/CreatePostContext";
 import { decodeBody } from "@/lib/envelope";
-import { soundsEnabled } from "@/lib/sounds";
 import MediaImage from "@/components/MediaImage";
 import TrackTip from "@/components/TrackTip";
 
@@ -20,7 +19,7 @@ export default function SoundPage() {
   const { id } = useParams<{ id: string }>();
   const { data: track, isLoading } = useSoundTrack(id);
   const { data: artist } = useTrackArtist(id);
-  const { data: summary } = useSoundReels(id);
+  const { data: summary, isLoading: reelsLoading } = useSoundReels(id);
   const { open: openComposer } = useCreatePost();
 
   const title = track?.title || summary?.title || t("sound.untitled");
@@ -38,7 +37,7 @@ export default function SoundPage() {
         <button className="btn-ghost h-9 w-9 p-0" onClick={() => navigate(-1)}>
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <h1 className="truncate text-base font-semibold">{t("sound.title")}</h1>
+        <h1 className="truncate text-base font-semibold">{t("sound.pageTitle")}</h1>
       </header>
 
       {/* Track header */}
@@ -53,9 +52,7 @@ export default function SoundPage() {
         <div className="min-w-0">
           <h2 className="truncate text-lg font-bold">{title}</h2>
           {artistName && <p className="truncate text-sm text-ink-muted">{artistName}</p>}
-          {soundsEnabled() && (
-            <p className="text-xs text-ink-muted">{t("sound.reelCount", { count })}</p>
-          )}
+          {summary && <p className="text-xs text-ink-muted">{t("sound.reelCount", { count })}</p>}
         </div>
       </div>
 
@@ -88,7 +85,7 @@ export default function SoundPage() {
       )}
 
       {/* Reels using this sound */}
-      {soundsEnabled() && reels.length > 0 && (
+      {reels.length > 0 && (
         <>
           <h3 className="px-4 pb-2 pt-6 text-xs font-semibold uppercase tracking-wide text-ink-muted">
             {t("sound.reelsUsing")}
@@ -101,7 +98,7 @@ export default function SoundPage() {
         </>
       )}
 
-      {soundsEnabled() && !isLoading && reels.length === 0 && (
+      {summary && !isLoading && !reelsLoading && reels.length === 0 && (
         <p className="px-4 py-12 text-center text-sm text-ink-muted">{t("sound.noReels")}</p>
       )}
     </div>

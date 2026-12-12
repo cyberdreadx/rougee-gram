@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { sealNostrKey } from "@/lib/nostrVault";
 import { getSigner } from "@/lib/nostrAuth";
-import { getProfile, invalidateProfile, type Profile } from "@/lib/profile";
+import { getProfile, invalidateProfile, savedProfile, type Profile } from "@/lib/profile";
 import { useAuth } from "@/store/auth";
 import { encodeProfile, PINNED_MAX, POST_BODY_LIMIT, type ProfileLink } from "@/lib/envelope";
 import { invalidateFeeds } from "./useSocial";
@@ -9,11 +9,16 @@ import { mirrorProfileToNostr, getMirrorPref } from "@/lib/nostrMirror";
 import * as write from "@/lib/write";
 
 export function useProfile(pubkey: string | undefined) {
+  const { publicKey } = useAuth();
   return useQuery({
     queryKey: ["profile", pubkey],
     enabled: Boolean(pubkey),
     queryFn: () => getProfile(pubkey as string),
     staleTime: 60_000,
+    // Others' last-known name/avatar from this device paints at once while
+    // the chain copy loads (not your own — Settings needs it exact).
+    placeholderData: () =>
+      pubkey && pubkey !== publicKey ? savedProfile(pubkey) : undefined,
   });
 }
 
