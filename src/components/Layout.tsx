@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { restoreNostrKey } from "@/lib/nostrVault";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
@@ -15,7 +15,8 @@ import { useMyProfile } from "@/hooks/useProfile";
 import { useUnreadCount } from "@/hooks/useMessenger";
 import { useFollowUnread } from "@/hooks/useSocial";
 import { useNostrNotifications } from "@/hooks/useNostrFeed";
-import { useMentions } from "@/hooks/useMentions";
+import { useMentions, useMentionAlerts } from "@/hooks/useMentions";
+import { useToast } from "@/components/Toast";
 import { startNostrNotifications } from "@/lib/nostrNotifications";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
@@ -23,6 +24,14 @@ import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 export default function Layout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { address, publicKey, wallet, isExtensionWallet } = useAuth();
+  // "@you" alert while the app is open (tags + caption mentions).
+  const { toast } = useToast();
+  const onNewMentions = useCallback(
+    (n: number) =>
+      toast(n > 1 ? `You were tagged or mentioned in ${n} posts — see Activity` : "Someone tagged or mentioned you — see Activity"),
+    [toast],
+  );
+  useMentionAlerts(onNewMentions);
   // Start listening for likes/reposts/replies to the viewer's Nostr posts.
   useEffect(() => {
     startNostrNotifications(address || "anon");

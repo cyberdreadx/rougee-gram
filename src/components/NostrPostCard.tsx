@@ -353,7 +353,7 @@ export default function NostrPostCard({
       )}
 
       {/* videos — same in-feed player as RougeChain posts: inline muted autoplay
-          while on screen, tap = mute, double-tap = like, hold = pause. */}
+          while on screen, tap = scrub bar, double-tap = like, hold = pause. */}
       {videos.map((url) => (
         <NostrVideo
           key={url}
@@ -559,7 +559,7 @@ export default function NostrPostCard({
 
 /**
  * A Nostr note's video, played with the same in-feed player as RougeChain posts
- * (FeedVideo: inline muted autoplay on screen, tap = mute, double-tap = like,
+ * (FeedVideo: inline muted autoplay on screen, tap = scrub bar, double-tap = like,
  * hold = pause). Nostr notes carry no dimensions, so the container sizes itself
  * from the video's intrinsic ratio once metadata loads (16:9 until then).
  */

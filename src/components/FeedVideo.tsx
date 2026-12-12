@@ -8,11 +8,12 @@ import type { SoundRef } from "@/lib/envelope";
 import MediaVideo from "./MediaVideo";
 import TrackTip from "./TrackTip";
 import { cn } from "@/lib/utils";
+import VideoScrubber, { useScrubReveal } from "@/components/VideoScrubber";
 
 /**
  * In-feed video player (Instagram-style): autoplays muted while on screen, loops,
  * and plays INLINE — never opens a separate/native fullscreen view. Gestures:
- * single tap = mute toggle, double tap = like, press-and-hold = pause / release
+ * single tap = show a scrub bar (drag to seek), double tap = like, press-and-hold = pause / release
  * = resume. When the video carries an attached `sound` (a reel's track), it's
  * mixed over the muted video and attributed — same as the reels feed.
  */
@@ -50,7 +51,7 @@ export default function FeedVideo({
   const [muted, setMuted] = useFeedMuted();
   const [burst, setBurst] = useState(false);
   const [holding, setHolding] = useState(false);
-  const [muteHint, setMuteHint] = useState(false);
+  const scrub = useScrubReveal();
 
   // `showSound` drives the attribution chip + tip (shown whenever a track is
   // credited). `hasSound` drives the separate-<audio> mixing path, which is
@@ -91,9 +92,8 @@ export default function FeedVideo({
 
   const gestures = useTapGestures({
     onSingleTap: () => {
-      setMuted(!muted);
-      setMuteHint(true);
-      window.setTimeout(() => setMuteHint(false), 650);
+      if (scrub.visible) scrub.hide();
+      else scrub.reveal();
     },
     onDoubleTap: () => {
       if (!liked) {
@@ -133,7 +133,7 @@ export default function FeedVideo({
         <audio ref={audioElRef} src={sound!.url} loop preload="auto" muted={muted} />
       )}
 
-      {/* gesture layer — tap: mute · double-tap: like · hold: pause.
+      {/* gesture layer — tap: scrub bar · double-tap: like · hold: pause.
           `touch-pan-y` keeps the feed scrollable through the video. */}
       <div
         className="absolute inset-0 touch-pan-y select-none"
@@ -150,21 +150,10 @@ export default function FeedVideo({
             <Pause className="h-14 w-14 fill-white/80 text-white/80 drop-shadow-lg" />
           </span>
         )}
-        {muteHint && !holding && !burst && (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="animate-pop rounded-full bg-black/50 p-4 backdrop-blur">
-              {muted ? (
-                <VolumeX className="h-8 w-8 text-white" />
-              ) : (
-                <Volume2 className="h-8 w-8 text-white" />
-              )}
-            </span>
-          </span>
-        )}
       </div>
 
       {/* attached-track attribution (matches the reels feed) */}
-      {showSound && (
+      {showSound && !scrub.visible && (
         <div className="absolute bottom-2 left-2 z-10 flex max-w-[80%] items-center gap-2">
           <div className="pointer-events-none flex min-w-0 items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white backdrop-blur">
             <Music2 className="h-3.5 w-3.5 shrink-0" />
@@ -181,10 +170,22 @@ export default function FeedVideo({
         </div>
       )}
 
+      <VideoScrubber
+        videoRef={videoRef}
+        visible={scrub.visible}
+        onHold={scrub.hold}
+        clipStart={clipStart}
+        clipEnd={clipEnd}
+        className="bottom-0 bg-gradient-to-t from-black/50 to-transparent"
+      />
+
       {/* mute toggle */}
       <button
         onClick={() => setMuted(!muted)}
-        className="absolute bottom-2 right-2 z-10 rounded-full bg-black/50 p-2 text-white backdrop-blur"
+        className={cn(
+          "absolute bottom-2 right-2 z-10 rounded-full bg-black/50 p-2 text-white backdrop-blur transition-opacity",
+          scrub.visible && "pointer-events-none opacity-0",
+        )}
         aria-label={muted ? t("common.unmute") : t("common.mute")}
       >
         {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
