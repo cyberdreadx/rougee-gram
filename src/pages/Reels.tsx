@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, Film, Music2, Rocket, ExternalLink } from "lucide-react";
+import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, Film, Music2, Rocket, ExternalLink, Users } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import {
   useGlobalTimeline,
+  useFollowingFeed,
   usePostStats,
   useToggleLike,
   useToggleRepost,
@@ -30,6 +31,12 @@ import UserLink from "@/components/UserLink";
 import SaveButton from "@/components/SaveButton";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useNostrReels, type ReelsMode } from "@/hooks/useNostrReels";
+import { loadNostrLists } from "@/lib/nostrSocial";
+import { toMs } from "@/lib/nostrFeed";
+import NostrReelItem from "@/components/NostrReelItem";
+import type { NostrReel } from "@/lib/nostrReels";
+import type { NostrProfile } from "@/lib/nostrFeed";
 
 const isReel = (p: SocialPost): boolean => {
   if (p.reply_to_id) return false;
@@ -41,8 +48,38 @@ const isReel = (p: SocialPost): boolean => {
  *  preloads its whole video, so mounting every reel at once was very heavy. */
 const REEL_WINDOW = 2;
 
+/** Nostr reels placed after each RouGee reel. */
+const NOSTR_PER_ROUGE = 2;
+
+type FeedItem =
+  | { type: "rouge"; post: SocialPost; sponsored: boolean }
+  | { type: "nostr"; reel: NostrReel; profile?: NostrProfile };
+
+const TAB_KEY = "rougee-gram:reels-tab";
+const readTab = (): ReelsMode => {
+  try {
+    return localStorage.getItem(TAB_KEY) === "following" ? "following" : "foryou";
+  } catch {
+    return "foryou";
+  }
+};
+
 export default function Reels() {
-  const { data, isLoading } = useGlobalTimeline();
+  const { t } = useTranslation();
+  const [tab, setTabState] = useState<ReelsMode>(readTab);
+  const setTab = (next: ReelsMode) => {
+    setTabState(next);
+    setActive(0);
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  };
+  const forYou = tab === "foryou";
+  const global = useGlobalTimeline();
+  const followingFeed = useFollowingFeed(!forYou);
+  const { address } = useAuth();
   const [active, setActive] = useState(0);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -52,32 +89,82 @@ export default function Reels() {
   const { data: sponsored } = useSponsoredPosts();
   const { open } = useCreatePost();
 
-  const reels = (data ?? []).filter(isReel);
-  // Sponsored reels (boosted reel posts not already organically present).
-  const sponsoredReels = (sponsored ?? [])
-    .filter(isReel)
-    .filter((p) => !reels.some((r) => r.id === p.id));
-  // Intersperse one sponsored reel after every 4th organic reel.
-  const feed: { post: SocialPost; sponsored: boolean }[] = [];
-  let s = 0;
-  reels.forEach((post, i) => {
-    feed.push({ post, sponsored: false });
-    if (s < sponsoredReels.length && (i + 1) % 4 === 0) {
-      feed.push({ post: sponsoredReels[s++], sponsored: true });
-    }
-  });
+  // Your Nostr follows/mutes drive both tabs (Home loads these too, but Reels
+  // can be opened first).
+  useEffect(() => {
+    loadNostrLists(address || "anon");
+  }, [address]);
 
-  if (isLoading) {
-    return (
-      <div className="flex h-[60vh] items-center justify-center">
-        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
-      </div>
-    );
+  const source = forYou ? global : followingFeed;
+  const reels = ((source.data ?? []) as SocialPost[]).filter(isReel);
+  const nostr = useNostrReels(tab);
+
+  const feed: FeedItem[] = [];
+  if (forYou) {
+    // Sponsored reels (boosted reel posts not already organically present).
+    const sponsoredReels = (sponsored ?? [])
+      .filter(isReel)
+      .filter((p) => !reels.some((r) => r.id === p.id));
+    // RouGee reels lead; after each one, NOSTR_PER_ROUGE Nostr reels; leftovers
+    // follow. One sponsored reel after every 4th RouGee reel, as before.
+    let s = 0;
+    let n = 0;
+    reels.forEach((post, i) => {
+      feed.push({ type: "rouge", post, sponsored: false });
+      if (s < sponsoredReels.length && (i + 1) % 4 === 0) {
+        feed.push({ type: "rouge", post: sponsoredReels[s++], sponsored: true });
+      }
+      for (let k = 0; k < NOSTR_PER_ROUGE && n < nostr.reels.length; k++) {
+        feed.push({ type: "nostr", reel: nostr.reels[n++] });
+      }
+    });
+    while (n < nostr.reels.length) feed.push({ type: "nostr", reel: nostr.reels[n++] });
+  } else {
+    // Following: both follow graphs, newest first, no ads.
+    const items: { at: number; item: FeedItem }[] = [
+      ...reels.map((post) => ({ at: toMs(post.created_at), item: { type: "rouge", post, sponsored: false } as FeedItem })),
+      ...nostr.reels.map((reel) => ({ at: reel.created_at * 1000, item: { type: "nostr", reel } as FeedItem })),
+    ];
+    items.sort((x, y) => y.at - x.at);
+    for (const x of items) feed.push(x.item);
   }
 
-  if (reels.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-4 px-6 py-24 text-center">
+  const loading = source.isLoading || (feed.length === 0 && nostr.isLoading);
+
+  const tabs = (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-3">
+      <div className="pointer-events-auto flex items-center gap-5 text-[15px] font-semibold" role="tablist">
+        {(["following", "foryou"] as const).map((id) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => tab !== id && setTab(id)}
+            className={cn(
+              "relative pb-1.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] transition-colors",
+              tab === id ? "text-white" : "text-white/60 hover:text-white/85",
+            )}
+          >
+            {id === "following" ? t("common.following") : t("reels.forYou", "For you")}
+            {tab === id && (
+              <span className="absolute inset-x-1/4 -bottom-0.5 h-[3px] rounded-full bg-white" />
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  let body: React.ReactNode;
+  if (loading) {
+    body = (
+      <div className="flex h-full items-center justify-center">
+        <Loader2 className="h-5 w-5 animate-spin text-white/60" />
+      </div>
+    );
+  } else if (feed.length === 0) {
+    body = forYou ? (
+      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-rouge-600/15 text-rouge-400">
           <Film className="h-8 w-8" />
         </div>
@@ -91,23 +178,53 @@ export default function Reels() {
           Create a reel
         </button>
       </div>
+    ) : (
+      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-rouge-600/15 text-rouge-400">
+          <Users className="h-8 w-8" />
+        </div>
+        <div>
+          <h3 className="text-lg font-semibold">{t("reels.followingEmptyTitle", "No reels from people you follow")}</h3>
+          <p className="mx-auto mt-1 max-w-xs text-sm text-ink-muted">
+            {t(
+              "reels.followingEmptyBody",
+              "Follow creators on RouGee or Nostr and their reels show up here.",
+            )}
+          </p>
+        </div>
+        <button className="btn-primary" onClick={() => setTab("foryou")}>
+          {t("reels.browseForYou", "Browse For you")}
+        </button>
+      </div>
+    );
+  } else {
+    body = (
+      <div key={tab} onScroll={onScroll} className="hide-scrollbar h-full snap-y snap-mandatory overflow-y-auto">
+        {feed.map((item, i) => {
+          const key =
+            item.type === "nostr"
+              ? item.reel.id
+              : item.sponsored
+                ? `ad-${item.post.id}-${i}`
+                : item.post.id;
+          // Far-away reels are empty full-height slots so snapping still works.
+          if (Math.abs(i - active) > REEL_WINDOW) {
+            return <div key={key} className="h-full w-full snap-start snap-always bg-black" />;
+          }
+          return item.type === "nostr" ? (
+            <NostrReelItem key={key} reel={item.reel} profile={nostr.profiles.get(item.reel.pubkey)} />
+          ) : (
+            <ReelItem key={key} post={item.post} sponsored={item.sponsored} />
+          );
+        })}
+      </div>
     );
   }
 
   return (
-    <div
-      onScroll={onScroll}
-      className="hide-scrollbar h-[calc(100dvh-var(--top-bar-h)-var(--bottom-nav-h))] snap-y snap-mandatory overflow-y-auto md:h-[calc(100dvh-2rem)]"
-    >
-      {feed.map(({ post, sponsored }, i) => {
-        const key = sponsored ? `ad-${post.id}-${i}` : post.id;
-        // Far-away reels are empty full-height slots so snapping still works.
-        return Math.abs(i - active) <= REEL_WINDOW ? (
-          <ReelItem key={key} post={post} sponsored={sponsored} />
-        ) : (
-          <div key={key} className="h-full w-full snap-start snap-always bg-black" />
-        );
-      })}
+    <div className="relative h-[calc(100dvh-var(--top-bar-h)-var(--bottom-nav-h))] bg-black md:h-[calc(100dvh-2rem)]">
+      {tabs}
+      {body}
     </div>
   );
 }
