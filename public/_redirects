@@ -1,1 +1,4 @@
+# Missing build files (old tab after a deploy) must 404, not get index.html —
+# otherwise the browser tries to run HTML as JavaScript.
+/assets/*  /404.html  404
 /*    /index.html   200

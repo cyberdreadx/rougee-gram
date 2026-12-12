@@ -8,6 +8,10 @@ import { ToastProvider } from "./components/Toast";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./i18n";
 import "./index.css";
+import { installStaleChunkReload } from "./lib/staleChunk";
+
+// A new deploy while this tab was open → reload onto it instead of crashing.
+installStaleChunkReload();
 
 // Native-app feel: block iOS Safari pinch-zoom. Safari ignores the viewport's
 // `user-scalable=no`, so we cancel its non-standard gesture events (double-tap

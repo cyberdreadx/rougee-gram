@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import i18n from "@/i18n";
+import { isStaleChunkError, reloadForNewVersion } from "@/lib/staleChunk";
 
 /**
  * Catches render/runtime errors anywhere in the tree so a single component
@@ -19,6 +20,9 @@ export default class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: unknown) {
+    // Old build asking for a file the new deploy replaced → just reload onto
+    // the new version (once; a real failure still shows this screen).
+    if (isStaleChunkError(error) && reloadForNewVersion()) return;
     // Surface it for anyone with the console open.
     console.error("RouGee crashed:", error, info);
   }
