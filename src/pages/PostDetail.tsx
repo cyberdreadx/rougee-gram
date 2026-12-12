@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, Send, Heart, ImagePlus, X, Globe } from "lucide-react";
+import { ArrowLeft, ArrowUp, CornerUpLeft, Loader2, Send, Heart, ImagePlus, X, Globe } from "lucide-react";
 import {
   usePost,
   useReplies,
@@ -17,6 +17,7 @@ import { useToast } from "@/components/Toast";
 import PostCard from "@/components/PostCard";
 import Avatar from "@/components/Avatar";
 import UserLink from "@/components/UserLink";
+import { useUsername } from "@/hooks/useUsername";
 import { useMyProfile } from "@/hooks/useProfile";
 import MediaImage from "@/components/MediaImage";
 import GifPicker from "@/components/GifPicker";
@@ -220,6 +221,7 @@ export default function PostDetail() {
           allowMedia={!noMediaComments}
           replyTo={replyTo}
           onClearReply={() => setReplyTo(null)}
+          context={{ pubkey: data.post.author_pubkey, text: snippetOf(data.post.body) }}
         />
       )}
     </div>
@@ -365,16 +367,37 @@ function CommentRow({
   );
 }
 
+/** "@handle" of the post's author, else their display name. */
+function ReplyTarget({ pubkey }: { pubkey: string }) {
+  const { data: handle } = useUsername(pubkey);
+  const { data: profile } = useProfile(pubkey);
+  return (
+    <span className="font-medium text-rouge-400">
+      {handle ? `@${handle}` : profile?.name || shortAddress(pubkey, 6, 4)}
+    </span>
+  );
+}
+
+/** One-line preview of a post for the "Replying to" header. */
+function snippetOf(body: string): string {
+  const d = decodeBody(body);
+  const text = d.kind === "text" ? d.text : ((d as { data?: { cap?: string } }).data?.cap ?? "");
+  return text.replace(/\s+/g, " ").trim().slice(0, 140);
+}
+
 function Composer({
   postId,
   allowMedia,
   replyTo,
   onClearReply,
+  context,
 }: {
   postId: string;
   allowMedia: boolean;
   replyTo: { id: string; name: string } | null;
   onClearReply: () => void;
+  /** The post being replied to (author + text) for the expanded header. */
+  context?: { pubkey: string; text: string };
 }) {
   const { t } = useTranslation();
   const { address } = useAuth();
@@ -402,6 +425,13 @@ function Composer({
 
   const hasMedia = Boolean(img || gif);
   const canSend = (text.trim() || hasMedia) && !add.isPending && !uploading;
+  // X-style: a slim glass "Post your reply" pill that opens into a glass card
+  // (who you're replying to, the tools, a round send button) while you write.
+  const [focused, setFocused] = useState(false);
+  const expanded =
+    focused || !!text.trim() || hasMedia || uploading || showGif || !!replyTo || add.isPending;
+  // Toolbar taps shouldn't blur the field (that would fold the card mid-tap).
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
   async function pickImage(file: File) {
     if (!file.type.startsWith("image/")) return;
@@ -440,32 +470,51 @@ function Composer({
   }
 
   return (
-    <div className="above-nav fixed inset-x-0 z-20 border-t border-ink-border bg-ink/95 p-3 backdrop-blur md:sticky md:bottom-0 md:mt-2">
-      <div className="mx-auto max-w-[620px]">
-        {/* replying-to banner */}
-        {replyTo && (
-          <div className="mb-2 flex items-center justify-between rounded-lg bg-ink-soft px-3 py-1.5 text-xs">
-            <span className="text-ink-muted">
-              {t("post.replyingTo", { name: replyTo.name })}
+    <div className="above-nav fixed inset-x-0 z-20 px-3 pb-2 md:sticky md:bottom-0 md:mt-2 md:px-0">
+      <div
+        className={cn(
+          "liquid-lens mx-auto max-w-[620px] transition-[border-radius,padding] duration-300 ease-spring",
+          expanded ? "rounded-[1.75rem] p-3" : "rounded-full py-1.5 pl-4 pr-1.5",
+        )}
+      >
+        {expanded && (
+          <div className="mb-2.5 flex items-start gap-2.5 animate-fade-in">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.08]">
+              <CornerUpLeft className="h-3.5 w-3.5 text-white/80" />
             </span>
-            <button
-              onClick={onClearReply}
-              className="text-ink-muted hover:text-white"
-              aria-label={t("common.cancel")}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <div className="min-w-0 flex-1 text-[13px] leading-snug">
+              {replyTo ? (
+                <div className="text-ink-muted">
+                  {t("post.replyingTo", { name: "" })}
+                  <span className="font-medium text-rouge-400">{replyTo.name}</span>
+                </div>
+              ) : (
+                <div className="truncate text-ink-muted">
+                  {t("post.replyingTo", { name: "" })}
+                  {context ? <ReplyTarget pubkey={context.pubkey} /> : null}
+                </div>
+              )}
+              {!replyTo && context?.text ? (
+                <div className="truncate text-white/70">{context.text}</div>
+              ) : null}
+            </div>
+            {replyTo && (
+              <button
+                onMouseDown={keepFocus}
+                onClick={onClearReply}
+                className="rounded-full p-1 text-ink-muted hover:bg-white/10 hover:text-white"
+                aria-label={t("common.cancel")}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         )}
 
         {/* attachment preview */}
         {(img || gif) && (
-          <div className="relative mb-2 inline-block">
-            <img
-              src={img?.url || gif || ""}
-              alt=""
-              className="max-h-28 rounded-lg"
-            />
+          <div className="relative mb-2 ml-10 inline-block">
+            <img src={img?.url || gif || ""} alt="" className="max-h-28 rounded-xl" />
             <button
               onClick={() => {
                 setImg(null);
@@ -479,39 +528,18 @@ function Composer({
           </div>
         )}
 
-        <div className="flex items-center gap-2">
-          <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={32} />
-          {allowMedia && (
-            <>
-              <button
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading || add.isPending}
-                className="shrink-0 text-ink-muted hover:text-white disabled:opacity-50"
-                aria-label={t("post.addPhoto")}
-              >
-                {uploading ? (
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                ) : (
-                  <ImagePlus className="h-5 w-5" />
-                )}
-              </button>
-              <button
-                onClick={() => setShowGif(true)}
-                disabled={add.isPending}
-                className="shrink-0 rounded px-1.5 text-xs font-bold text-ink-muted hover:text-white disabled:opacity-50"
-                aria-label={t("post.addGif")}
-              >
-                {t("post.gif")}
-              </button>
-            </>
+        <div className="flex items-center gap-2.5">
+          {expanded && (
+            <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={30} />
           )}
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <input
               ref={inputRef}
-              className="input w-full"
-              placeholder={t("post.addComment")}
+              className="w-full bg-transparent py-1.5 text-[15px] text-white placeholder:text-white/50 focus:outline-none"
+              placeholder={replyTo || !expanded ? t("post.postReply", "Post your reply") : t("post.addComment")}
               value={text}
               maxLength={2000}
+              onFocus={() => setFocused(true)}
               onChange={(e) => {
                 setText(e.target.value);
                 mentions.detect(e.target.value, e.target.selectionStart ?? e.target.value.length);
@@ -526,14 +554,17 @@ function Composer({
                   submit();
                 }
               }}
-              onBlur={() => setTimeout(mentions.clear, 150)}
+              onBlur={() => {
+                setTimeout(mentions.clear, 150);
+                setFocused(false);
+              }}
               disabled={add.isPending}
               autoCapitalize="sentences"
               autoCorrect="on"
               spellCheck
             />
             {mentions.suggestions.length > 0 && (
-              <div className="absolute bottom-full left-0 z-30 mb-1 w-56 overflow-hidden rounded-lg border border-ink-border bg-ink-card shadow-lg">
+              <div className="glass absolute bottom-full left-0 z-30 mb-3 w-56 overflow-hidden rounded-2xl">
                 {mentions.suggestions.map((s) => (
                   <button
                     key={s.pubkey}
@@ -551,19 +582,60 @@ function Composer({
               </div>
             )}
           </div>
-          <button
-            className="btn-primary h-10 w-10 shrink-0 p-0"
-            onClick={submit}
-            disabled={!canSend}
-            aria-label={t("post.postComment")}
-          >
-            {add.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-          </button>
+          {!expanded && (
+            <button
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-white/50"
+              onClick={() => inputRef.current?.focus()}
+              aria-label={t("post.postComment")}
+              tabIndex={-1}
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
+          )}
         </div>
+
+        {expanded && (
+          <div className="mt-2.5 flex items-center gap-1 pl-[2.4rem]">
+            {allowMedia && (
+              <>
+                <button
+                  onMouseDown={keepFocus}
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading || add.isPending}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-white/80 hover:bg-white/10 disabled:opacity-50"
+                  aria-label={t("post.addPhoto")}
+                >
+                  {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
+                </button>
+                <button
+                  onMouseDown={keepFocus}
+                  onClick={() => setShowGif(true)}
+                  disabled={add.isPending}
+                  className="flex h-9 items-center justify-center rounded-full px-2 text-white/80 hover:bg-white/10 disabled:opacity-50"
+                  aria-label={t("post.addGif")}
+                >
+                  <span className="rounded-[5px] border-[1.5px] border-current px-1 text-[10px] font-bold leading-[14px]">
+                    {t("post.gif")}
+                  </span>
+                </button>
+              </>
+            )}
+            <button
+              onMouseDown={keepFocus}
+              className={cn(
+                "ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-all duration-200 ease-spring active:scale-90",
+                canSend
+                  ? "bg-rouge-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(168,85,247,0.7)]"
+                  : "bg-white/[0.1] text-white/40",
+              )}
+              onClick={submit}
+              disabled={!canSend}
+              aria-label={t("post.postComment")}
+            >
+              {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-5 w-5" strokeWidth={2.5} />}
+            </button>
+          </div>
+        )}
       </div>
 
       <input
