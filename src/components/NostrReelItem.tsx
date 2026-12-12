@@ -1,0 +1,320 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, ExternalLink, MoreHorizontal, Ban, EyeOff, Flag } from "lucide-react";
+import { setBlock } from "@/lib/nostrSocial";
+import { useToast } from "./Toast";
+import type { NostrReel } from "@/lib/nostrReels";
+import type { NostrProfile } from "@/lib/nostrFeed";
+import { buildReaction, buildRepost, publishEvent, markActed } from "@/lib/nostrAuth";
+import { useActed } from "@/hooks/useNostrFeed";
+import { useAuth } from "@/store/auth";
+import { useMyProfile } from "@/hooks/useProfile";
+import { resolveMediaUrl } from "@/lib/media";
+import { shortAddress } from "@/lib/format";
+import { useTapGestures } from "@/hooks/useTapGestures";
+import { useFeedMuted } from "@/lib/mute";
+import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
+import MediaVideo from "./MediaVideo";
+import VideoScrubber, { useScrubReveal } from "./VideoScrubber";
+import Avatar from "./Avatar";
+import { cn } from "@/lib/utils";
+
+const ReportModal = lazy(() => import("./ReportModal"));
+
+/** A Nostr video shown full-screen in Reels. Likes/reposts publish to Nostr,
+ *  comments open the note's page. Same gestures as a RouGee reel. */
+export default function NostrReelItem({ reel, profile }: { reel: NostrReel; profile?: NostrProfile }) {
+  const navigate = useNavigate();
+  const { address, publicKey } = useAuth();
+  const myProfile = useMyProfile();
+  const acted = useActed()[reel.id];
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [muted, setMuted] = useFeedMuted();
+  const [holding, setHolding] = useState(false);
+  const [burst, setBurst] = useState(false);
+  const scrub = useScrubReveal();
+  const [scrubbing, setScrubbing] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [vertical, setVertical] = useState(reel.vertical);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [hidden, setHidden] = useState<null | "hidden" | "blocked">(null);
+  const { toast } = useToast();
+  const name = profile?.name?.trim() || `${reel.pubkey.slice(0, 8)}…`;
+  const owner = address || "anon";
+  const note = { id: reel.eventId, pubkey: reel.pubkey, kind: reel.kind };
+  const onLoadedMeta = useCallback((w: number, h: number) => setVertical(h > w * 1.2), []);
+
+  // Play only while mostly on screen.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        const vid = videoRef.current;
+        if (!vid) return;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) vid.play().catch(() => {});
+        else vid.pause();
+      },
+      { threshold: [0, 0.6, 1] },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const meta = async () => {
+    let picture: string | undefined;
+    try {
+      if (myProfile?.avatarRef) picture = (await resolveMediaUrl(myProfile.avatarRef)) ?? undefined;
+    } catch {
+      /* optional */
+    }
+    return { name: myProfile?.name?.trim() || (address ? shortAddress(address) : undefined), picture };
+  };
+
+  const like = async () => {
+    if (acted?.liked) return;
+    markActed(reel.id, "liked");
+    recordTaste(publicKey, {
+      author: reel.pubkey,
+      tags: [...reel.hashtags, ...tagsFromText(reel.caption)],
+      weight: TASTE_WEIGHTS.like,
+      dedupeKey: `nlike:${reel.id}`,
+    });
+    try {
+      await publishEvent(owner, buildReaction(note), await meta());
+    } catch (e) {
+      console.warn("[nostr] reel like failed", e);
+    }
+  };
+
+  const repost = async () => {
+    if (acted?.reposted) return;
+    markActed(reel.id, "reposted");
+    try {
+      await publishEvent(owner, buildRepost(note), await meta());
+    } catch (e) {
+      console.warn("[nostr] reel repost failed", e);
+    }
+  };
+
+  const block = async () => {
+    setHidden("blocked");
+    videoRef.current?.pause();
+    try {
+      await setBlock(owner, reel.pubkey, true); // also drops their reels from the feed
+      toast(`Blocked ${name}`, "success");
+    } catch {
+      toast("Couldn't block", "error");
+    }
+  };
+
+  const gestures = useTapGestures({
+    // Single tap = scrub bar (drag to seek); mute lives on the speaker button.
+    onSingleTap: () => {
+      if (scrub.visible) scrub.hide();
+      else scrub.reveal();
+    },
+    onDoubleTap: () => {
+      if (!acted?.liked) {
+        setBurst(true);
+        window.setTimeout(() => setBurst(false), 700);
+        void like();
+      }
+    },
+    onHoldStart: () => {
+      videoRef.current?.pause();
+      setHolding(true);
+    },
+    onHoldEnd: () => {
+      videoRef.current?.play().catch(() => {});
+      setHolding(false);
+    },
+  });
+
+  if (hidden) {
+    return (
+      <div className="flex h-full w-full snap-start snap-always flex-col items-center justify-center gap-2 bg-black px-8 text-center text-white">
+        <EyeOff className="h-8 w-8 text-white/50" />
+        <p className="text-sm text-white/80">
+          {hidden === "blocked" ? `You won't see posts from ${name} anymore.` : "Reel hidden."}
+        </p>
+        <p className="text-xs text-white/50">Swipe up for the next one.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative flex h-full w-full snap-start snap-always items-center justify-center bg-black"
+    >
+      {broken ? (
+        <p className="px-8 text-center text-sm text-white/60">This video couldn't be loaded.</p>
+      ) : (
+        <MediaVideo
+          onRef={(el) => {
+            videoRef.current = el;
+            if (el) el.onerror = () => setBroken(true);
+          }}
+          refUri={reel.url}
+          poster={reel.poster}
+          className={cn("h-full w-full", vertical ? "object-cover" : "object-contain")}
+          loop
+          muted={muted}
+          controls={false}
+          playsInline
+          onLoadedMeta={onLoadedMeta}
+        />
+      )}
+
+      <span className="pointer-events-none absolute left-3 top-3 z-10 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-purple-200 backdrop-blur">
+        Nostr
+      </span>
+
+      {/* gesture layer — tap: mute · double-tap: like · hold: pause */}
+      <div className="absolute inset-0 touch-pan-y select-none" style={{ WebkitTouchCallout: "none" }} {...gestures}>
+        {burst && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <Heart className="h-24 w-24 animate-pop fill-white text-white drop-shadow-lg" />
+          </span>
+        )}
+        {holding && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <Pause className="h-14 w-14 fill-white/80 text-white/80 drop-shadow-lg" />
+          </span>
+        )}
+      </div>
+
+      <button
+        onClick={() => setMuted(!muted)}
+        className="absolute right-3 top-3 z-10 rounded-full bg-black/50 p-2 text-white backdrop-blur"
+        aria-label={muted ? "Unmute" : "Mute"}
+      >
+        {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+      </button>
+
+      {/* action rail */}
+      <div
+        className={cn(
+          "absolute bottom-24 right-3 flex flex-col items-center gap-5 text-white transition-opacity",
+          scrubbing && "pointer-events-none opacity-0",
+        )}
+      >
+        <button onClick={() => void like()} className="flex flex-col items-center gap-1" aria-label="Like">
+          <Heart className={cn("h-8 w-8 drop-shadow", acted?.liked && "fill-rouge-500 text-rouge-500")} />
+        </button>
+        <button
+          onClick={() => navigate(`/n/${reel.eventId}`)}
+          className="flex flex-col items-center gap-1"
+          aria-label="Comments"
+        >
+          <MessageCircle className="h-8 w-8 drop-shadow" />
+        </button>
+        <button onClick={() => void repost()} className="flex flex-col items-center gap-1" aria-label="Repost">
+          <Repeat2 className={cn("h-8 w-8 drop-shadow", acted?.reposted && "text-emerald-400")} />
+        </button>
+        <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center gap-1" aria-label="More">
+          <MoreHorizontal className="h-8 w-8 drop-shadow" />
+        </button>
+      </div>
+
+      {menuOpen && (
+        <>
+          <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
+          <div className="glass absolute bottom-24 right-14 z-30 w-56 overflow-hidden rounded-xl text-white" role="menu">
+            <button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                setReporting(true);
+                videoRef.current?.pause();
+              }}
+            >
+              <Flag className="h-4 w-4" /> Report reel
+            </button>
+            <button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                void block();
+              }}
+            >
+              <Ban className="h-4 w-4" /> <span className="truncate">Block {name}</span>
+            </button>
+            <button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                setHidden("hidden");
+                videoRef.current?.pause();
+              }}
+            >
+              <EyeOff className="h-4 w-4" /> Hide this reel
+            </button>
+            <a
+              role="menuitem"
+              href={`https://njump.me/${reel.eventId}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => setMenuOpen(false)}
+            >
+              <ExternalLink className="h-4 w-4" /> View on Nostr
+            </a>
+          </div>
+        </>
+      )}
+
+      {reporting && (
+        <Suspense fallback={null}>
+          <ReportModal
+            target={{ kind: "nostr", id: reel.eventId, author: reel.pubkey }}
+            noun="reel"
+            onClose={() => setReporting(false)}
+            onBlock={() => void block()}
+          />
+        </Suspense>
+      )}
+
+      {/* author + caption */}
+      <div
+        className={cn(
+          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-8 pr-16 text-white transition-opacity",
+          scrubbing && "pointer-events-none opacity-0",
+        )}
+      >
+        <button
+          onClick={() => navigate(`/nostr/${reel.pubkey}`)}
+          className="flex items-center gap-2 text-left"
+        >
+          <Avatar refUri={profile?.picture} seed={reel.pubkey} name={name} size={34} />
+          <span className="text-sm font-semibold">{name}</span>
+        </button>
+        {reel.caption && (
+          <p
+            onClick={() => setExpanded((x) => !x)}
+            className={cn("mt-2 whitespace-pre-line text-sm text-white/90", !expanded && "line-clamp-2")}
+          >
+            {reel.caption}
+          </p>
+        )}
+      </div>
+
+      <VideoScrubber
+        videoRef={videoRef}
+        visible={scrub.visible}
+        onHold={(d) => {
+          setScrubbing(d);
+          scrub.hold(d);
+        }}
+        className="bottom-0"
+      />
+    </div>
+  );
+}

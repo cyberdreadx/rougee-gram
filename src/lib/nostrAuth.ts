@@ -133,24 +133,27 @@ export const eventIdOf = (postId: string) =>
   postId.startsWith(NOSTR_ID_PREFIX) ? postId.slice(NOSTR_ID_PREFIX.length) : postId;
 
 /** NIP-25 like. */
-export function buildReaction(note: { id: string; pubkey: string }): EventTemplate {
+export function buildReaction(note: { id: string; pubkey: string; kind?: number }): EventTemplate {
   return {
     kind: 7,
     created_at: Math.floor(Date.now() / 1000),
-    tags: [["e", note.id], ["p", note.pubkey], ["k", "1"]],
+    tags: [["e", note.id], ["p", note.pubkey], ["k", String(note.kind ?? 1)]],
     content: "+",
   };
 }
 
 /** NIP-18 repost. */
 export function buildRepost(
-  note: { id: string; pubkey: string },
+  note: { id: string; pubkey: string; kind?: number },
   relayHint = NOSTR_RELAYS[0],
 ): EventTemplate {
+  // NIP-18: kind 6 reposts a text note; anything else (e.g. a video) is a
+  // generic kind-16 repost that names the original kind.
+  const generic = note.kind !== undefined && note.kind !== 1;
   return {
-    kind: 6,
+    kind: generic ? 16 : 6,
     created_at: Math.floor(Date.now() / 1000),
-    tags: [["e", note.id, relayHint], ["p", note.pubkey]],
+    tags: [["e", note.id, relayHint], ["p", note.pubkey], ...(generic ? [["k", String(note.kind)]] : [])],
     content: "",
   };
 }

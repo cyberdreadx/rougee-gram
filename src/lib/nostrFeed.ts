@@ -198,3 +198,44 @@ export function toMs(input: string | number | undefined): number {
   const parsed = Date.parse(String(input));
   return Number.isFinite(parsed) ? parsed : 0;
 }
+
+/* ---------------- Hashtag search accuracy ---------------- */
+
+const URL_RE = /\b(?:https?:\/\/|www\.)\S+|nostr:[a-z0-9]+/gi;
+
+/** Note text without links / nostr: entities, so words inside a URL don't count. */
+export const plainText = (content: string): string => content.replace(URL_RE, " ");
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * True if the note really uses `word`: a whole word (optionally #tagged or a
+ * simple plural), outside links. "fire" matches "fire", "#Fire", "fires" —
+ * not "firewall", "Firefish" or an address like "FiRev3PG…".
+ */
+export function mentionsWord(content: string, word: string): boolean {
+  const re = new RegExp(`(?:^|[^\\p{L}\\p{N}_])#?${escapeRe(word)}(?:s|es)?(?=$|[^\\p{L}\\p{N}_])`, "iu");
+  return re.test(plainText(content));
+}
+
+/**
+ * Hashtag-stuffing SEO spam: notes that are mostly a run of #TAGS (often plus
+ * a link), e.g. "#START A #FIRE #MARGARET #SONG https://…".
+ */
+export function isTagStuffed(e: Event): boolean {
+  if (hashtagsOf(e).length > 15) return true;
+  const tokens = plainText(e.content).split(/\s+/).filter(Boolean);
+  const tags = tokens.filter((w) => /^#[\p{L}\p{N}_]+/u.test(w)).length;
+  const words = tokens.length - tags;
+  // Mostly tags AND linking out to a page (not a photo/video of their own):
+  // a captioned photo like "Smoke… #temple #china #photography" stays.
+  const media = new Set([...imagesOf(e), ...videosOf(e)]);
+  const outLinks = (e.content.match(/https?:\/\/\S+/gi) ?? []).filter((u) => !media.has(u));
+  if (tags >= 4 && words <= 2 && outLinks.length > 0) return true;
+  // Tags each linked to a search page ("…/?q=FIRE%20SONG") — SEO link farms.
+  const searchLinks = (e.content.match(/https?:\/\/\S*[?&](?:q|query|search|reports)=/gi) ?? []).length;
+  return tags >= 3 && searchLinks >= 1;
+}
+
+/** Most notes from one account in a hashtag result, so one bot can't flood it. */
+export const MAX_PER_AUTHOR_IN_TAG = 3;
