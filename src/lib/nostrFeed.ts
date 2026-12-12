@@ -53,7 +53,57 @@ export const isNostrPost = (p: { id: string }): boolean =>
   p.id.startsWith(NOSTR_ID_PREFIX);
 
 let pool: SimplePool | null = null;
-export const getPool = (): SimplePool => (pool ??= new SimplePool());
+
+// ── Seen-event cache ──
+// Every note / profile any feed has already received, so opening a post you
+// just saw (or showing its author) is instant instead of another relay round
+// trip. Filled by tapping the pool's single `subscribe` entry point, which
+// every subscribeMany / querySync / get goes through.
+const NOTE_CACHE_MAX = 2000;
+const noteCache = new Map<string, Event>();
+const profileCache = new Map<string, { at: number; profile: NostrProfile }>();
+
+function remember(e: Event) {
+  if (e.kind === 0) {
+    const prev = profileCache.get(e.pubkey);
+    if (prev && prev.at >= e.created_at) return;
+    const profile = parseProfile(e.content);
+    if (profile) profileCache.set(e.pubkey, { at: e.created_at, profile });
+    return;
+  }
+  if (e.kind === 1 || e.kind === 21 || e.kind === 22 || e.kind === 34235 || e.kind === 34236) {
+    if (noteCache.has(e.id)) return;
+    noteCache.set(e.id, e);
+    if (noteCache.size > NOTE_CACHE_MAX) noteCache.delete(noteCache.keys().next().value as string);
+  }
+}
+
+/** A note some feed already received (no network). */
+export const cachedNote = (id: string): Event | undefined => noteCache.get(id);
+/** A profile some feed already received (no network). */
+export const cachedProfile = (pubkey: string): NostrProfile | undefined =>
+  profileCache.get(pubkey)?.profile;
+
+export const getPool = (): SimplePool => {
+  if (pool) return pool;
+  const p = new SimplePool();
+  type Sub = SimplePool["subscribe"];
+  const orig: Sub = p.subscribe.bind(p);
+  p.subscribe = ((relays, filter, params) =>
+    orig(relays, filter, {
+      ...params,
+      onevent: (e: Event) => {
+        try {
+          remember(e);
+        } catch {
+          /* cache is best-effort */
+        }
+        params.onevent?.(e);
+      },
+    })) as Sub;
+  pool = p;
+  return p;
+};
 
 const IMG_RE = /(https?:\/\/[^\s]+\.(?:jpg|jpeg|png|gif|webp|avif)(?:\?[^\s]*)?)/gi;
 const VIDEO_RE = /(https?:\/\/[^\s]+\.(?:mp4|webm|mov|m4v|ogv)(?:\?[^\s]*)?)/gi;
