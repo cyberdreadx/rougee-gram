@@ -100,7 +100,7 @@ export default function TagPeople({
             }}
           />
           {results.length > 0 && (
-            <div className="absolute left-0 right-0 z-30 mt-1 overflow-hidden rounded-lg border border-ink-border bg-ink-card shadow-lg">
+            <div className="absolute bottom-full left-0 right-0 z-30 mb-1 max-h-60 overflow-y-auto rounded-lg border border-ink-border bg-ink-card shadow-lg">
               {results.map((h) => (
                 <button
                   key={h}
