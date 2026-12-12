@@ -397,7 +397,7 @@
     "confirmPwPlaceholder": "Confirm password"
   },
   "explore": {
-    "searchPlaceholder": "Search people or #topics (e.g. anime)",
+    "searchPlaceholder": "Search posts, people or #tags",
     "seeAll": "See all",
     "noTagPosts": "No posts tagged #{{tag}} yet.",
     "clear": "Clear",
