@@ -6,8 +6,7 @@
 # be faked. GET /sound lists reels using a track; GET /trending ranks tracks by use.
 #
 # Setup:
-#   npx wrangler kv namespace create SOUNDS
-#     -> put the returned id below under [[kv_namespaces]]
+#   (storage is a SQLite Durable Object — nothing to create; deploy sets it up)
 #   npx wrangler deploy --config workers/sounds/wrangler.toml
 #   # then set VITE_SOUNDS_WORKER_URL to the deployed URL (netlify.toml / .env).
 name = "rougee-sounds"
@@ -15,11 +14,18 @@ main = "src/index.ts"
 compatibility_date = "2024-11-06"
 compatibility_flags = ["nodejs_compat"]
 
-[[kv_namespaces]]
-binding = "SOUNDS"
-id = "REPLACE_WITH_SOUNDS_KV_ID"
 
 [vars]
 NODE_TESTNET = "https://testnet.rougechain.io/api"
 NODE_MAINNET = "https://api.rougechain.io/api"
 ALLOW_ORIGIN = "*"
+
+# Storage: a SQLite-backed Durable Object (free plan, ~100x the daily write
+# allowance of KV, nothing to create by hand — deploy sets it up).
+[[durable_objects.bindings]]
+name = "KVSTORE"
+class_name = "KvStore"
+
+[[migrations]]
+tag = "v1-sqlite-kv"
+new_sqlite_classes = ["KvStore"]

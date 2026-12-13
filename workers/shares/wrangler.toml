@@ -14,9 +14,21 @@ main = "src/index.ts"
 compatibility_date = "2024-11-06"
 compatibility_flags = ["nodejs_compat"]
 
+# Old KV namespace: read-only now, only to carry existing data over to
+# SQLite (see workers/_shared/sqlkv.ts). Safe to remove once migrated.
 [[kv_namespaces]]
 binding = "SHARES"
 id = "8020ab300e614fa8a26a0d5d81dab001"
 
 [vars]
 ALLOW_ORIGIN = "*"
+
+# Storage: a SQLite-backed Durable Object (free plan, ~100x the daily write
+# allowance of KV, nothing to create by hand — deploy sets it up).
+[[durable_objects.bindings]]
+name = "KVSTORE"
+class_name = "KvStore"
+
+[[migrations]]
+tag = "v1-sqlite-kv"
+new_sqlite_classes = ["KvStore"]

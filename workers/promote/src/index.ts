@@ -20,11 +20,15 @@
  *   POST /pause      {network, signedTx}                    -> { ok, ad }   (author-signed)
  *   POST /resume     {network, signedTx}                    -> { ok, ad }   (author-signed)
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
 import { RougeChain, Wallet, pubkeyToAddress, verifyTransaction } from "@rougechain/sdk";
 import type { SignedTransaction } from "@rougechain/sdk";
 
 export interface Env {
   PROMOTE: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   NODE_TESTNET: string;
   NODE_MAINNET: string;
   /** Ad-pool wallet recovery phrase (secret) — receives spend, pays rewards. */
@@ -192,7 +196,10 @@ async function authedAd(
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, PROMOTE: sqlKv(env.KVSTORE, env.PROMOTE, ctx) };
     try {
       return await handle(request, env);
     } catch (e) {

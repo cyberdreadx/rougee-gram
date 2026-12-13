@@ -19,10 +19,14 @@
  *   POST /upload?network&creator&key&ext   body=bytes  -> { ref: "gate:<creator>/<key>.<ext>" }
  *   GET  /f/<creator>/<key>?t=<token>                  -> gated bytes (range-aware)
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
 import { RougeChain, pubkeyToAddress, verifyTransaction } from "@rougechain/sdk";
 
 export interface Env {
   SUBS: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   BUCKET: R2Bucket;
   NODE_TESTNET: string;
   NODE_MAINNET: string;
@@ -180,7 +184,10 @@ function parseRange(header: string): R2Range | undefined {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, SUBS: sqlKv(env.KVSTORE, env.SUBS, ctx) };
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
 

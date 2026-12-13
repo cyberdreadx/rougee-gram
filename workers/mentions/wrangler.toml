@@ -16,6 +16,8 @@ main = "src/index.ts"
 compatibility_date = "2024-11-06"
 compatibility_flags = ["nodejs_compat"]
 
+# Old KV namespace: read-only now, only to carry existing data over to
+# SQLite (see workers/_shared/sqlkv.ts). Safe to remove once migrated.
 [[kv_namespaces]]
 binding = "MENTIONS"
 id = "b0d832650b0b4995b16cbc725b7222f4"
@@ -24,3 +26,13 @@ id = "b0d832650b0b4995b16cbc725b7222f4"
 NODE_TESTNET = "https://testnet.rougechain.io/api"
 NODE_MAINNET = "https://api.rougechain.io/api"
 ALLOW_ORIGIN = "*"
+
+# Storage: a SQLite-backed Durable Object (free plan, ~100x the daily write
+# allowance of KV, nothing to create by hand — deploy sets it up).
+[[durable_objects.bindings]]
+name = "KVSTORE"
+class_name = "KvStore"
+
+[[migrations]]
+tag = "v1-sqlite-kv"
+new_sqlite_classes = ["KvStore"]

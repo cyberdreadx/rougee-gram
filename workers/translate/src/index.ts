@@ -9,9 +9,14 @@
  * Captions/notes can be any language (the Nostr global feed is worldwide), so
  * an instruct model is used — it detects the source itself, no lang param.
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
+
 export interface Env {
   AI: Ai;
   TRANSLATE: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   ALLOW_ORIGIN?: string;
 }
 
@@ -47,7 +52,10 @@ function clean(s: string): string {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, TRANSLATE: sqlKv(env.KVSTORE, env.TRANSLATE, ctx) };
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     if (request.method !== "POST" || url.pathname !== "/translate") {

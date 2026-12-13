@@ -16,6 +16,8 @@ main = "src/index.ts"
 compatibility_date = "2024-11-06"
 compatibility_flags = ["nodejs_compat"]
 
+# Old KV namespace: read-only now, only to carry existing data over to
+# SQLite (see workers/_shared/sqlkv.ts). Safe to remove once migrated.
 [[kv_namespaces]]
 binding = "PROMOTE"
 id = "37c569bfacbf4b059b35976272730397"
@@ -32,3 +34,13 @@ EARN_MIN_XRGE = "100"
 CLAIM_MIN_XRGE = "10"
 # Fraction of ad spend that funds the viewer pool; the rest is RouGee's cut.
 VIEWER_POOL_PCT = "0.85"
+
+# Storage: a SQLite-backed Durable Object (free plan, ~100x the daily write
+# allowance of KV, nothing to create by hand — deploy sets it up).
+[[durable_objects.bindings]]
+name = "KVSTORE"
+class_name = "KvStore"
+
+[[migrations]]
+tag = "v1-sqlite-kv"
+new_sqlite_classes = ["KvStore"]

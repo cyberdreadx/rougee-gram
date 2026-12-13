@@ -14,8 +14,13 @@
  * Sharing isn't an on-chain action, so this is an off-chain vanity counter
  * (like view counts) — intentionally lightweight, not fraud-proof.
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
+
 export interface Env {
   SHARES: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   ALLOW_ORIGIN?: string;
 }
 
@@ -40,7 +45,10 @@ const viewKey = (network: string, postId: string) => `views:${network}:${postId}
 const valid = (s: string) => Boolean(s) && s.length <= 200;
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, SHARES: sqlKv(env.KVSTORE, env.SHARES, ctx) };
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
 

@@ -12,10 +12,14 @@
  *
  * On-chain posts carry no mention index, so it lives off-chain here.
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
 import { RougeChain } from "@rougechain/sdk";
 
 export interface Env {
   MENTIONS: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   NODE_TESTNET: string;
   NODE_MAINNET: string;
   ALLOW_ORIGIN?: string;
@@ -55,7 +59,10 @@ interface StoredMention {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, MENTIONS: sqlKv(env.KVSTORE, env.MENTIONS, ctx) };
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
 

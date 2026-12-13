@@ -23,6 +23,7 @@
     "cf:bucket": "wrangler r2 bucket create rougee-gram-media",
     "cf:dev": "wrangler dev --config workers/media/wrangler.toml",
     "cf:deploy": "wrangler deploy --config workers/media/wrangler.toml",
+    "workers:deploy": "node scripts/deploy-workers.mjs",
     "build:app": "sh -c 'eval \"$(node scripts/netlify-env.mjs)\" && npm run build'",
     "cap:sync": "npm run build:app && npx cap sync"
   },
