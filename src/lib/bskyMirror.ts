@@ -32,7 +32,7 @@ export const setBskyMirrorPref = (on: boolean): void => {
 const MAX_BYTES = 950_000;
 
 /** Fetch a media ref and re-encode it (JPEG/WebP) under Bluesky's blob limit. */
-async function imageBlob(ref: string): Promise<{ blob: Blob; width: number; height: number } | null> {
+export async function imageBlob(ref: string): Promise<{ blob: Blob; width: number; height: number } | null> {
   const url = await resolveMediaUrl(ref).catch(() => null);
   if (!url) return null;
   try {

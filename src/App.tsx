@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useAutoIdentity } from "@/hooks/useAutoIdentity";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { initNative } from "./lib/native";
@@ -59,6 +60,7 @@ export default function App() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   usePreloadScreens(status === "ready");
+  useAutoIdentity(status === "ready");
   // Native app shell (status bar, splash, deep links); no-op on the web.
   useEffect(() => {
     initNative(navigate);

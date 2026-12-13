@@ -3,6 +3,9 @@ import { Cloud, EyeOff, Loader2, ExternalLink } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { useToast } from "@/components/Toast";
 import { connectBluesky, disconnectBluesky, useBskySession } from "@/lib/bsky";
+import { bskyAutoEnabled, bskyAutoOff, ensureBlueskyAccount, setBskyAutoOff } from "@/lib/bskyAuto";
+import { useMyProfile } from "@/hooks/useProfile";
+import { useMyUsername } from "@/hooks/useUsername";
 import { setAdultMode, useAdultMode } from "@/lib/contentPrefs";
 import { cn } from "@/lib/utils";
 
@@ -62,8 +65,32 @@ export function Switch({
 /** Connect a Bluesky account (handle + app password) to like, comment, repost,
  *  follow and cross-post from RouGee. */
 export function BlueskySection() {
-  const { address } = useAuth();
+  const { address, wallet, isExtensionWallet } = useAuth();
   const owner = address || "anon";
+  const profile = useMyProfile();
+  const { data: username } = useMyUsername();
+  const canAuto = bskyAutoEnabled() && !!wallet?.privateKey && !isExtensionWallet;
+  const [autoBusy, setAutoBusy] = useState(false);
+
+  async function turnOnAuto() {
+    setAutoBusy(true);
+    setError(null);
+    setBskyAutoOff(owner, false);
+    try {
+      const s = await ensureBlueskyAccount({
+        owner,
+        wallet,
+        isExtensionWallet,
+        username,
+        profile: profile ? { name: profile.name, bio: profile.bio, avatarRef: profile.avatarRef } : undefined,
+      });
+      if (s) toast(`You're on Bluesky as @${s.handle}`, "success");
+    } catch (e) {
+      setError((e as Error).message || "Couldn't set up your Bluesky account");
+    } finally {
+      setAutoBusy(false);
+    }
+  }
   const session = useBskySession(owner);
   const { toast } = useToast();
   const [handle, setHandle] = useState("");
@@ -115,6 +142,8 @@ export function BlueskySection() {
             <button
               className="btn-soft shrink-0 px-3 py-1.5 text-xs"
               onClick={() => {
+                // Don't silently sign the automatic account back in.
+                if (session.auto) setBskyAutoOff(owner, true);
                 disconnectBluesky(owner);
                 toast("Bluesky disconnected", "success");
               }}
@@ -122,6 +151,12 @@ export function BlueskySection() {
               Disconnect
             </button>
           </div>
+          {session.auto && (
+            <p className="text-xs text-ink-muted">
+              Your Bluesky account was created automatically with RouGee — it follows your RouGee profile, and
+              claiming a username renames it to match.
+            </p>
+          )}
           <p className="text-xs text-ink-muted">
             Likes, comments, reposts and follows on Bluesky reels go out as @{session.handle}. Turn on "Also
             post to Bluesky" when creating a post to share it there too.
@@ -129,6 +164,17 @@ export function BlueskySection() {
         </>
       ) : (
         <>
+          {canAuto && (
+            <div className="rounded-lg border border-sky-400/20 bg-sky-400/5 p-3">
+              <p className="text-sm">
+                {bskyAutoOff(owner) ? "Your RouGee Bluesky account is turned off." : "Setting up your Bluesky account…"}
+              </p>
+              <button className="btn-primary mt-2 w-full py-2 text-sm" disabled={autoBusy} onClick={turnOnAuto}>
+                {autoBusy ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : "Use my RouGee Bluesky account"}
+              </button>
+              <p className="mt-2 text-xs text-ink-muted">Or connect an existing Bluesky account below.</p>
+            </div>
+          )}
           <p className="text-sm text-ink-muted">
             Connect your Bluesky account to like, comment, repost and follow Bluesky creators right here, and
             share your RouGee posts to Bluesky.

@@ -1,0 +1,27 @@
+# Cloudflare Worker: creates RouGee users' Bluesky accounts on RouGee's own
+# Bluesky server (PDS), so every RouGee account is automatically on Bluesky as
+# @name.rougee.app. See docs/bluesky-pds.md for the full setup.
+#
+# Setup (after the PDS is running):
+#   npx wrangler secret put PDS_ADMIN_PASSWORD --config workers/bsky-provision/wrangler.toml
+#     (the PDS_ADMIN_PASSWORD from the server's /pds/pds.env — never paste it in chat)
+#   npx wrangler deploy --config workers/bsky-provision/wrangler.toml
+#   then set VITE_BSKY_PROVISION_URL to the deployed URL (netlify.toml).
+name = "rougee-bsky-provision"
+main = "src/index.ts"
+compatibility_date = "2024-11-06"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ALLOW_ORIGIN = "*"
+# Your Bluesky server and the domain handles live under (name.rougee.app).
+PDS_URL = "https://pds.rougee.app"
+HANDLE_DOMAIN = "rougee.app"
+# Placeholder emails for auto-created accounts (never mailed).
+EMAIL_DOMAIN = "users.rougee.app"
+
+# At most 3 account creations per minute per IP (wallets are free to make).
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "7301"
+simple = { limit = 3, period = 60 }

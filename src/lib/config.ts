@@ -43,6 +43,12 @@ export interface RuntimeConfig {
   subsWorkerUrl: string;
   /** RouGee sounds Worker base URL (reels-using-a-track index + trending). */
   soundsWorkerUrl: string;
+  /** RouGee's own Bluesky server (PDS) — auto-created accounts live here. */
+  bskyPdsUrl: string;
+  /** Worker that creates those accounts (workers/bsky-provision). */
+  bskyProvisionUrl: string;
+  /** Handles are <name>.<bskyHandleDomain>. */
+  bskyHandleDomain: string;
   /** RouGee mux service base URL (bakes a track into a reel — single-file A/V). */
   muxWorkerUrl: string;
   /**
@@ -90,6 +96,9 @@ const defaults: RuntimeConfig = {
   directoryWorkerUrl: import.meta.env.VITE_DIRECTORY_WORKER_URL || "",
   subsWorkerUrl: import.meta.env.VITE_SUBS_WORKER_URL || "",
   soundsWorkerUrl: import.meta.env.VITE_SOUNDS_WORKER_URL || "",
+  bskyPdsUrl: import.meta.env.VITE_BSKY_PDS_URL || "",
+  bskyProvisionUrl: import.meta.env.VITE_BSKY_PROVISION_URL || "",
+  bskyHandleDomain: import.meta.env.VITE_BSKY_HANDLE_DOMAIN || "rougee.app",
   muxWorkerUrl: import.meta.env.VITE_MUX_WORKER_URL || "",
   peekAccounts: (import.meta.env.VITE_PEEK_ACCOUNTS || "")
     .split(",")
@@ -121,6 +130,9 @@ const DEPLOY_ONLY: (keyof RuntimeConfig)[] = [
   "directoryWorkerUrl",
   "subsWorkerUrl",
   "soundsWorkerUrl",
+  "bskyPdsUrl",
+  "bskyProvisionUrl",
+  "bskyHandleDomain",
   "muxWorkerUrl",
   "peekAccounts",
 ];
