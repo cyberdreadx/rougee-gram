@@ -35,15 +35,19 @@ concurrency:
 jobs:
   verify:
     if: github.event_name == 'pull_request'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Use newest Xcode
         run: |
-          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          # Newest RELEASE Xcode on the runner (App Store Connect rejects
+          # beta builds). Apple requires the iOS 27 SDK (Xcode 27+) for
+          # uploads from April 2027 (ITMS-90725), hence the macos-26 image.
+          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc' | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -68,7 +72,7 @@ jobs:
 
   testflight:
     if: github.event_name != 'pull_request'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -91,9 +95,13 @@ jobs:
 
       - name: Use newest Xcode
         run: |
-          XC=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          # Newest RELEASE Xcode on the runner (App Store Connect rejects
+          # beta builds). Apple requires the iOS 27 SDK (Xcode 27+) for
+          # uploads from April 2027 (ITMS-90725), hence the macos-26 image.
+          XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc' | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
 
       - uses: actions/setup-node@v4
         with:
