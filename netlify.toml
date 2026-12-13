@@ -45,11 +45,11 @@
 
   # Share-counter Worker (per-post share tally). See workers/shares.
   VITE_SHARES_WORKER_URL = "https://rougee-shares.rougee.workers.dev"
-  # Automatic Bluesky accounts (@name.rougee.app) — set once RouGee's Bluesky
-  # server is running; see docs/bluesky-pds.md. Empty = off.
-  # VITE_BSKY_PDS_URL = "https://pds.rougee.app"
-  # VITE_BSKY_PROVISION_URL = "https://rougee-bsky-provision.<subdomain>.workers.dev"
-  # VITE_BSKY_HANDLE_DOMAIN = "rougee.app"
+  # Automatic Bluesky accounts (@name.rougee.app) on RouGee's Bluesky server.
+  # See docs/bluesky-pds.md. Remove these three lines to switch it off.
+  VITE_BSKY_PDS_URL = "https://pds.rougee.app"
+  VITE_BSKY_PROVISION_URL = "https://rougee-bsky-provision.rougee.workers.dev"
+  VITE_BSKY_HANDLE_DOMAIN = "rougee.app"
 
   # Translation Worker (Workers AI — translate posts to the viewer's language).
   # See workers/translate.
