@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, Film, Music2, Rocket, ExternalLink, UserRound, Users } from "lucide-react";
@@ -36,6 +36,10 @@ import { useNostrReels, type ReelsMode } from "@/hooks/useNostrReels";
 import { loadNostrLists } from "@/lib/nostrSocial";
 import { toMs } from "@/lib/nostrFeed";
 import NostrReelItem from "@/components/NostrReelItem";
+import CommentsSheet from "@/components/CommentsSheet";
+
+// The comments sheet reuses the post page's comment list + composer.
+const PostComments = lazy(() => import("@/pages/PostDetail").then((m) => ({ default: m.PostComments })));
 import type { NostrReel } from "@/lib/nostrReels";
 import type { NostrProfile } from "@/lib/nostrFeed";
 
@@ -52,7 +56,7 @@ const REEL_WINDOW = 2;
 /** Nostr reels placed after each RouGee reel. */
 const NOSTR_PER_ROUGE = 2;
 
-type FeedItem =
+export type FeedItem =
   | { type: "rouge"; post: SocialPost; sponsored: boolean }
   | { type: "nostr"; reel: NostrReel; profile?: NostrProfile };
 
@@ -65,30 +69,14 @@ const readTab = (): ReelsMode => {
   }
 };
 
-export default function Reels() {
-  const { t } = useTranslation();
-  const [tab, setTabState] = useState<ReelsMode>(readTab);
-  const setTab = (next: ReelsMode) => {
-    setTabState(next);
-    setActive(0);
-    try {
-      localStorage.setItem(TAB_KEY, next);
-    } catch {
-      /* ignore */
-    }
-  };
+/** The reels feed for a tab: RouGee reels (plus sponsored, For you only) mixed
+ *  with Nostr reels. Shared by the Reels page and the full-screen viewer. */
+export function useReelFeed(tab: ReelsMode, enabled = true) {
   const forYou = tab === "foryou";
   const global = useGlobalTimeline();
-  const followingFeed = useFollowingFeed(!forYou);
+  const followingFeed = useFollowingFeed(enabled && !forYou);
   const { address } = useAuth();
-  const [active, setActive] = useState(0);
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    const i = Math.round(el.scrollTop / Math.max(1, el.clientHeight));
-    if (i !== active) setActive(i);
-  };
   const { data: sponsored } = useSponsoredPosts();
-  const { open } = useCreatePost();
 
   // Your Nostr follows/mutes drive both tabs (Home loads these too, but Reels
   // can be opened first).
@@ -131,6 +119,71 @@ export default function Reels() {
   }
 
   const loading = source.isLoading || (feed.length === 0 && nostr.isLoading);
+
+  return { feed, loading, profiles: nostr.profiles };
+}
+
+/** Vertical snap list of reels; only reels near the visible one are mounted. */
+export function ReelList({
+  feed,
+  profiles,
+  active,
+  onActive,
+  first,
+}: {
+  feed: FeedItem[];
+  profiles: Map<string, NostrProfile>;
+  active: number;
+  onActive: (i: number) => void;
+  /** Start the first reel at this time (opened from the feed mid-play). */
+  first?: { startAt?: number };
+}) {
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const i = Math.round(el.scrollTop / Math.max(1, el.clientHeight));
+    if (i !== active) onActive(i);
+  };
+  return (
+    <div onScroll={onScroll} className="hide-scrollbar h-full snap-y snap-mandatory overflow-y-auto overscroll-contain">
+      {feed.map((item, i) => {
+        const key =
+          item.type === "nostr" ? item.reel.id : item.sponsored ? `ad-${item.post.id}-${i}` : item.post.id;
+        // Far-away reels are empty full-height slots so snapping still works.
+        if (Math.abs(i - active) > REEL_WINDOW) {
+          return <div key={key} className="h-full w-full snap-start snap-always bg-black" />;
+        }
+        const startAt = i === 0 ? first?.startAt : undefined;
+        return item.type === "nostr" ? (
+          <NostrReelItem
+            key={key}
+            reel={item.reel}
+            profile={item.profile ?? profiles.get(item.reel.pubkey)}
+            startAt={startAt}
+          />
+        ) : (
+          <ReelItem key={key} post={item.post} sponsored={item.sponsored} startAt={startAt} />
+        );
+      })}
+    </div>
+  );
+}
+
+export default function Reels() {
+  const { t } = useTranslation();
+  const [tab, setTabState] = useState<ReelsMode>(readTab);
+  const setTab = (next: ReelsMode) => {
+    setTabState(next);
+    setActive(0);
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  };
+  const forYou = tab === "foryou";
+  const [active, setActive] = useState(0);
+  const { open } = useCreatePost();
+  const { feed, loading, profiles } = useReelFeed(tab);
 
   const tabs = (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-3">
@@ -200,24 +253,8 @@ export default function Reels() {
     );
   } else {
     body = (
-      <div key={tab} onScroll={onScroll} className="hide-scrollbar h-full snap-y snap-mandatory overflow-y-auto">
-        {feed.map((item, i) => {
-          const key =
-            item.type === "nostr"
-              ? item.reel.id
-              : item.sponsored
-                ? `ad-${item.post.id}-${i}`
-                : item.post.id;
-          // Far-away reels are empty full-height slots so snapping still works.
-          if (Math.abs(i - active) > REEL_WINDOW) {
-            return <div key={key} className="h-full w-full snap-start snap-always bg-black" />;
-          }
-          return item.type === "nostr" ? (
-            <NostrReelItem key={key} reel={item.reel} profile={nostr.profiles.get(item.reel.pubkey)} />
-          ) : (
-            <ReelItem key={key} post={item.post} sponsored={item.sponsored} />
-          );
-        })}
+      <div key={tab} className="h-full">
+        <ReelList feed={feed} profiles={profiles} active={active} onActive={setActive} />
       </div>
     );
   }
@@ -230,7 +267,16 @@ export default function Reels() {
   );
 }
 
-function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }) {
+export function ReelItem({
+  post,
+  sponsored,
+  startAt,
+}: {
+  post: SocialPost;
+  sponsored?: boolean;
+  /** Begin at this time (seconds) — continuing a feed video that was tapped. */
+  startAt?: number;
+}) {
   const { t } = useTranslation();
   const decoded = decodeBody(post.body);
   const { publicKey } = useAuth();
@@ -251,7 +297,25 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
   const [burst, setBurst] = useState(false);
   const scrub = useScrubReveal();
   const [scrubbing, setScrubbing] = useState(false);
+  const [comments, setComments] = useState(false);
   const liked = stats?.liked ?? false;
+  // Continue where the tapped feed video was (applied once, when it loads).
+  const pendingStart = useRef(startAt);
+  const onVideoRef = (el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    const at = pendingStart.current;
+    if (!el || !at) return;
+    pendingStart.current = undefined;
+    const go = () => {
+      try {
+        el.currentTime = at;
+      } catch {
+        /* not seekable yet */
+      }
+    };
+    if (el.readyState >= 1) go();
+    else el.addEventListener("loadedmetadata", go, { once: true });
+  };
 
   // Attached qRougee sound (mixed over the muted video). See envelope SoundRef.
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -346,7 +410,7 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
         </span>
       )}
       <MediaVideo
-        onRef={(el) => (videoRef.current = el)}
+        onRef={onVideoRef}
         refUri={reel.cid}
         poster={reel.poster}
         className={cn(
@@ -421,7 +485,7 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
           <span className="text-xs font-semibold">{formatCount(stats?.likes ?? 0)}</span>
         </button>
         <button
-          onClick={() => navigate(`/p/${post.id}`)}
+          onClick={() => setComments(true)}
           className="flex flex-col items-center gap-1"
           aria-label="Comments"
         >
@@ -520,6 +584,20 @@ function ReelItem({ post, sponsored }: { post: SocialPost; sponsored?: boolean }
         clipEnd={reel.end}
         className="bottom-0"
       />
+
+      {comments && (
+        <CommentsSheet onClose={() => setComments(false)}>
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center">
+                <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
+              </div>
+            }
+          >
+            <PostComments postId={post.id} />
+          </Suspense>
+        </CommentsSheet>
+      )}
     </div>
   );
 }

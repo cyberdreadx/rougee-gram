@@ -64,6 +64,7 @@ import TranslateText from "./TranslateText";
 import { promoteEnabled, recordClick } from "@/lib/promote";
 import Caption from "./Caption";
 import FeedVideo from "./FeedVideo";
+import { openReelViewer } from "@/lib/reelViewer";
 import { Film, MapPin, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -284,6 +285,15 @@ export default function PostCard({
             onLike={() => like.mutate()}
             sound={media.audio}
             muxed={media.mx === 1}
+            onOpen={(rect, time, resume, snapshot) =>
+              openReelViewer({
+                item: { type: "rouge", post, sponsored: false },
+                rect,
+                startAt: time,
+                snapshot,
+                onClose: resume,
+              })
+            }
           />
         ) : isGatedRef(media.cid) ? (
           <GatedMedia
