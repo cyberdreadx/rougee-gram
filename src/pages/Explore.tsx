@@ -10,7 +10,12 @@ import ExploreGrid from "@/components/ExploreGrid";
 import FeedList from "@/components/FeedList";
 import WhoToFollow from "@/components/WhoToFollow";
 import UserRow from "@/components/UserRow";
-import { resolveAddress, handleFromAddress, shortAddress } from "@/lib/format";
+import { shortAddress } from "@/lib/format";
+import { useDebounced, usePostSearch, usePeopleSearch, nostrKeyFrom, queryWords, type NostrPerson } from "@/hooks/useSearch";
+import type { FeedPost } from "@/lib/nostrFeed";
+import { shortNpub } from "@/lib/nostrAuth";
+import { proxiedImage, onProxyError } from "@/lib/imageProxy";
+import { cn } from "@/lib/utils";
 
 export default function Explore() {
   const { t } = useTranslation();
@@ -87,51 +92,119 @@ export default function Explore() {
   );
 }
 
-function SearchResults({
-  query,
-  authors,
-}: {
-  query: string;
-  authors: string[];
-}) {
+type SearchTab = "top" | "latest" | "people" | "tags";
+
+/**
+ * X-style tabbed search. Top / Latest search public posts on Nostr (full-text
+ * search relays) plus RouGee posts — whole phrases, not just one word. People
+ * finds RouGee accounts and Nostr profiles; Tags shows the hashtag feed and
+ * related tags.
+ */
+function SearchResults({ query, authors }: { query: string; authors: string[] }) {
   const { t } = useTranslation();
-  const [dir, setDir] = useState<{ pubkey: string; address: string; handle: string }[]>([]);
-
+  const debounced = useDebounced(query.trim(), 350);
+  const isTagQuery = /^#/.test(query.trim());
+  const isPersonQuery =
+    /^@/.test(query.trim()) || /^rouge1[0-9a-z]{6,}$/i.test(query.trim()) || !!nostrKeyFrom(query);
+  const [tab, setTab] = useState<SearchTab>(isTagQuery ? "tags" : isPersonQuery ? "people" : "top");
+  // Jump to the obvious tab when the query's shape says so (#tag, @name, key).
   useEffect(() => {
-    let active = true;
-    Promise.all(
-      authors.map(async (pk) => {
-        const address = await resolveAddress(pk);
-        return { pubkey: pk, address, handle: handleFromAddress(address) };
-      }),
-    ).then((list) => active && setDir(list));
-    return () => {
-      active = false;
-    };
-  }, [authors]);
+    if (isTagQuery) setTab("tags");
+    else if (isPersonQuery) setTab("people");
+  }, [isTagQuery, isPersonQuery]);
 
-  const q = query.trim().toLowerCase();
-  const matches = dir.filter(
-    (d) => d.address.toLowerCase().includes(q) || d.handle.includes(q),
-  );
-  const looksLikeAddress = /^rouge1[0-9a-z]{6,}$/i.test(query.trim());
-  // A single tag-like word (optionally #-prefixed) → search it as a topic,
-  // debounced so we don't fire a relay query on every keystroke.
-  const rawTag = /^#?[\p{L}\p{N}_]{2,30}$/u.test(query.trim())
-    ? query.trim().toLowerCase().replace(/^#/, "")
-    : "";
-  const [tagSlug, setTagSlug] = useState("");
-  useEffect(() => {
-    const id = setTimeout(() => setTagSlug(rawTag), 300);
-    return () => clearTimeout(id);
-  }, [rawTag]);
-  const hash = useHashtagFeed(tagSlug, !!tagSlug);
+  const postsOn = tab === "top" || tab === "latest" || tab === "tags";
+  const posts = usePostSearch(isTagQuery ? "" : debounced, postsOn && !isPersonQuery);
+  const people = usePeopleSearch(debounced, authors, tab === "people" || tab === "top");
+
+  const tabs: { id: SearchTab; label: string }[] = [
+    { id: "top", label: t("search.top", "Top") },
+    { id: "latest", label: t("search.latest", "Latest") },
+    { id: "people", label: t("search.people", "People") },
+    { id: "tags", label: t("search.tags", "Tags") },
+  ];
 
   return (
-    <div className="space-y-4 p-4">
+    <div>
+      <div className="sticky top-[calc(var(--top-bar-h)+4.25rem)] z-10 px-3 pb-2 pt-3 md:top-[4.25rem]">
+        <div className="segmented">
+          {tabs.map((x) => (
+            <button
+              key={x.id}
+              onClick={() => setTab(x.id)}
+              className={cn("segment", tab === x.id && "segment-active")}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "top" && (
+        <div>
+          {people.rouge.length + people.nostr.length > 0 && (
+            <div className="space-y-3.5 border-b border-ink-border/60 px-4 pb-4 pt-2">
+              {people.rouge.slice(0, 3).map((pk) => (
+                <UserRow key={pk} pubkey={pk} />
+              ))}
+              {people.nostr.slice(0, Math.max(0, 3 - people.rouge.length)).map((p) => (
+                <NostrPersonRow key={p.pubkey} person={p} />
+              ))}
+              <button
+                onClick={() => setTab("people")}
+                className="text-sm font-medium text-rouge-400 hover:text-rouge-300"
+              >
+                {t("search.allPeople", "See all people")}
+              </button>
+            </div>
+          )}
+          <PostResults posts={posts.top} loading={posts.loading} query={debounced} />
+        </div>
+      )}
+
+      {tab === "latest" && <PostResults posts={posts.latest} loading={posts.loading} query={debounced} />}
+
+      {tab === "people" && <PeopleResults query={query} people={people} />}
+
+      {tab === "tags" && <TagResults query={debounced} related={posts.tags} />}
+    </div>
+  );
+}
+
+function PostResults({ posts, loading, query }: { posts: FeedPost[]; loading: boolean; query: string }) {
+  const { t } = useTranslation();
+  if (loading && posts.length === 0)
+    return (
+      <div className="py-10 text-center">
+        <Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-muted" />
+        <p className="mt-2 text-xs text-ink-muted">{t("search.searching", "Searching public posts…")}</p>
+      </div>
+    );
+  if (posts.length === 0)
+    return (
+      <p className="px-6 py-10 text-center text-sm text-ink-muted">
+        {t("search.noPosts", "No posts found for “{{query}}”.", { query })}
+      </p>
+    );
+  return <FeedList key={query} posts={posts} isLoading={false} />;
+}
+
+function PeopleResults({
+  query,
+  people,
+}: {
+  query: string;
+  people: { rouge: string[]; nostr: NostrPerson[]; loading: boolean };
+}) {
+  const { t } = useTranslation();
+  const raw = query.trim();
+  const looksLikeAddress = /^rouge1[0-9a-z]{6,}$/i.test(raw);
+  const empty = !looksLikeAddress && !people.loading && !people.rouge.length && !people.nostr.length;
+  return (
+    <div className="space-y-5 p-4">
       {looksLikeAddress && (
         <Link
-          to={`/u/${query.trim()}`}
+          to={`/u/${raw}`}
           className="flex items-center gap-3 rounded-xl border border-ink-border bg-ink-soft px-3 py-3 hover:bg-white/5"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-rouge-600/15 text-rouge-400">
@@ -139,35 +212,107 @@ function SearchResults({
           </div>
           <div className="min-w-0">
             <div className="text-sm font-semibold">{t("explore.openAccount")}</div>
-            <div className="truncate font-mono text-xs text-ink-muted">
-              {shortAddress(query.trim(), 16, 8)}
-            </div>
+            <div className="truncate font-mono text-xs text-ink-muted">{shortAddress(raw, 16, 8)}</div>
           </div>
         </Link>
       )}
+      {people.rouge.length > 0 && (
+        <section className="space-y-3.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            {t("search.onRougee", "On RouGee")}
+          </h3>
+          {people.rouge.map((pk) => (
+            <UserRow key={pk} pubkey={pk} />
+          ))}
+        </section>
+      )}
+      {people.nostr.length > 0 && (
+        <section className="space-y-3.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            {t("search.onNostr", "On Nostr")}
+          </h3>
+          {people.nostr.map((p) => (
+            <NostrPersonRow key={p.pubkey} person={p} />
+          ))}
+        </section>
+      )}
+      {people.loading && (
+        <div className="py-6 text-center">
+          <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
+        </div>
+      )}
+      {empty && (
+        <p className="py-10 text-center text-sm text-ink-muted">{t("explore.noPeople", { query: raw })}</p>
+      )}
+    </div>
+  );
+}
 
-      {matches.length > 0 && (
-        <div className="space-y-3.5">
-          {matches.map((m) => (
-            <UserRow key={m.pubkey} pubkey={m.pubkey} />
+function NostrPersonRow({ person }: { person: NostrPerson }) {
+  const [broken, setBroken] = useState(false);
+  const p = person.profile;
+  const name = p.name || shortNpub(person.pubkey);
+  return (
+    <Link to={`/nostr/${person.pubkey}`} className="flex items-center gap-3">
+      {p.picture && !broken ? (
+        <img
+          src={proxiedImage(p.picture, 40)}
+          alt=""
+          className="h-10 w-10 shrink-0 rounded-full bg-ink-soft object-cover"
+          loading="lazy"
+          onError={(e) => onProxyError(e.currentTarget, p.picture!) || setBroken(true)}
+        />
+      ) : (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-soft text-sm font-semibold">
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold">{name}</div>
+        <div className="truncate text-xs text-ink-muted">
+          {p.nip05 ? p.nip05.replace(/^_@/, "") : shortNpub(person.pubkey)}
+          {p.about ? ` · ${p.about}` : ""}
+        </div>
+      </div>
+      <span className="shrink-0 rounded-full bg-[#8e44ad]/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#c39bd3]">
+        Nostr
+      </span>
+    </Link>
+  );
+}
+
+function TagResults({ query, related }: { query: string; related: string[] }) {
+  const { t } = useTranslation();
+  const words = queryWords(query);
+  // One word (or #tag) → its feed; a phrase → its words as tags.
+  const main = words.length === 1 ? words[0] : words.length > 1 ? words.join("") : "";
+  const hash = useHashtagFeed(main, !!main);
+  const chips = [...new Set([...(words.length > 1 ? words : []), ...related])].filter((x) => x !== main).slice(0, 14);
+  return (
+    <div className="space-y-4 p-4">
+      {chips.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {chips.map((c) => (
+            <Link
+              key={c}
+              to={`/tag/${encodeURIComponent(c)}`}
+              className="flex items-center gap-1 rounded-full bg-ink-soft px-3 py-1.5 text-sm hover:bg-white/10"
+            >
+              <Hash className="h-3.5 w-3.5 text-rouge-400" />
+              {c}
+            </Link>
           ))}
         </div>
       )}
-
-      {!looksLikeAddress && matches.length === 0 && !tagSlug && (
-        <p className="py-10 text-center text-sm text-ink-muted">
-          {t("explore.noPeople", { query: query.trim() })}
-        </p>
-      )}
-      {tagSlug && (
+      {main && (
         <div>
           <Link
-            to={`/tag/${encodeURIComponent(tagSlug)}`}
+            to={`/tag/${encodeURIComponent(main)}`}
             className="mb-2 flex items-center justify-between hover:opacity-90"
           >
             <span className="flex items-center gap-1.5 text-sm font-semibold">
               <Hash className="h-4 w-4 text-rouge-400" />
-              {tagSlug}
+              {main}
             </span>
             {hash.posts.length > 0 && (
               <span className="text-xs font-medium text-ink-muted">
@@ -181,18 +326,14 @@ function SearchResults({
               <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
             </div>
           ) : hash.posts.length > 0 ? (
-            // Every result; FeedList mounts them in batches as you scroll.
             <div className="-mx-4">
-              <FeedList key={tagSlug} posts={hash.posts} isLoading={false} />
+              <FeedList key={main} posts={hash.posts} isLoading={false} />
             </div>
           ) : (
-            <p className="py-4 text-center text-xs text-ink-muted">
-              {t("explore.noTagPosts", { tag: tagSlug })}
-            </p>
+            <p className="py-4 text-center text-xs text-ink-muted">{t("explore.noTagPosts", { tag: main })}</p>
           )}
         </div>
       )}
-
     </div>
   );
 }
