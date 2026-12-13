@@ -1,0 +1,417 @@
+/**
+ * Minimal Bluesky (AT Protocol) client — just what RouGee needs, without the
+ * heavy official SDK:
+ * - public reads (feeds, threads) from the public AppView, no account needed;
+ * - "Connect Bluesky" with an app password (session kept on this device, per
+ *   RouGee account), auto-refreshing tokens;
+ * - like / repost / reply / post (text, links, hashtags, images) / follow.
+ */
+import { useSyncExternalStore } from "react";
+import { looksAdultText } from "./nostrReels";
+
+export const BSKY_PUBLIC = "https://public.api.bsky.app";
+const APPVIEW_PROXY = "did:web:api.bsky.app#bsky_appview";
+export const WHATS_HOT = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot";
+/** Bluesky's own video feed (needs a signed-in viewer). */
+export const THE_VIDS = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/thevids";
+
+/* ---------------- types (the subset we use) ---------------- */
+
+export interface BskyLabel {
+  val: string;
+  src?: string;
+  neg?: boolean;
+}
+export interface BskyAuthor {
+  did: string;
+  handle: string;
+  displayName?: string;
+  avatar?: string;
+  labels?: BskyLabel[];
+  viewer?: { following?: string; muted?: boolean; blocking?: string; blockedBy?: boolean };
+}
+export interface BskyPostView {
+  uri: string;
+  cid: string;
+  author: BskyAuthor;
+  record: { text?: string; createdAt?: string; reply?: unknown; langs?: string[] };
+  embed?: Record<string, unknown> & { $type?: string };
+  likeCount?: number;
+  replyCount?: number;
+  repostCount?: number;
+  quoteCount?: number;
+  indexedAt: string;
+  labels?: BskyLabel[];
+  viewer?: { like?: string; repost?: string };
+}
+export interface BskyFeedItem {
+  post: BskyPostView;
+  reason?: { $type?: string };
+  reply?: unknown;
+}
+export interface StrongRef {
+  uri: string;
+  cid: string;
+}
+
+/* ---------------- session store ---------------- */
+
+export interface BskySession {
+  did: string;
+  handle: string;
+  pds: string;
+  accessJwt: string;
+  refreshJwt: string;
+  displayName?: string;
+  avatar?: string;
+}
+
+const KEY = (owner: string) => `rougee:bsky:${owner}`;
+const listeners = new Set<() => void>();
+const cache = new Map<string, BskySession | null>();
+
+export function getBskySession(owner: string | null | undefined): BskySession | null {
+  if (!owner) return null;
+  if (cache.has(owner)) return cache.get(owner)!;
+  let s: BskySession | null = null;
+  try {
+    s = JSON.parse(localStorage.getItem(KEY(owner)) || "null");
+  } catch {
+    s = null;
+  }
+  cache.set(owner, s);
+  return s;
+}
+
+function saveSession(owner: string, s: BskySession | null) {
+  cache.set(owner, s);
+  try {
+    if (s) localStorage.setItem(KEY(owner), JSON.stringify(s));
+    else localStorage.removeItem(KEY(owner));
+  } catch {
+    /* private mode */
+  }
+  listeners.forEach((l) => l());
+}
+
+export function useBskySession(owner: string | null | undefined): BskySession | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => getBskySession(owner),
+    () => getBskySession(owner),
+  );
+}
+
+/* ---------------- identity → PDS ---------------- */
+
+async function json<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error((body as { message?: string }).message || `Bluesky error ${res.status}`) as Error & {
+      code?: string;
+      status?: number;
+    };
+    err.code = (body as { error?: string }).error;
+    err.status = res.status;
+    throw err;
+  }
+  return body as T;
+}
+
+/** Find the server (PDS) that hosts an account, from a handle or DID. */
+export async function resolvePds(identifier: string): Promise<string> {
+  let did = identifier.startsWith("did:") ? identifier : "";
+  if (!did) {
+    const r = await json<{ did: string }>(
+      await fetch(`${BSKY_PUBLIC}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(identifier)}`),
+    );
+    did = r.did;
+  }
+  const docUrl = did.startsWith("did:plc:")
+    ? `https://plc.directory/${did}`
+    : did.startsWith("did:web:")
+      ? `https://${did.slice(8)}/.well-known/did.json`
+      : null;
+  if (!docUrl) throw new Error("Unsupported account type");
+  const doc = await json<{ service?: { id: string; type: string; serviceEndpoint: string }[] }>(await fetch(docUrl));
+  const pds = doc.service?.find((s) => s.id === "#atproto_pds" || s.type === "AtprotoPersonalDataServer");
+  if (!pds) throw new Error("Couldn't find this account's server");
+  return pds.serviceEndpoint.replace(/\/$/, "");
+}
+
+/** Normalize what people type: "@name", "name" → "name.bsky.social". */
+export function normalizeHandle(input: string): string {
+  const h = input.trim().replace(/^@/, "").toLowerCase();
+  if (!h || h.includes("@") || h.startsWith("did:")) return h; // email / DID as-is
+  return h.includes(".") ? h : `${h}.bsky.social`;
+}
+
+/** Sign in with a handle (or email) + app password. */
+export async function connectBluesky(owner: string, identifier: string, appPassword: string): Promise<BskySession> {
+  const id = normalizeHandle(identifier);
+  let pds = "https://bsky.social";
+  if (!id.includes("@")) pds = await resolvePds(id).catch(() => pds);
+  let r: { did: string; handle: string; accessJwt: string; refreshJwt: string };
+  try {
+    r = await json(
+      await fetch(`${pds}/xrpc/com.atproto.server.createSession`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: id, password: appPassword.trim() }),
+      }),
+    );
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === "AuthFactorTokenRequired")
+      throw new Error("This account uses 2FA — create an app password and use that instead.");
+    if (code === "AuthenticationRequired" || (e as { status?: number }).status === 401)
+      throw new Error("Wrong handle or app password.");
+    throw e;
+  }
+  const s: BskySession = { did: r.did, handle: r.handle, pds, accessJwt: r.accessJwt, refreshJwt: r.refreshJwt };
+  try {
+    const p = await getProfile(r.did);
+    s.displayName = p.displayName;
+    s.avatar = p.avatar;
+  } catch {
+    /* profile is optional */
+  }
+  saveSession(owner, s);
+  return s;
+}
+
+export function disconnectBluesky(owner: string): void {
+  const s = getBskySession(owner);
+  saveSession(owner, null);
+  if (s)
+    void fetch(`${s.pds}/xrpc/com.atproto.server.deleteSession`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${s.refreshJwt}` },
+    }).catch(() => {});
+}
+
+/* ---------------- XRPC ---------------- */
+
+const refreshing = new Map<string, Promise<BskySession | null>>();
+async function refresh(owner: string, s: BskySession): Promise<BskySession | null> {
+  let p = refreshing.get(owner);
+  if (!p) {
+    p = (async () => {
+      try {
+        const r = await json<{ accessJwt: string; refreshJwt: string; handle: string }>(
+          await fetch(`${s.pds}/xrpc/com.atproto.server.refreshSession`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${s.refreshJwt}` },
+          }),
+        );
+        const next = { ...s, accessJwt: r.accessJwt, refreshJwt: r.refreshJwt, handle: r.handle };
+        saveSession(owner, next);
+        return next;
+      } catch (e) {
+        // Revoked app password / expired refresh token → signed out.
+        if ((e as { status?: number }).status === 400 || (e as { status?: number }).status === 401)
+          saveSession(owner, null);
+        return null;
+      } finally {
+        refreshing.delete(owner);
+      }
+    })();
+    refreshing.set(owner, p);
+  }
+  return p;
+}
+
+type Call = { params?: Record<string, string | number | undefined>; body?: unknown; raw?: Blob; type?: string };
+
+/** Authenticated call through the user's PDS (app.bsky.* is proxied to the AppView). */
+export async function xrpc<T>(owner: string, method: string, call: Call = {}): Promise<T> {
+  let s = getBskySession(owner);
+  if (!s) throw new Error("Connect Bluesky first");
+  const isProc = call.body !== undefined || call.raw !== undefined;
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(call.params ?? {})) if (v !== undefined) qs.set(k, String(v));
+  const go = (sess: BskySession) =>
+    fetch(`${sess.pds}/xrpc/${method}${qs.size ? `?${qs}` : ""}`, {
+      method: isProc ? "POST" : "GET",
+      headers: {
+        Authorization: `Bearer ${sess.accessJwt}`,
+        ...(method.startsWith("app.bsky.") ? { "atproto-proxy": APPVIEW_PROXY } : {}),
+        ...(call.raw ? { "Content-Type": call.type || call.raw.type } : isProc ? { "Content-Type": "application/json" } : {}),
+      },
+      body: call.raw ?? (isProc ? JSON.stringify(call.body) : undefined),
+    });
+  let res = await go(s);
+  if (res.status === 400 || res.status === 401) {
+    const peek = await res.clone().json().catch(() => ({}));
+    if ((peek as { error?: string }).error === "ExpiredToken" || res.status === 401) {
+      s = await refresh(owner, s);
+      if (!s) throw new Error("Your Bluesky session ended — connect again in Settings.");
+      res = await go(s);
+    }
+  }
+  return json<T>(res);
+}
+
+/** Public, unauthenticated read from the AppView. */
+async function pub<T>(method: string, params: Record<string, string | number | undefined>): Promise<T> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) qs.set(k, String(v));
+  return json<T>(await fetch(`${BSKY_PUBLIC}/xrpc/${method}?${qs}`));
+}
+
+/** Read as the connected viewer when there is one (gets like/repost state), else publicly. */
+export function read<T>(owner: string | null | undefined, method: string, params: Record<string, string | number | undefined>) {
+  return owner && getBskySession(owner) ? xrpc<T>(owner, method, { params }) : pub<T>(method, params);
+}
+
+/* ---------------- reads ---------------- */
+
+export const getProfile = (actor: string) => pub<BskyAuthor & { followersCount?: number }>("app.bsky.actor.getProfile", { actor });
+
+export function getFeed(owner: string | null | undefined, feed: string, limit = 50, cursor?: string) {
+  return read<{ feed: BskyFeedItem[]; cursor?: string }>(owner, "app.bsky.feed.getFeed", { feed, limit, cursor });
+}
+
+export interface ThreadNode {
+  $type?: string;
+  post?: BskyPostView;
+  replies?: ThreadNode[];
+}
+export function getThread(owner: string | null | undefined, uri: string, depth = 2) {
+  return read<{ thread: ThreadNode }>(owner, "app.bsky.feed.getPostThread", { uri, depth, parentHeight: 0 });
+}
+
+/* ---------------- writes ---------------- */
+
+const now = () => new Date().toISOString();
+const rkeyOf = (uri: string) => uri.split("/").pop() as string;
+
+async function createRecord(owner: string, collection: string, record: Record<string, unknown>) {
+  const s = getBskySession(owner);
+  if (!s) throw new Error("Connect Bluesky first");
+  return xrpc<StrongRef>(owner, "com.atproto.repo.createRecord", {
+    body: { repo: s.did, collection, record: { $type: collection, createdAt: now(), ...record } },
+  });
+}
+async function deleteRecord(owner: string, collection: string, uri: string) {
+  const s = getBskySession(owner);
+  if (!s) throw new Error("Connect Bluesky first");
+  await xrpc(owner, "com.atproto.repo.deleteRecord", { body: { repo: s.did, collection, rkey: rkeyOf(uri) } });
+}
+
+export const like = (owner: string, subject: StrongRef) => createRecord(owner, "app.bsky.feed.like", { subject });
+export const unlike = (owner: string, likeUri: string) => deleteRecord(owner, "app.bsky.feed.like", likeUri);
+export const repost = (owner: string, subject: StrongRef) => createRecord(owner, "app.bsky.feed.repost", { subject });
+export const unrepost = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.feed.repost", uri);
+export const follow = (owner: string, did: string) => createRecord(owner, "app.bsky.graph.follow", { subject: did });
+export const unfollow = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.graph.follow", uri);
+
+/** Report a post to Bluesky's moderation service. */
+export function reportPost(owner: string, post: StrongRef, reason = "") {
+  return xrpc(owner, "com.atproto.moderation.createReport", {
+    body: {
+      reasonType: "com.atproto.moderation.defs#reasonOther",
+      reason,
+      subject: { $type: "com.atproto.repo.strongRef", uri: post.uri, cid: post.cid },
+    },
+  });
+}
+
+/* ---- rich text: links + hashtags as facets (byte offsets, UTF-8) ---- */
+
+const enc = new TextEncoder();
+function facetsFor(text: string) {
+  const facets: unknown[] = [];
+  const add = (start: number, end: number, feature: Record<string, unknown>) => {
+    const byteStart = enc.encode(text.slice(0, start)).length;
+    const byteEnd = byteStart + enc.encode(text.slice(start, end)).length;
+    facets.push({ index: { byteStart, byteEnd }, features: [feature] });
+  };
+  for (const m of text.matchAll(/https?:\/\/[^\s<>()]+[^\s<>().,!?;:'"]/g))
+    add(m.index!, m.index! + m[0].length, { $type: "app.bsky.richtext.facet#link", uri: m[0] });
+  for (const m of text.matchAll(/(^|\s)#([\p{L}\p{N}_]{1,64})/gu)) {
+    const start = m.index! + m[1].length;
+    add(start, start + 1 + m[2].length, { $type: "app.bsky.richtext.facet#tag", tag: m[2] });
+  }
+  return facets.length ? facets : undefined;
+}
+
+type SegmenterCtor = new () => { segment(s: string): Iterable<{ segment: string }> };
+/** Split into user-perceived characters (emoji-safe); falls back to code points. */
+function graphemes(s: string): string[] {
+  const Seg = (Intl as unknown as { Segmenter?: SegmenterCtor }).Segmenter;
+  return Seg ? [...new Seg().segment(s)].map((x) => x.segment) : Array.from(s);
+}
+
+/** Bluesky's limit is 300 graphemes; trim with an ellipsis (and keep a link). */
+export function fitText(text: string, link?: string, max = 300): string {
+  const tail = link ? `\n\n${link}` : "";
+  if (graphemes(text + tail).length <= max) return text + tail;
+  const room = max - graphemes(tail).length - 1;
+  return graphemes(text).slice(0, Math.max(0, room)).join("").trimEnd() + "…" + tail;
+}
+
+export async function uploadBlob(owner: string, blob: Blob) {
+  const r = await xrpc<{ blob: unknown }>(owner, "com.atproto.repo.uploadBlob", { raw: blob });
+  return r.blob;
+}
+
+export interface NewPost {
+  text: string;
+  images?: { blob: Blob; alt?: string; width?: number; height?: number }[];
+  /** Link card (used for videos / when there are no images). */
+  external?: { uri: string; title: string; description?: string; thumb?: Blob };
+  reply?: { root: StrongRef; parent: StrongRef };
+}
+
+export async function createPost(owner: string, p: NewPost): Promise<StrongRef> {
+  let embed: Record<string, unknown> | undefined;
+  if (p.images?.length) {
+    const images = [];
+    for (const im of p.images.slice(0, 4)) {
+      images.push({
+        image: await uploadBlob(owner, im.blob),
+        alt: im.alt ?? "",
+        ...(im.width && im.height ? { aspectRatio: { width: im.width, height: im.height } } : {}),
+      });
+    }
+    embed = { $type: "app.bsky.embed.images", images };
+  } else if (p.external) {
+    embed = {
+      $type: "app.bsky.embed.external",
+      external: {
+        uri: p.external.uri,
+        title: p.external.title,
+        description: p.external.description ?? "",
+        ...(p.external.thumb ? { thumb: await uploadBlob(owner, p.external.thumb) } : {}),
+      },
+    };
+  }
+  return createRecord(owner, "app.bsky.feed.post", {
+    text: p.text,
+    facets: facetsFor(p.text),
+    ...(embed ? { embed } : {}),
+    ...(p.reply ? { reply: p.reply } : {}),
+  });
+}
+
+/* ---------------- content labels ---------------- */
+
+const ADULT = new Set(["porn", "sexual", "nudity", "graphic-media", "gore"]);
+/** "hidden" for takedown-style labels, "adult" for adult labels/text, else "ok". */
+export function classify(post: BskyPostView): "ok" | "adult" | "hidden" {
+  const labels = [...(post.labels ?? []), ...(post.author.labels ?? [])].filter((l) => !l.neg).map((l) => l.val);
+  if (labels.some((v) => v === "!hide" || v === "!takedown" || v === "spam")) return "hidden";
+  if (labels.some((v) => ADULT.has(v) || v === "!warn")) return "adult";
+  const text = `${post.record.text ?? ""}\n${post.author.displayName ?? ""}`;
+  return looksAdultText(text) ? "adult" : "ok";
+}
+
+/** bsky.app link for a post. */
+export function postUrl(post: { uri: string; author: { handle: string } } | { uri: string; handle: string }) {
+  const handle = "handle" in post ? post.handle : post.author.handle;
+  return `https://bsky.app/profile/${handle}/post/${rkeyOf(post.uri)}`;
+}

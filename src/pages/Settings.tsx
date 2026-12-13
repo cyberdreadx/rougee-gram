@@ -37,6 +37,7 @@ import {
 } from "@/lib/config";
 import { testPinataJwt, testCloudflareWorker, activeBackend, resolveMediaUrl, displayWidth } from "@/lib/media";
 import { getMirrorPref } from "@/lib/nostrMirror";
+import { BlueskySection, SensitiveContentSection } from "@/components/settings/BlueskySection";
 import { useMyProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { requestFaucet } from "@/lib/rouge";
 import { rc } from "@/lib/rouge";
@@ -118,11 +119,15 @@ export default function Settings() {
 
         <NostrIdentitySection address={address} />
 
+        <BlueskySection />
+
         <SecuritySection address={address} isExtensionWallet={isExtensionWallet} />
 
         <NotificationsSection />
 
         <SafetySection />
+
+        <SensitiveContentSection />
 
         <VerifySection publicKey={publicKey} balance={balance} />
 

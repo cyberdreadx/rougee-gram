@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { resolveMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
+const UA = typeof navigator === "undefined" ? "" : navigator.userAgent;
+/** Safari / iOS (incl. every iOS browser + Capacitor's WKWebView). */
+const APPLE_HLS =
+  /iPad|iPhone|iPod/.test(UA) ||
+  (/Macintosh/.test(UA) && /Safari\//.test(UA) && !/Chrome|Chromium|Edg\/|OPR\//.test(UA)) ||
+  (typeof navigator !== "undefined" && navigator.maxTouchPoints > 1 && /Macintosh/.test(UA));
+
 interface Props {
   refUri: string;
   poster?: string;
@@ -65,7 +72,10 @@ export default function MediaVideo({
   useEffect(() => {
     const el = elRef.current;
     if (!el || !videoUrl || !isHls) return;
-    if (el.canPlayType("application/vnd.apple.mpegurl")) {
+    // Native HLS only on Apple (Safari / iOS web views), where it's solid.
+    // Some Chromium builds also answer canPlayType("…mpegurl") yet fail to
+    // play the stream, so everywhere else hls.js drives it.
+    if (APPLE_HLS && el.canPlayType("application/vnd.apple.mpegurl")) {
       el.src = videoUrl;
       return;
     }

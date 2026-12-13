@@ -21,6 +21,8 @@ import {
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
 import { mirrorPostToNostr, getMirrorPref, setMirrorPref } from "@/lib/nostrMirror";
+import { mirrorPostToBluesky, getBskyMirrorPref, setBskyMirrorPref } from "@/lib/bskyMirror";
+import { useBskySession } from "@/lib/bsky";
 import { recordMentions, extractMentions } from "@/lib/mentions";
 import MentionCaption from "./MentionCaption";
 import { usePrefetchMentionCandidates } from "@/hooks/useMentionAutocomplete";
@@ -94,6 +96,8 @@ export default function CreatePostDialog({
   const { wallet, publicKey, isExtensionWallet, address } = useAuth();
   const myProfile = useMyProfile();
   const [mirror, setMirror] = useState(getMirrorPref());
+  const [mirrorBsky, setMirrorBsky] = useState(getBskyMirrorPref());
+  const bskySession = useBskySession(address || "anon");
   const { toast } = useToast();
   const client = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -714,6 +718,9 @@ export default function CreatePostDialog({
         rootId,
       ).catch(() => {});
     }
+    if (bskySession && mirrorBsky) {
+      mirrorPostToBluesky(address || "anon", parts.join("\n\n"), rootId).catch(() => {});
+    }
     toast(parts.length > 1 ? t("create.threadPosted") : t("create.posted"), "success");
     reset();
     onClose();
@@ -756,6 +763,9 @@ export default function CreatePostDialog({
         { name: myProfile?.name },
         createdId,
       ).catch(() => {});
+    }
+    if (!isAd && !isStory && bskySession && mirrorBsky) {
+      mirrorPostToBluesky(address || "anon", body, createdId).catch(() => toast("Couldn't share to Bluesky", "error"));
     }
 
     // A "dark post" ad lives on-chain but is hidden from the author's profile
@@ -1111,6 +1121,22 @@ export default function CreatePostDialog({
                 onChange={(e) => {
                   setMirror(e.target.checked);
                   setMirrorPref(e.target.checked);
+                }}
+                className="h-5 w-5 accent-rouge-600"
+              />
+            </label>
+          )}
+          {!isStory && !isAd && bskySession && (
+            <label className="mt-3 flex items-center justify-between gap-3 text-sm">
+              <span className="text-white">
+                Also post to Bluesky <span className="text-ink-muted">@{bskySession.handle}</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={mirrorBsky}
+                onChange={(e) => {
+                  setMirrorBsky(e.target.checked);
+                  setBskyMirrorPref(e.target.checked);
                 }}
                 className="h-5 w-5 accent-rouge-600"
               />

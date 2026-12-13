@@ -25,7 +25,7 @@ type Phase = "from" | "open" | "closing";
 export default function ReelViewerHost() {
   const open = useReelViewer();
   if (!open) return null;
-  return <Viewer key={open.item.type === "nostr" ? open.item.reel.id : open.item.post.id} open={open} />;
+  return <Viewer key={open.item.type === "rouge" ? open.item.post.id : open.item.reel.id} open={open} />;
 }
 
 function Viewer({ open }: { open: ReelOpen }) {

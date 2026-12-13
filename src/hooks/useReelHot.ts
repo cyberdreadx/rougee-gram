@@ -196,4 +196,19 @@ export function hotScore(
   return s * (0.6 + 0.8 * rand(id));
 }
 
+/**
+ * Merge per-network lists fairly. Each network is ranked by its own hot score
+ * first, then interleaved by rank (scaled by a weight), so a Bluesky reel with
+ * 5,000 likes doesn't bury a RouGee reel with 5 — the hottest of each network
+ * compete for the top slots.
+ */
+export function blendByNetwork<T>(groups: { items: { item: T; s: number }[]; weight: number }[]): T[] {
+  const all: { item: T; s: number; raw: number }[] = [];
+  for (const g of groups) {
+    const sorted = [...g.items].sort((a, b) => b.s - a.s);
+    sorted.forEach((x, rank) => all.push({ item: x.item, s: g.weight / (1 + rank / 3), raw: x.s }));
+  }
+  return all.sort((a, b) => b.s - a.s || b.raw - a.raw).map((x) => x.item);
+}
+
 export const postCreatedMs = (p: SocialPost) => toMs(p.created_at);
