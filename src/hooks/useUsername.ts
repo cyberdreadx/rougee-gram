@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { syncBskyHandle } from "@/lib/bskyAuto";
 import { useAuth } from "@/store/auth";
 import {
   reverseUsername,
@@ -32,7 +33,7 @@ export function useMyUsername() {
 }
 
 export function useRegisterUsername() {
-  const { wallet, publicKey, isExtensionWallet } = useAuth();
+  const { wallet, publicKey, isExtensionWallet, address } = useAuth();
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (name: string) => {
@@ -50,6 +51,7 @@ export function useRegisterUsername() {
     },
     onSuccess: (_res, name) => {
       indexUsername(name); // add to the @mention search directory immediately
+      syncBskyHandle(address || "anon", name).catch(() => {}); // @name.rougee.app on Bluesky
       client.invalidateQueries({ queryKey: usernameKey(publicKey) });
     },
   });

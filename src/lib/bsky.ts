@@ -64,6 +64,8 @@ export interface BskySession {
   refreshJwt: string;
   displayName?: string;
   avatar?: string;
+  /** Created automatically on RouGee's Bluesky server (vs. a connected account). */
+  auto?: boolean;
 }
 
 const KEY = (owner: string) => `rougee:bsky:${owner}`;
@@ -81,6 +83,11 @@ export function getBskySession(owner: string | null | undefined): BskySession | 
   }
   cache.set(owner, s);
   return s;
+}
+
+/** Store a session obtained elsewhere (auto-created accounts, src/lib/bskyAuto.ts). */
+export function adoptSession(owner: string, s: BskySession | null): void {
+  saveSession(owner, s);
 }
 
 function saveSession(owner: string, s: BskySession | null) {
@@ -308,6 +315,29 @@ export const repost = (owner: string, subject: StrongRef) => createRecord(owner,
 export const unrepost = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.feed.repost", uri);
 export const follow = (owner: string, did: string) => createRecord(owner, "app.bsky.graph.follow", { subject: did });
 export const unfollow = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.graph.follow", uri);
+
+/** Create or replace the account's profile (display name, bio, avatar). */
+export async function putProfile(
+  owner: string,
+  p: { displayName?: string; description?: string; avatar?: Blob },
+): Promise<void> {
+  const s = getBskySession(owner);
+  if (!s) throw new Error("Connect Bluesky first");
+  const record: Record<string, unknown> = { $type: "app.bsky.actor.profile" };
+  if (p.displayName) record.displayName = p.displayName.slice(0, 64);
+  if (p.description) record.description = p.description.slice(0, 256);
+  if (p.avatar) record.avatar = await uploadBlob(owner, p.avatar);
+  await xrpc(owner, "com.atproto.repo.putRecord", {
+    body: { repo: s.did, collection: "app.bsky.actor.profile", rkey: "self", record },
+  });
+}
+
+/** Change the account's handle (it must resolve to the account's DID). */
+export async function updateHandle(owner: string, handle: string): Promise<void> {
+  await xrpc(owner, "com.atproto.identity.updateHandle", { body: { handle } });
+  const s = getBskySession(owner);
+  if (s) saveSession(owner, { ...s, handle });
+}
 
 /** Report a post to Bluesky's moderation service. */
 export function reportPost(owner: string, post: StrongRef, reason = "") {

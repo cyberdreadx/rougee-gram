@@ -6,6 +6,7 @@ import { useAuth } from "@/store/auth";
 import { encodeProfile, PINNED_MAX, POST_BODY_LIMIT, type ProfileLink } from "@/lib/envelope";
 import { invalidateFeeds } from "./useSocial";
 import { mirrorProfileToNostr, getMirrorPref } from "@/lib/nostrMirror";
+import { syncBskyProfile } from "@/lib/bskyAuto";
 import * as write from "@/lib/write";
 
 export function useProfile(pubkey: string | undefined) {
@@ -96,6 +97,10 @@ export function useUpdateProfile() {
           bannerRef: update.bannerRef,
         }).catch(() => {});
       }
+      // …and the automatic Bluesky account's profile (no-op otherwise).
+      syncBskyProfile(address || "anon", { name: update.name, bio: update.bio, avatarRef: update.avatarRef }).catch(
+        () => {},
+      );
     },
   });
 }
