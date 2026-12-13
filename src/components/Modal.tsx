@@ -34,7 +34,7 @@ export default function Modal({
   // backdrop-blur/transform would otherwise trap `position: fixed`) still covers
   // the full viewport instead of being confined to the parent's box.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+    <div className="fixed inset-x-0 top-0 bottom-[var(--kb)] z-50 flex items-end justify-center transition-[bottom] duration-200 sm:items-center">
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
@@ -43,7 +43,7 @@ export default function Modal({
         className={cn(
           // iOS 26 sheet: floats inset from the screen edges with big concentric
           // corners and a grabber.
-          "glass relative z-10 mx-2 mb-[max(env(safe-area-inset-bottom),0.5rem)] max-h-[88dvh] w-[calc(100%-1rem)] animate-slide-up overflow-y-auto overscroll-contain rounded-4xl px-5 pb-5 pt-2 sm:mb-0 sm:max-h-[85vh] sm:w-full sm:animate-scale-in sm:pt-5",
+          "glass relative z-10 mx-2 mb-[max(env(safe-area-inset-bottom),0.5rem)] kb-fit w-[calc(100%-1rem)] animate-slide-up overflow-y-auto overscroll-contain rounded-4xl px-5 pb-5 pt-2 sm:mb-0 sm:max-h-[85vh] sm:w-full sm:animate-scale-in sm:pt-5",
           maxWidth,
         )}
       >

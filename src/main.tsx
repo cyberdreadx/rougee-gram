@@ -6,6 +6,7 @@ import App from "./App";
 import { AuthProvider } from "./store/auth";
 import { ToastProvider } from "./components/Toast";
 import BootIntro from "./components/BootIntro";
+import { initKeyboardInset } from "./lib/keyboard";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./i18n";
 import "./index.css";
@@ -38,6 +39,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+initKeyboardInset();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

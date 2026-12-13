@@ -21,6 +21,8 @@
     --nav-offset: var(--bottom-nav-h);
     /* Height of the mobile top bar; page sub-headers stick just below it. */
     --top-bar-h: calc(3.5rem + var(--safe-top));
+    /* On-screen keyboard height (src/lib/keyboard.ts), 0px when closed. */
+    --kb: 0px;
   }
 
   html,
@@ -265,6 +267,33 @@
       bottom: max(var(--safe-bottom), 0.5rem);
       left: calc(3.75rem + 0.5rem);
     }
+  }
+}
+
+/* ── On-screen keyboard: everything anchored to the bottom rides above it ── */
+@layer components {
+  /* Pad the page so a focused field can scroll above the keyboard. */
+  :root[data-kb-open] body {
+    padding-bottom: var(--kb);
+  }
+  /* Composers (comments, chat) sit right on top of the keyboard. */
+  :root[data-kb-open] .above-nav {
+    bottom: calc(var(--kb) + 0.5rem) !important;
+    left: 0 !important;
+    transition: bottom 250ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  /* The floating tab bar steps aside while typing. */
+  :root[data-kb-open] .mobile-tabbar {
+    transform: translateY(150%);
+    opacity: 0;
+  }
+  /* Bottom sheets / modals lift and shrink to the space that's left. */
+  .kb-lift {
+    bottom: var(--kb);
+    transition: bottom 250ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .kb-fit {
+    max-height: min(88dvh, calc(100dvh - var(--kb) - var(--safe-top) - 1rem));
   }
 }
 
