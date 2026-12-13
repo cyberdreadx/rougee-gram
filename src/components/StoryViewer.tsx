@@ -237,7 +237,7 @@ export default function StoryViewer({
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black">
       <div className="relative h-full w-full max-w-[440px] bg-black">
         {/* progress bars */}
-        <div className="absolute inset-x-0 top-0 z-20 flex gap-1 p-2">
+        <div className="absolute inset-x-0 top-0 z-20 flex gap-1 p-2 pt-[calc(var(--safe-top)+0.5rem)]">
           {group.stories.map((s, idx) => (
             <div key={s.id} className="h-0.5 flex-1 overflow-hidden rounded-full bg-white/30">
               <div
@@ -252,7 +252,7 @@ export default function StoryViewer({
         </div>
 
         {/* header */}
-        <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-3 pb-2 pt-5 text-white">
+        <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-3 pb-2 pt-[calc(var(--safe-top)+1.25rem)] text-white">
           <Avatar refUri={profile?.avatarRef} seed={group.pubkey} name={profile?.name} size={32} />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="truncate text-sm font-semibold">
