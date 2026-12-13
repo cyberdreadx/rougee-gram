@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { ReelList, useReelFeed, type FeedItem } from "@/pages/Reels";
 import type { ReelOpen } from "@/lib/reelViewer";
 
-const idOf = (x: FeedItem) => (x.type === "nostr" ? x.reel.id : x.post.id);
+const idOf = (x: FeedItem) => (x.type === "rouge" ? x.post.id : x.reel.id);
 
 /** The viewer's reels: the tapped video first, then the For you reels. */
 export default function ReelViewerFeed({
@@ -14,7 +14,7 @@ export default function ReelViewerFeed({
   active: number;
   onActive: (i: number) => void;
 }) {
-  const { feed, profiles } = useReelFeed("foryou");
+  const { feed, profiles } = useReelFeed("foryou", true, active);
   const items = useMemo(() => {
     const first = idOf(open.item);
     return [open.item, ...feed.filter((x) => idOf(x) !== first)];

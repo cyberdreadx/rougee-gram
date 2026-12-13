@@ -100,6 +100,11 @@ const UNSAFE_PHRASES =
   /(personal communication|private (?:content|videos?|chat)|link in (?:my )?bio|dm me|vip (?:content|access|link)|see more of me|side of me|late[- ]night fun|no filters, no limits|uncensored|spicy content)/i;
 const UNSAFE_EMOJI = /[🍑🍆💦🔞👅]/u;
 
+/** True if free text (a caption, a name/bio) reads as adult content. */
+export function looksAdultText(text: string): boolean {
+  return UNSAFE_WORDS.test(text) || UNSAFE_PHRASES.test(text) || UNSAFE_EMOJI.test(text);
+}
+
 /** True if the event (or its author's profile) looks adult, gory or spammy. */
 export function isUnsafe(e: Event, profile?: NostrProfile): boolean {
   if (e.tags.some((t) => t[0] === "content-warning")) return true;
