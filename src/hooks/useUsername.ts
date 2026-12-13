@@ -45,7 +45,7 @@ export function useRegisterUsername() {
         await requestFaucet(wallet);
         res = await registerUsername(writer, name);
       }
-      if (!res.success) throw new Error(res.error || "Couldn't claim that username.");
+      if (!res.success) throw new Error(friendlyError(res.error) || "Couldn't claim that username.");
       return res;
     },
     onSuccess: (_res, name) => {
@@ -69,4 +69,17 @@ export function useReleaseUsername() {
       client.invalidateQueries({ queryKey: usernameKey(publicKey) });
     },
   });
+}
+
+/** "POST /v2/names/register failed: 409 Conflict {"error":"Name taken"}" → "Name taken". */
+function friendlyError(raw: string | undefined): string | undefined {
+  if (!raw) return raw;
+  const json = raw.slice(raw.indexOf("{"));
+  try {
+    const msg = (JSON.parse(json) as { error?: string }).error;
+    if (msg) return msg;
+  } catch {
+    /* not JSON */
+  }
+  return raw.replace(/^(GET|POST)\s+\S+\s+failed:\s*/i, "");
 }
