@@ -334,7 +334,7 @@ export default function StoryViewer({
 
         {/* caption + engagement (higher z than the tap layer; own handlers) */}
         <div
-          className="absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 bg-gradient-to-t from-black/80 to-transparent px-3 pb-4 pt-8"
+          className="kb-lift absolute inset-x-0 z-30 flex flex-col gap-2 bg-gradient-to-t from-black/80 to-transparent px-3 pb-4 pt-8"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >

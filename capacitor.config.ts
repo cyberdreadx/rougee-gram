@@ -27,7 +27,9 @@ const config: CapacitorConfig = {
       showSpinner: false,
     },
     Keyboard: {
-      resize: "native",
+      // The app lifts its own bars/sheets above the keyboard (src/lib/keyboard.ts
+      // publishes the height as --kb), so the web view is not resized.
+      resize: "none",
     },
     PushNotifications: {
       // Show banners while the app is open too.

@@ -64,7 +64,7 @@ export default function CommentsSheet({
         onClick={close}
       />
       <div
-        className="glass absolute inset-x-0 bottom-0 mx-auto flex h-[72dvh] max-w-[620px] flex-col rounded-t-[1.75rem] border-b-0"
+        className="glass kb-lift absolute inset-x-0 mx-auto flex h-[min(72dvh,calc(100dvh-var(--kb)-var(--safe-top)-1rem))] max-w-[620px] flex-col rounded-t-[1.75rem] border-b-0"
         style={{
           transform: `translateY(${shown ? dragY : 100}${shown ? "px" : "%"})`,
           transition: drag.current ? "none" : "transform 320ms cubic-bezier(0.32,0.72,0,1)",

@@ -325,7 +325,7 @@ function MobileBottomNav() {
     // X / iOS 26 floating Liquid Glass tab bar. Scrolling down shrinks it into
     // one glass bubble (bottom-left) plus a floating "+"; scrolling up or
     // tapping the bubble opens it again.
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] md:hidden">
+    <nav className="mobile-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] transition-[transform,opacity] duration-300 ease-spring md:hidden">
       <div className="relative mx-auto h-[3.75rem] max-w-md">
         <div
           className={cn(
