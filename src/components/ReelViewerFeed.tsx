@@ -14,7 +14,7 @@ export default function ReelViewerFeed({
   active: number;
   onActive: (i: number) => void;
 }) {
-  const { feed, profiles } = useReelFeed("foryou");
+  const { feed, profiles } = useReelFeed("foryou", true, active);
   const items = useMemo(() => {
     const first = idOf(open.item);
     return [open.item, ...feed.filter((x) => idOf(x) !== first)];

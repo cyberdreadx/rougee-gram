@@ -40,6 +40,8 @@ import ViewCount from "@/components/ViewCount";
 import { useTrackView } from "@/hooks/useViews";
 import { hasViewed } from "@/lib/views";
 import { useNostrReels, type ReelsMode } from "@/hooks/useNostrReels";
+import { useNostrSocial } from "@/hooks/useNostrFeed";
+import { useReelEngagement, hotScore, postCreatedMs } from "@/hooks/useReelHot";
 import { loadNostrLists } from "@/lib/nostrSocial";
 import { toMs } from "@/lib/nostrFeed";
 import NostrReelItem from "@/components/NostrReelItem";
@@ -60,9 +62,6 @@ const isReel = (p: SocialPost): boolean => {
  *  preloads its whole video, so mounting every reel at once was very heavy. */
 const REEL_WINDOW = 2;
 
-/** Nostr reels placed after each RouGee reel. */
-const NOSTR_PER_ROUGE = 2;
-
 export type FeedItem =
   | { type: "rouge"; post: SocialPost; sponsored: boolean }
   | { type: "nostr"; reel: NostrReel; profile?: NostrProfile };
@@ -78,11 +77,11 @@ const readTab = (): ReelsMode => {
 
 /** The reels feed for a tab: RouGee reels (plus sponsored, For you only) mixed
  *  with Nostr reels. Shared by the Reels page and the full-screen viewer. */
-export function useReelFeed(tab: ReelsMode, enabled = true) {
+export function useReelFeed(tab: ReelsMode, enabled = true, active = 0) {
   const forYou = tab === "foryou";
   const global = useGlobalTimeline();
   const followingFeed = useFollowingFeed(enabled && !forYou);
-  const { address } = useAuth();
+  const { address, publicKey } = useAuth();
   const { data: sponsored } = useSponsoredPosts();
 
   // Your Nostr follows/mutes drive both tabs (Home loads these too, but Reels
@@ -95,26 +94,64 @@ export function useReelFeed(tab: ReelsMode, enabled = true) {
   const reels = ((source.data ?? []) as SocialPost[]).filter(isReel);
   const nostr = useNostrReels(tab);
 
+  // For you: hottest first — likes, comments, reposts and views, decayed by
+  // age, with a per-session random mix (see hotScore).
+  const engagement = useReelEngagement(reels, nostr.reels, enabled && forYou);
+  const { follows } = useNostrSocial();
+  const rankReady = !forYou || engagement.isFetched || engagement.isError || (!reels.length && !nostr.reels.length);
+  // Once shown, the order is kept for this visit; reels that load later are
+  // ranked among themselves and added after (nothing reshuffles mid-scroll).
+  const [frozen] = useState(() => new Map<ReelsMode, string[]>());
+
   const feed: FeedItem[] = [];
   if (forYou) {
-    // Sponsored reels (boosted reel posts not already organically present).
+    const eng = engagement.data;
+    const scored = [
+      ...reels.map((post) => ({
+        item: { type: "rouge", post, sponsored: false } as FeedItem,
+        s: hotScore(post.id, postCreatedMs(post), eng?.get(post.id), { rouge: true, viewer: publicKey }),
+      })),
+      ...nostr.reels.map((reel) => ({
+        item: { type: "nostr", reel } as FeedItem,
+        s: hotScore(reel.id, reel.created_at * 1000, eng?.get(reel.id), {
+          pubkey: reel.pubkey,
+          tags: reel.hashtags,
+          follows,
+          viewer: publicKey,
+        }),
+      })),
+    ].sort((a, b) => b.s - a.s);
+
+    const order = frozen.get(tab) ?? [];
+    const byId = new Map(scored.map((x) => [feedItemId(x.item), x.item]));
+    const ranked: FeedItem[] = [];
+    for (const id of order) {
+      const it = byId.get(id);
+      if (it) ranked.push(it);
+    }
+    const inOrder = new Set(order);
+    for (const x of scored) if (!inOrder.has(feedItemId(x.item))) ranked.push(x.item);
+    // Lock the reel you're on and the next one (already buffering); later
+    // slots stay open so hot Nostr reels that arrive a few seconds after the
+    // RouGee ones still rank in. Everything locks once Nostr has loaded.
+    if (rankReady && ranked.length) {
+      const all = !nostr.isLoading && !source.isLoading;
+      const n = all ? ranked.length : Math.min(active + 2, ranked.length);
+      if (order.length < n) frozen.set(tab, ranked.slice(0, n).map(feedItemId));
+    }
+
+    // Sponsored reels (boosted reel posts not already organically present):
+    // one after every 4th reel, as before.
     const sponsoredReels = (sponsored ?? [])
       .filter(isReel)
       .filter((p) => !reels.some((r) => r.id === p.id));
-    // RouGee reels lead; after each one, NOSTR_PER_ROUGE Nostr reels; leftovers
-    // follow. One sponsored reel after every 4th RouGee reel, as before.
-    let s = 0;
-    let n = 0;
-    reels.forEach((post, i) => {
-      feed.push({ type: "rouge", post, sponsored: false });
-      if (s < sponsoredReels.length && (i + 1) % 4 === 0) {
-        feed.push({ type: "rouge", post: sponsoredReels[s++], sponsored: true });
-      }
-      for (let k = 0; k < NOSTR_PER_ROUGE && n < nostr.reels.length; k++) {
-        feed.push({ type: "nostr", reel: nostr.reels[n++] });
+    let sp = 0;
+    ranked.forEach((it, i) => {
+      feed.push(it);
+      if (sp < sponsoredReels.length && (i + 1) % 4 === 0) {
+        feed.push({ type: "rouge", post: sponsoredReels[sp++], sponsored: true });
       }
     });
-    while (n < nostr.reels.length) feed.push({ type: "nostr", reel: nostr.reels[n++] });
   } else {
     // Following: both follow graphs, newest first, no ads.
     const items: { at: number; item: FeedItem }[] = [
@@ -125,7 +162,9 @@ export function useReelFeed(tab: ReelsMode, enabled = true) {
     for (const x of items) feed.push(x.item);
   }
 
-  const freshLoading = source.isLoading || (feed.length === 0 && nostr.isLoading);
+  // For you waits (≤ ~2s) for the counts, so the first reel is a hot one.
+  const freshLoading =
+    source.isLoading || (feed.length === 0 && nostr.isLoading) || (feed.length > 0 && !rankReady);
 
   // Instant open: reels saved from the last visit (ones you hadn't watched
   // yet) play right away while the fresh feed loads, then the fresh feed
@@ -281,7 +320,7 @@ export default function Reels() {
   const forYou = tab === "foryou";
   const [active, setActive] = useState(0);
   const { open } = useCreatePost();
-  const { feed, loading, profiles } = useReelFeed(tab);
+  const { feed, loading, profiles } = useReelFeed(tab, true, active);
 
   const tabs = (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-3">

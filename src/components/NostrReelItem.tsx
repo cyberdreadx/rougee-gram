@@ -10,7 +10,9 @@ import { useActed } from "@/hooks/useNostrFeed";
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
 import { resolveMediaUrl } from "@/lib/media";
-import { shortAddress } from "@/lib/format";
+import { formatCount, shortAddress } from "@/lib/format";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNostrReelStats, nostrStatsKey, type NostrCounts } from "@/hooks/useReelHot";
 import { useTapGestures } from "@/hooks/useTapGestures";
 import { useFeedMuted } from "@/lib/mute";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
@@ -41,6 +43,13 @@ export default function NostrReelItem({
   const { address, publicKey } = useAuth();
   const myProfile = useMyProfile();
   const acted = useActed()[reel.id];
+  const { data: stats } = useNostrReelStats(reel);
+  const qc = useQueryClient();
+  // Your own like / repost shows right away; a later refetch includes it.
+  const bump = (field: "likes" | "reposts") =>
+    qc.setQueryData<NostrCounts>(nostrStatsKey(reel.id), (c) =>
+      c ? { ...c, [field]: c[field] + 1 } : c,
+    );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useTrackView(videoRef, reel.id);
@@ -93,6 +102,7 @@ export default function NostrReelItem({
   const like = async () => {
     if (acted?.liked) return;
     markActed(reel.id, "liked");
+    bump("likes");
     recordTaste(publicKey, {
       author: reel.pubkey,
       tags: [...reel.hashtags, ...tagsFromText(reel.caption)],
@@ -109,6 +119,7 @@ export default function NostrReelItem({
   const repost = async () => {
     if (acted?.reposted) return;
     markActed(reel.id, "reposted");
+    bump("reposts");
     try {
       await publishEvent(owner, buildRepost(note), await meta());
     } catch (e) {
@@ -236,6 +247,7 @@ export default function NostrReelItem({
       >
         <button onClick={() => void like()} className="flex flex-col items-center gap-1" aria-label="Like">
           <Heart className={cn("h-8 w-8 drop-shadow", acted?.liked && "fill-rouge-500 text-rouge-500")} />
+          <span className="text-xs font-semibold">{formatCount(stats?.likes ?? 0)}</span>
         </button>
         <button
           onClick={() => setComments(true)}
@@ -243,9 +255,11 @@ export default function NostrReelItem({
           aria-label="Comments"
         >
           <MessageCircle className="h-8 w-8 drop-shadow" />
+          <span className="text-xs font-semibold">{formatCount(stats?.replies ?? 0)}</span>
         </button>
         <button onClick={() => void repost()} className="flex flex-col items-center gap-1" aria-label="Repost">
           <Repeat2 className={cn("h-8 w-8 drop-shadow", acted?.reposted && "text-emerald-400")} />
+          <span className="text-xs font-semibold">{formatCount(stats?.reposts ?? 0)}</span>
         </button>
         <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center gap-1" aria-label="More">
           <MoreHorizontal className="h-8 w-8 drop-shadow" />
