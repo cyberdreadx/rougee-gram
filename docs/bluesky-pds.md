@@ -23,20 +23,21 @@ Workers, because the PDS needs a disk and a long-running process.
 
 ## 2. DNS (Cloudflare → rougee.app)
 
-| Type | Name  | Value          | Proxy                   |
-|------|-------|----------------|-------------------------|
-| A    | `pds` | your server IP | **DNS only** (grey cloud) |
-| A    | `*`   | your server IP | **DNS only** (grey cloud) |
+| Type | Name  | Value          | Proxy                       |
+|------|-------|----------------|-----------------------------|
+| A    | `pds` | your server IP | **DNS only** (grey cloud)   |
+| AAAA | `*`   | `100::`        | **Proxied** (orange cloud)  |
 
-The wildcard is what makes `anyname.rougee.app` resolve to the PDS, which is how Bluesky
-checks handles. Explicit records such as `music`, `www` and the root stay as they are,
-because explicit records always win over the wildcard.
-
-> Prefer not to use a wildcard on rougee.app? Use handles like `name.pds.rougee.app`
-> instead. Point only `pds` and `*.pds` at the server, keep the installer's defaults, and
-> set `HANDLE_DOMAIN = "pds.rougee.app"` in `workers/bsky-provision/wrangler.toml` and
-> `VITE_BSKY_HANDLE_DOMAIN` in `netlify.toml`. You can then skip the Caddy and handle-domain
-> edits in step 3.
+- `pds` is the server itself. It is grey so the PDS gets its own certificate.
+- `*` makes every `name.rougee.app` answer at Cloudflare, where the `rougee-bsky-handles`
+  worker (step 4) tells Bluesky which account owns the handle. `100::` is a placeholder
+  address meaning "no server behind this", because the worker answers everything that matters.
+- Cloudflare's free certificate already covers `*.rougee.app`, so no certificate is issued
+  per user. Pointing the wildcard at the PDS instead would need one Let's Encrypt
+  certificate per handle, and Let's Encrypt allows only about 50 per week for rougee.app,
+  shared with the main site.
+- Explicit records such as `music`, `www`, `media` and the root keep working, because an
+  explicit record always wins over the wildcard.
 
 ## 3. Install the PDS (on the server)
 
@@ -52,15 +53,9 @@ sudo nano /pds/pds.env
 #   PDS_SERVICE_HANDLE_DOMAINS=.rougee.app
 #   (leave PDS_INVITE_REQUIRED unset or true — the worker mints invites)
 
-sudo nano /pds/caddy/etc/caddy/Caddyfile
-#   add  *.rougee.app  next to *.pds.rougee.app in the site address line, e.g.
-#   *.pds.rougee.app, *.rougee.app, pds.rougee.app {
-#       tls { on_demand }
-#       reverse_proxy http://localhost:3000
-#   }
-
 sudo systemctl restart pds
 ```
+Leave the Caddyfile as the installer wrote it: handle checks go to the worker, not the server.
 
 Check it: `curl https://pds.rougee.app/xrpc/_health` should return a version.
 
@@ -69,7 +64,17 @@ Then ask Bluesky's network to start picking up the server:
 sudo pdsadmin request-crawl
 ```
 
-## 4. Deploy the provisioning worker
+## 4. Deploy the workers
+
+First the handle worker. It needs no secrets:
+```bash
+npx wrangler deploy --config workers/bsky-handles/wrangler.toml
+```
+Check it with a handle that exists on the PDS, for example after the first sign-up.
+The command should print a `did:plc:…`:
+`curl https://<name>.rougee.app/.well-known/atproto-did`
+
+Then the provisioning worker.
 
 The admin password is in `/pds/pds.env` on the server (`PDS_ADMIN_PASSWORD=…`).
 **Put it only into the wrangler secret — never into chat, git or netlify.toml.**

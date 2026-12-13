@@ -1,0 +1,20 @@
+# Cloudflare Worker: answers Bluesky's handle check for name.rougee.app.
+#
+# Bluesky verifies a handle by fetching https://<handle>/.well-known/atproto-did.
+# Instead of pointing *.rougee.app at the PDS (which needs one Let's Encrypt
+# certificate per user and runs into the 50-per-week limit), this Worker answers
+# that request at Cloudflare's edge, covered by Cloudflare's free *.rougee.app
+# certificate, by asking the PDS which account owns the handle.
+#
+# Needs a proxied (orange cloud) wildcard DNS record — see docs/bluesky-pds.md:
+#   AAAA  *  100::  (Proxied)
+# Deploy: npx wrangler deploy --config workers/bsky-handles/wrangler.toml
+name = "rougee-bsky-handles"
+main = "src/index.ts"
+compatibility_date = "2024-11-06"
+
+routes = [{ pattern = "*.rougee.app/.well-known/atproto-did", zone_name = "rougee.app" }]
+
+[vars]
+PDS_URL = "https://pds.rougee.app"
+HANDLE_DOMAIN = "rougee.app"
