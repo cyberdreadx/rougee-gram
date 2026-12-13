@@ -139,6 +139,7 @@ export default function CreatePostDialog({
   };
   usePrefetchMentionCandidates(); // warm @mention suggestions from who you follow
   const [hideLikes, setHideLikes] = useState(false);
+  const [hideExplore, setHideExplore] = useState(false);
   const [noComments, setNoComments] = useState(false);
   const [noMediaComments, setNoMediaComments] = useState(false);
   const [location, setLocation] = useState("");
@@ -299,6 +300,7 @@ export default function CreatePostDialog({
     setCaption("");
     setStoryTags([]);
     setHideLikes(false);
+    setHideExplore(false);
     setNoComments(false);
     setIsAd(false);
     setGated(false);
@@ -357,6 +359,7 @@ export default function CreatePostDialog({
       h: img.height,
       cap: caption.trim() || undefined,
       hl: hideLikes || undefined,
+      nx: hideExplore || undefined,
       nc: noComments || undefined,
       nmc: noMediaComments || undefined,
       loc: location.trim() || undefined,
@@ -399,6 +402,7 @@ export default function CreatePostDialog({
         h,
         cap: caption.trim() || undefined,
         hl: hideLikes || undefined,
+        nx: hideExplore || undefined,
         nc: noComments || undefined,
         nmc: noMediaComments || undefined,
         loc: location.trim() || undefined,
@@ -445,6 +449,7 @@ export default function CreatePostDialog({
             crop: crop916 ? "9:16" : undefined,
             cap: caption.trim() || undefined,
             hl: hideLikes || undefined,
+            nx: hideExplore || undefined,
             nc: noComments || undefined,
             nmc: noMediaComments || undefined,
             loc: location.trim() || undefined,
@@ -494,6 +499,7 @@ export default function CreatePostDialog({
           crop: crop916 ? "9:16" : undefined,
           cap: caption.trim() || undefined,
           hl: hideLikes || undefined,
+          nx: hideExplore || undefined,
           nc: noComments || undefined,
           nmc: noMediaComments || undefined,
           loc: location.trim() || undefined,
@@ -537,6 +543,7 @@ export default function CreatePostDialog({
       crop: crop916 ? "9:16" : undefined,
       cap: caption.trim() || undefined,
       hl: hideLikes || undefined,
+      nx: hideExplore || undefined,
       nc: noComments || undefined,
       nmc: noMediaComments || undefined,
       loc: location.trim() || undefined,
@@ -621,6 +628,7 @@ export default function CreatePostDialog({
         items,
         cap: caption.trim() || undefined,
         hl: hideLikes || undefined,
+        nx: hideExplore || undefined,
         nc: noComments || undefined,
         nmc: noMediaComments || undefined,
         loc: location.trim() || undefined,
@@ -1303,6 +1311,16 @@ export default function CreatePostDialog({
               </button>
               {showAdvanced && (
                 <div className="border-t border-ink-border/60 px-1 pb-1">
+                  <OptionToggle
+                    label={t("create.hideFromExplore", "Hide from Explore")}
+                    desc={t(
+                      "create.descHideFromExplore",
+                      "Still on your profile, in followers' feeds and Reels — just not in Explore.",
+                    )}
+                    checked={hideExplore}
+                    onChange={setHideExplore}
+                    disabled={busy}
+                  />
                   <OptionToggle
                     label={t("create.hideLikes")}
                     desc={t("create.descHideLikes")}

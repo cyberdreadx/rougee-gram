@@ -3,7 +3,7 @@ import { sealNostrKey } from "@/lib/nostrVault";
 import { getSigner } from "@/lib/nostrAuth";
 import { getProfile, invalidateProfile, savedProfile, type Profile } from "@/lib/profile";
 import { useAuth } from "@/store/auth";
-import { encodeProfile, PINNED_MAX, POST_BODY_LIMIT, type ProfileLink } from "@/lib/envelope";
+import { encodeProfile, EXPLORE_HIDDEN_MAX, PINNED_MAX, POST_BODY_LIMIT, type ProfileLink } from "@/lib/envelope";
 import { invalidateFeeds } from "./useSocial";
 import { mirrorProfileToNostr, getMirrorPref } from "@/lib/nostrMirror";
 import * as write from "@/lib/write";
@@ -43,6 +43,10 @@ export interface ProfileUpdate {
   pins?: string[];
   /** Monthly subscription price in XRGE (0 disables creator subscriptions). */
   subPrice?: number;
+  /** Keep all posts out of Explore. Omitted = keep the current setting. */
+  noExplore?: boolean;
+  /** Post ids kept out of Explore. Omitted = keep the current list. */
+  exploreHidden?: string[];
 }
 
 /** Publishes a `profile`-type post that becomes the user's current profile. */
@@ -62,7 +66,15 @@ export function useUpdateProfile() {
       const nk = np
         ? await sealNostrKey(address || "anon", { wallet, isExtensionWallet })
         : undefined;
+      // Explore visibility rides along every profile edit: keep the current
+      // values unless this update changes them.
+      const cur =
+        update.noExplore === undefined || update.exploreHidden === undefined
+          ? (client.getQueryData<Profile>(["profile", publicKey]) ?? (await getProfile(publicKey).catch(() => undefined)))
+          : undefined;
       const fields = {
+        nx: update.noExplore ?? cur?.noExplore ?? false,
+        hx: (update.exploreHidden ?? cur?.exploreHidden ?? []).slice(0, EXPLORE_HIDDEN_MAX),
         np,
         nk,
         name: update.name.trim() || undefined,
@@ -76,7 +88,12 @@ export function useUpdateProfile() {
         sub: update.subPrice && update.subPrice > 0 ? update.subPrice : undefined,
       };
       let body = encodeProfile(fields);
-      // Never let the backup push the profile over the on-chain size limit.
+      // Over the on-chain size limit: shorten the hidden-from-Explore list
+      // (oldest first) before ever dropping the Nostr key backup.
+      while (body.length > POST_BODY_LIMIT && fields.hx.length) {
+        fields.hx = fields.hx.slice(0, -1);
+        body = encodeProfile(fields);
+      }
       if (body.length > POST_BODY_LIMIT && fields.nk) body = encodeProfile({ ...fields, nk: undefined });
       const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
       if (!res.success) throw new Error(res.error || "Failed to save profile");
@@ -140,5 +157,49 @@ export function usePinPost() {
       if (!pins.includes(postId)) return;
       await save(pins.filter((id) => id !== postId));
     },
+  };
+}
+
+/**
+ * Explore visibility for your own posts: hide everything (account switch) or
+ * individual posts. Stored in the profile, so every viewer's app respects it.
+ */
+export function useExploreVisibility() {
+  const me = useMyProfile();
+  const update = useUpdateProfile();
+  const hidden = me?.exploreHidden ?? [];
+
+  const save = async (patch: { noExplore?: boolean; exploreHidden?: string[] }) => {
+    if (!me) throw new Error("Your profile isn't loaded yet — try again in a moment.");
+    await update.mutateAsync({
+      name: me.name,
+      bio: me.bio,
+      avatarRef: me.avatarRef,
+      bannerRef: me.bannerRef,
+      bannerPos: me.bannerPos,
+      links: me.links,
+      vfy: me.vfy,
+      pins: me.pins,
+      subPrice: me.subPrice,
+      noExplore: patch.noExplore ?? me.noExplore,
+      exploreHidden: patch.exploreHidden ?? hidden,
+    });
+  };
+
+  return {
+    loaded: !!me,
+    busy: update.isPending,
+    noExplore: me?.noExplore ?? false,
+    setNoExplore: (on: boolean) => save({ noExplore: on }),
+    isHidden: (postId: string) => hidden.includes(postId),
+    hide: async (postId: string) => {
+      if (hidden.includes(postId)) return;
+      if (hidden.length >= EXPLORE_HIDDEN_MAX)
+        throw new Error(
+          `You can hide up to ${EXPLORE_HIDDEN_MAX} posts one by one — or turn on "Hide my posts from Explore" in Settings.`,
+        );
+      await save({ exploreHidden: [postId, ...hidden] });
+    },
+    unhide: (postId: string) => save({ exploreHidden: hidden.filter((id) => id !== postId) }),
   };
 }
