@@ -3,6 +3,8 @@ import { rc } from "./rouge";
 import * as ext from "./extensionSigner";
 import type { Writer } from "./write";
 import { indexUsername } from "./directory";
+import { deriveKemKeypair } from "./pqc";
+import { resolveAddress } from "./format";
 
 /**
  * On-chain usernames (@handles) via RougeChain's native name registry — a
@@ -61,12 +63,58 @@ export async function isUsernameAvailable(name: string): Promise<boolean> {
   return (await resolveUsername(name)) === null;
 }
 
-/** Claim a @handle for the signed-in wallet. */
-export function registerUsername(w: Writer, name: string): Promise<ApiResponse> {
+/**
+ * Add the wallet to the node's wallet directory. The name registry only
+ * accepts wallets listed there ("Wallet not registered"), and new accounts
+ * only got listed when they first opened Messages.
+ */
+async function registerWalletDirectory(w: Writer): Promise<void> {
+  const address = await resolveAddress(w.publicKey);
+  const encryptionPublicKey = w.isExtensionWallet
+    ? await ext.getEncryptionPublicKey().catch(() => "")
+    : (await deriveKemKeypair(w.wallet!)).publicKeyHex;
+  const opts = {
+    id: w.publicKey,
+    displayName: address.slice(0, 16),
+    signingPublicKey: w.publicKey,
+    encryptionPublicKey,
+    discoverable: true,
+  };
+  const res = w.isExtensionWallet
+    ? await ext.messengerRegister(w.publicKey, opts)
+    : await rc().messenger.registerWallet(w.wallet!, opts);
+  if (!res.success) throw new Error(res.error || "Couldn't register your wallet.");
+  // Messages' own one-time registration can skip it now.
+  try {
+    localStorage.setItem(
+      `rougee-gram:msg-reg:${w.publicKey.slice(0, 24)}:${encryptionPublicKey.slice(0, 12)}`,
+      "1",
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+const notRegistered = (x: unknown) =>
+  /wallet not registered/i.test(
+    x instanceof Error ? x.message : String((x as ApiResponse | undefined)?.error ?? ""),
+  );
+
+/** Claim a @handle for the signed-in wallet (registering the wallet first if the node needs it). */
+export async function registerUsername(w: Writer, name: string): Promise<ApiResponse> {
   const n = normalizeUsername(name);
-  return w.isExtensionWallet
-    ? ext.registerName(w.publicKey, n)
-    : rc().mail.registerName(w.wallet!, n, w.publicKey);
+  const attempt = () =>
+    w.isExtensionWallet
+      ? ext.registerName(w.publicKey, n)
+      : rc().mail.registerName(w.wallet!, n, w.publicKey);
+  try {
+    const res = await attempt();
+    if (res.success || !notRegistered(res)) return res;
+  } catch (e) {
+    if (!notRegistered(e)) throw e;
+  }
+  await registerWalletDirectory(w);
+  return attempt();
 }
 
 /** Release a @handle you own. */
