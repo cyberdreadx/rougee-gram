@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { setReelViewerEnabled } from "@/lib/reelViewer";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, Heart, MessageCircle, UserPlus } from "lucide-react";
@@ -44,6 +45,11 @@ export default function GuestFeed({
 }) {
   const { t } = useTranslation();
   const [asked, setAsked] = useState(false);
+  // No full-screen viewer here — a tap on a video shows its scrub bar.
+  useEffect(() => {
+    setReelViewerEnabled(false);
+    return () => setReelViewerEnabled(true);
+  }, []);
   const accounts = getConfig().peekAccounts;
   const curated = accounts.length > 0;
 
