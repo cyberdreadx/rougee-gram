@@ -8,6 +8,7 @@ import type { SoundRef } from "@/lib/envelope";
 import MediaVideo from "./MediaVideo";
 import TrackTip from "./TrackTip";
 import { cn } from "@/lib/utils";
+import { reelViewerEnabled } from "@/lib/reelViewer";
 import ViewCount from "./ViewCount";
 import { useTrackView } from "@/hooks/useViews";
 import VideoScrubber, { useScrubReveal } from "@/components/VideoScrubber";
@@ -106,7 +107,7 @@ export default function FeedVideo({
   const gestures = useTapGestures({
     onSingleTap: () => {
       const v = videoRef.current;
-      if (onOpen && containerRef.current) {
+      if (onOpen && reelViewerEnabled() && containerRef.current) {
         v?.pause();
         onOpen(
           containerRef.current.getBoundingClientRect(),

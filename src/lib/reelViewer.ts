@@ -19,6 +19,13 @@ export interface ReelOpen {
 }
 
 let current: ReelOpen | null = null;
+// Off where no viewer is mounted (the signed-out peek): videos then keep the
+// inline tap-to-scrub behaviour instead of pausing into nothing.
+let enabled = true;
+export const reelViewerEnabled = () => enabled;
+export function setReelViewerEnabled(on: boolean): void {
+  enabled = on;
+}
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
