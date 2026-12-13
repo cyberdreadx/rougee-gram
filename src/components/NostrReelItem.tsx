@@ -212,7 +212,7 @@ export default function NostrReelItem({
         />
       )}
 
-      <span className="pointer-events-none absolute left-3 top-3 z-10 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-purple-200 backdrop-blur">
+      <span className="pointer-events-none absolute left-3 top-[calc(var(--reel-top,0px)+0.75rem)] z-10 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-purple-200 backdrop-blur">
         Nostr
       </span>
 
@@ -232,7 +232,7 @@ export default function NostrReelItem({
 
       <button
         onClick={() => setMuted(!muted)}
-        className="absolute right-3 top-3 z-10 rounded-full bg-black/50 p-2 text-white backdrop-blur"
+        className="absolute right-3 top-[calc(var(--reel-top,0px)+0.75rem)] z-10 rounded-full bg-black/50 p-2 text-white backdrop-blur"
         aria-label={muted ? "Unmute" : "Mute"}
       >
         {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
@@ -241,7 +241,7 @@ export default function NostrReelItem({
       {/* action rail */}
       <div
         className={cn(
-          "absolute bottom-24 right-3 flex flex-col items-center gap-5 text-white transition-opacity",
+          "absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-3 flex flex-col items-center gap-5 text-white transition-opacity",
           scrubbing && "pointer-events-none opacity-0",
         )}
       >
@@ -269,7 +269,7 @@ export default function NostrReelItem({
       {menuOpen && (
         <>
           <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
-          <div className="glass absolute bottom-24 right-14 z-30 w-56 overflow-hidden rounded-xl text-white" role="menu">
+          <div className="glass absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-14 z-30 w-56 overflow-hidden rounded-xl text-white" role="menu">
             <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
@@ -330,7 +330,7 @@ export default function NostrReelItem({
       {/* author + caption */}
       <div
         className={cn(
-          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-8 pr-16 text-white transition-opacity",
+          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-[calc(var(--reel-bottom,0px)+2rem)] pr-16 text-white transition-opacity",
           scrubbing && "pointer-events-none opacity-0",
         )}
       >
@@ -359,7 +359,7 @@ export default function NostrReelItem({
           setScrubbing(d);
           scrub.hold(d);
         }}
-        className="bottom-0"
+        className="bottom-[var(--reel-bottom,0px)]"
       />
 
       {comments && (

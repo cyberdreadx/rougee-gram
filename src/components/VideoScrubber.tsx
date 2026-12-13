@@ -173,7 +173,7 @@ export default function VideoScrubber({
     <>
       {/* big time readout while dragging */}
       {dragging && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-28 z-20 flex justify-center">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--reel-bottom,0px)+7rem)] z-20 flex justify-center">
           <span className="rounded-full bg-black/60 px-4 py-1.5 font-mono text-lg font-semibold tabular-nums text-white backdrop-blur">
             {fmt(cur)} <span className="text-white/60">/ {fmt(dur)}</span>
           </span>

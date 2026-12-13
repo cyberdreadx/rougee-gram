@@ -116,7 +116,8 @@ function Viewer({ open }: { open: ReelOpen }) {
       : { transform: "none", clipPath: "inset(0px 0px 0px 0px round 0px)" };
 
   return (
-    <div className="fixed inset-0 z-[60]">
+    // Badges sit below the back button; the scrubber clears the home indicator.
+    <div className="fixed inset-0 z-[60] [--reel-bottom:var(--safe-bottom)] [--reel-top:calc(var(--safe-top)+3rem)]">
       <div
         className="absolute inset-0 bg-black transition-opacity duration-300"
         style={{ opacity: phase === "open" ? 1 : 0 }}
