@@ -20,6 +20,8 @@ import Avatar from "./Avatar";
 import CommentsSheet from "./CommentsSheet";
 import NostrThreadPanel from "./NostrThreadPanel";
 import { cn } from "@/lib/utils";
+import ViewCount from "./ViewCount";
+import { useTrackView } from "@/hooks/useViews";
 
 const ReportModal = lazy(() => import("./ReportModal"));
 
@@ -41,6 +43,7 @@ export default function NostrReelItem({
   const acted = useActed()[reel.id];
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  useTrackView(videoRef, reel.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
   const [burst, setBurst] = useState(false);
@@ -323,6 +326,7 @@ export default function NostrReelItem({
         >
           <Avatar refUri={profile?.picture} seed={reel.pubkey} name={name} size={34} />
           <span className="text-sm font-semibold">{name}</span>
+          <ViewCount postId={reel.id} className="ml-1 text-white/80" />
         </button>
         {reel.caption && (
           <p

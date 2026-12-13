@@ -360,6 +360,7 @@ export default function NostrPostCard({
           key={url}
           url={url}
           noteUrl={n.noteUrl}
+          postId={post.id}
           liked={!!acted?.liked}
           onLike={() => {
             if (!acted?.liked && busy === null) like();
@@ -592,7 +593,9 @@ function NostrVideo({
   onLike,
   noteUrl,
   onOpen,
+  postId,
 }: {
+  postId?: string;
   url: string;
   liked: boolean;
   onLike: () => void;
@@ -620,6 +623,7 @@ function NostrVideo({
         onLike={onLike}
         onLoadedMeta={(w, h) => h > 0 && setAr(w / h)}
         onOpen={onOpen}
+        postId={postId}
       />
     </div>
   );

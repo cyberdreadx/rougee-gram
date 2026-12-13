@@ -8,6 +8,8 @@ import type { SoundRef } from "@/lib/envelope";
 import MediaVideo from "./MediaVideo";
 import TrackTip from "./TrackTip";
 import { cn } from "@/lib/utils";
+import ViewCount from "./ViewCount";
+import { useTrackView } from "@/hooks/useViews";
 import VideoScrubber, { useScrubReveal } from "@/components/VideoScrubber";
 
 /**
@@ -29,6 +31,7 @@ export default function FeedVideo({
   sound,
   muxed,
   onOpen,
+  postId,
 }: {
   refUri: string;
   poster?: string;
@@ -50,6 +53,8 @@ export default function FeedVideo({
    * callback to restart the inline video once the viewer closes.
    */
   onOpen?: (rect: DOMRect, time: number, resume: () => void, snapshot?: string) => void;
+  /** Counts a view after ~2s of playback and shows the play count. */
+  postId?: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -59,6 +64,7 @@ export default function FeedVideo({
   const [burst, setBurst] = useState(false);
   const [holding, setHolding] = useState(false);
   const scrub = useScrubReveal();
+  useTrackView(videoRef, postId);
 
   // `showSound` drives the attribution chip + tip (shown whenever a track is
   // credited). `hasSound` drives the separate-<audio> mixing path, which is
@@ -198,6 +204,13 @@ export default function FeedVideo({
         clipEnd={clipEnd}
         className="bottom-0 bg-gradient-to-t from-black/50 to-transparent"
       />
+
+      {postId && (
+        <ViewCount
+          postId={postId}
+          className="pointer-events-none absolute right-2 top-2 z-10 rounded-full bg-black/50 px-2 py-1 text-white backdrop-blur"
+        />
+      )}
 
       {/* mute toggle */}
       <button

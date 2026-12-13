@@ -98,8 +98,12 @@ export default function Home() {
   const snapKey = `${feedOwner}:${tab}:${topic ?? ""}`;
   const snapshot = useMemo(() => loadFeedSnapshot(snapKey), [snapKey]);
   const fresh = active.data ?? [];
-  // Save when the top posts change (not on every like-count tick).
-  const topSig = fresh.slice(0, 12).map((p) => p.id).join(",");
+  // Save when the top posts change, or their Nostr names/avatars arrive (not
+  // on every like-count tick) — so next open paints real names, not keys.
+  const topSig = fresh
+    .slice(0, 12)
+    .map((p) => `${p.id}|${p.nostr?.name ?? ""}|${p.nostr?.avatar ? 1 : 0}`)
+    .join(",");
   useEffect(() => {
     if (!active.isLoading && fresh.length > 0) saveFeedSnapshot(snapKey, fresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps

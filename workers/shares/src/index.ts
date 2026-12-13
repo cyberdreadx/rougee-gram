@@ -5,6 +5,11 @@
  *       Increments the share count for a post (called when a link is shared).
  *   GET  /shares?network=<net>&postId=<id>     -> { count }
  *       Current share count for a post.
+ *   POST /view    {network, postId}            -> { count }
+ *       Counts a video/reel view (the app sends one per device per post, after
+ *       ~2s of real playback).
+ *   GET  /views?network=<net>&ids=<id,id,...>  -> { views: {id: count} }
+ *       View counts for up to 60 posts at once (one request per screen).
  *
  * Sharing isn't an on-chain action, so this is an off-chain vanity counter
  * (like view counts) — intentionally lightweight, not fraud-proof.
@@ -31,6 +36,7 @@ function json(body: unknown, status: number, env: Env): Response {
 }
 
 const keyOf = (network: string, postId: string) => `shares:${network}:${postId}`;
+const viewKey = (network: string, postId: string) => `views:${network}:${postId}`;
 const valid = (s: string) => Boolean(s) && s.length <= 200;
 
 export default {
@@ -53,6 +59,30 @@ export default {
       };
       if (!valid(network || "") || !valid(postId || "")) return json({ error: "missing params" }, 400, env);
       const k = keyOf(network as string, postId as string);
+      const count = (Number(await env.SHARES.get(k)) || 0) + 1;
+      await env.SHARES.put(k, String(count));
+      return json({ count }, 200, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/views") {
+      const network = url.searchParams.get("network") || "";
+      const ids = (url.searchParams.get("ids") || "").split(",").filter(valid).slice(0, 60);
+      if (!valid(network) || ids.length === 0) return json({ error: "missing params" }, 400, env);
+      const counts = await Promise.all(ids.map((id) => env.SHARES.get(viewKey(network, id))));
+      const views: Record<string, number> = {};
+      ids.forEach((id, i) => (views[id] = Number(counts[i]) || 0));
+      const res = json({ views }, 200, env);
+      res.headers.set("Cache-Control", "public, max-age=30");
+      return res;
+    }
+
+    if (request.method === "POST" && url.pathname === "/view") {
+      const { network, postId } = (await request.json().catch(() => ({}))) as {
+        network?: string;
+        postId?: string;
+      };
+      if (!valid(network || "") || !valid(postId || "")) return json({ error: "missing params" }, 400, env);
+      const k = viewKey(network as string, postId as string);
       const count = (Number(await env.SHARES.get(k)) || 0) + 1;
       await env.SHARES.put(k, String(count));
       return json({ count }, 200, env);

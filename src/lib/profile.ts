@@ -77,7 +77,48 @@ export async function getProfile(pubkey: string): Promise<Profile> {
   }
 
   cache.set(pubkey, { at: Date.now(), profile: base });
+  rememberProfile(base);
   return base;
+}
+
+// ── On-device copy, so names + avatars paint instantly on the next open ──
+// (refreshed from the chain in the background). The sealed Nostr key is left
+// out: it's large and only needed fresh.
+const SAVED_KEY = "rougee:profiles";
+const SAVED_MAX = 200;
+let saved: Record<string, Profile> | null = null;
+let saveTimer: number | null = null;
+
+function savedMap(): Record<string, Profile> {
+  if (saved) return saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(SAVED_KEY) || "{}") as Record<string, Profile>;
+  } catch {
+    saved = {};
+  }
+  return saved;
+}
+
+function rememberProfile(p: Profile): void {
+  const m = savedMap();
+  delete m[p.pubkey]; // re-insert = most recent last
+  m[p.pubkey] = { ...p, nostrVault: "" };
+  if (saveTimer !== null) return;
+  saveTimer = window.setTimeout(() => {
+    saveTimer = null;
+    const keys = Object.keys(m);
+    for (const k of keys.slice(0, Math.max(0, keys.length - SAVED_MAX))) delete m[k];
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(m));
+    } catch {
+      /* quota / private mode */
+    }
+  }, 1500);
+}
+
+/** The last-known profile saved on this device (placeholder while refreshing). */
+export function savedProfile(pubkey: string): Profile | undefined {
+  return savedMap()[pubkey];
 }
 
 export function invalidateProfile(pubkey: string): void {
@@ -87,6 +128,12 @@ export function invalidateProfile(pubkey: string): void {
 /** Drop all cached profiles — used when switching networks. */
 export function clearProfileCache(): void {
   cache.clear();
+  saved = {};
+  try {
+    localStorage.removeItem(SAVED_KEY);
+  } catch {
+    /* ignore */
+  }
 }
 
 export function displayName(p: Profile): string {

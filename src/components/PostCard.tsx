@@ -294,6 +294,7 @@ export default function PostCard({
                 onClose: resume,
               })
             }
+            postId={post.id}
           />
         ) : isGatedRef(media.cid) ? (
           <GatedMedia

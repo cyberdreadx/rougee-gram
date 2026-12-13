@@ -20,7 +20,16 @@
     "preview": "Preview",
     "unknownArtist": "Unknown artist",
     "use": "Use",
-    "soundsFrom": "Sounds from"
+    "soundsFrom": "Sounds from",
+    "pageTitle": "Sound",
+    "untitled": "Untitled track",
+    "reelCount_one": "{{count}} post",
+    "reelCount_other": "{{count}} posts",
+    "reelsUsing": "Posts using this sound",
+    "noReels": "No posts use this sound yet. Be the first.",
+    "openSound": "Open sound",
+    "trending": "Trending sounds",
+    "noTrending": "No trending sounds yet."
   },
   "nav": {
     "home": "Home",
