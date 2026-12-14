@@ -45,7 +45,7 @@ import ProfileQrSheet from "@/components/ProfileQr";
 import { useUsername } from "@/hooks/useUsername";
 import { useCombinedFollows } from "@/hooks/useCombinedFollows";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
-import { Plus, Flag } from "lucide-react";
+import { Plus, Flag, Copy, Check } from "lucide-react";
 
 /** Display host for a link chip (drops the www. and scheme). */
 function linkHost(url: string): string {
@@ -197,9 +197,7 @@ export default function Profile() {
             {verified && <VerifiedBadge size={18} />}
           </div>
           <Handle pubkey={pubkey} className="text-sm" />
-          <div className="font-mono text-sm text-ink-muted">
-            {shortAddress(profile?.address ?? address ?? "", 14, 8)}
-          </div>
+          <CopyAddress address={profile?.address ?? address ?? ""} />
           {profile?.bio && (
             <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
               {profile.bio}
@@ -669,5 +667,33 @@ function ShareProfileButton({
         />
       )}
     </>
+  );
+}
+
+/** The wallet address under a profile's name: tap to copy the full address. */
+function CopyAddress({ address }: { address: string }) {
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
+  if (!address) return null;
+  return (
+    <button
+      type="button"
+      className="flex items-center gap-1.5 font-mono text-sm text-ink-muted transition-colors hover:text-white active:scale-[0.98]"
+      title="Copy wallet address"
+      aria-label="Copy wallet address"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(address);
+          setCopied(true);
+          toast("Wallet address copied", "success");
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          toast("Couldn't copy", "error");
+        }
+      }}
+    >
+      {shortAddress(address, 14, 8)}
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+    </button>
   );
 }
