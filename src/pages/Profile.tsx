@@ -1,13 +1,10 @@
 import { useState, lazy, Suspense } from "react";
-import { shareOrigin } from "@/lib/native";
 import { feedImageWidth } from "@/lib/media";
 import { useTranslation } from "react-i18next";
 import { useParams, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Loader2,
   Settings,
-  Share2,
-  Check,
   Send,
   Grid3x3,
   Clapperboard,
@@ -15,6 +12,7 @@ import {
   Bookmark,
   AlignLeft,
   Link2,
+  QrCode,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
@@ -43,6 +41,8 @@ import { latestActiveNote, type Note } from "@/hooks/useNotes";
 import { useVerified } from "@/hooks/useVerified";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import Handle from "@/components/Handle";
+import ProfileQrSheet from "@/components/ProfileQr";
+import { useUsername } from "@/hooks/useUsername";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { Plus, Flag } from "lucide-react";
 
@@ -234,7 +234,13 @@ export default function Profile() {
             className="btn-soft flex h-10 w-11 shrink-0 items-center justify-center p-0"
             iconClassName="h-4 w-4"
           />
-          <ShareProfileButton address={profile?.address ?? address ?? ""} pubkey={pubkey} />
+          <ShareProfileButton
+            address={profile?.address ?? address ?? ""}
+            pubkey={pubkey}
+            name={profile?.name}
+            avatar={profile?.avatarRef}
+            isMe={isMe}
+          />
           {!isMe && pubkey && (
             <AddToFeedButton
               member={{ id: pubkey, network: "rouge", name: profile?.name }}
@@ -626,22 +632,38 @@ function EditProfileButton({ profile }: { profile?: import("@/lib/profile").Prof
   );
 }
 
-function ShareProfileButton({ address, pubkey }: { address: string; pubkey?: string }) {
+function ShareProfileButton({
+  address,
+  pubkey,
+  name,
+  avatar,
+  isMe,
+}: {
+  address: string;
+  pubkey?: string;
+  name?: string;
+  avatar?: string;
+  isMe: boolean;
+}) {
   const { t } = useTranslation();
-  const { toast } = useToast();
-  const [done, setDone] = useState(false);
-  function share() {
-    // Carry the pubkey so the profile resolves even before the wallet has any on-chain
-    // activity (the pubkey is public; the address is a one-way hash of it).
-    const url = `${shareOrigin()}/u/${address}${pubkey ? `?pk=${pubkey}` : ""}`;
-    navigator.clipboard.writeText(url);
-    setDone(true);
-    toast(t("profile.linkCopied"), "success");
-    setTimeout(() => setDone(false), 1500);
-  }
+  const [open, setOpen] = useState(false);
+  const { data: username } = useUsername(pubkey);
   return (
-    <button className="btn-soft h-10 w-11 shrink-0 p-0" onClick={share} aria-label={t("profile.shareProfile")}>
-      {done ? <Check className="h-4 w-4 text-emerald-400" /> : <Share2 className="h-4 w-4" />}
-    </button>
+    <>
+      <button className="btn-soft h-10 w-11 shrink-0 p-0" onClick={() => setOpen(true)} aria-label={t("profile.shareProfile")}>
+        <QrCode className="h-4 w-4" />
+      </button>
+      {open && address && (
+        <ProfileQrSheet
+          address={address}
+          pubkey={pubkey}
+          username={username}
+          name={name}
+          avatar={avatar}
+          isMe={isMe}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
   );
 }

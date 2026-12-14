@@ -1,3 +1,4 @@
+import { PREFS_CHANGED } from "@/lib/dmGate";
 import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/store/auth";
@@ -90,8 +91,21 @@ const readHidden = () => {
   return hiddenCache;
 };
 export function hideBskyAuthor(did: string) {
-  const set = new Set<string>(JSON.parse(readHidden()));
-  set.add(did);
+  mergeHiddenBskyAuthors([did]);
+}
+/** Accounts hidden with "Don't show @handle". */
+export function getHiddenBskyAuthors(): string[] {
+  try {
+    return JSON.parse(readHidden()) as string[];
+  } catch {
+    return [];
+  }
+}
+/** Hide several accounts at once (also used to restore a backup). */
+export function mergeHiddenBskyAuthors(dids: string[]) {
+  const before = getHiddenBskyAuthors();
+  const set = new Set<string>([...before, ...dids.filter((d) => typeof d === "string" && d.startsWith("did:"))]);
+  if (set.size === before.length) return;
   hiddenCache = JSON.stringify([...set]);
   try {
     localStorage.setItem(HIDDEN_KEY, hiddenCache);
@@ -99,6 +113,7 @@ export function hideBskyAuthor(did: string) {
     /* private mode */
   }
   hiddenListeners.forEach((l) => l());
+  window.dispatchEvent(new Event(PREFS_CHANGED));
 }
 export function useHiddenAuthors(): Set<string> {
   const raw = useSyncExternalStore(

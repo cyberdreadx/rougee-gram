@@ -64,7 +64,8 @@ import {
   useCampaignAction,
 } from "@/hooks/usePromote";
 import { promoteEnabled } from "@/lib/promote";
-import { Rocket } from "lucide-react";
+import { Rocket, QrCode, UserPlus } from "lucide-react";
+import ProfileQrSheet, { profileShareUrl, shareInvite } from "@/components/ProfileQr";
 import { LANGUAGES } from "@/i18n";
 import BoostModal from "@/components/BoostModal";
 import MediaImage from "@/components/MediaImage";
@@ -97,6 +98,8 @@ export default function Settings() {
       </header>
 
       <div className="space-y-6 p-4">
+        <InviteCard />
+
         <AccountSection
           address={address}
           balance={balance}
@@ -1581,3 +1584,46 @@ function NotificationsSection() {
   );
 }
 
+
+/** "Invite friends" + your QR code, at the top of Settings. */
+function InviteCard() {
+  const { address, publicKey } = useAuth();
+  const { data: username } = useMyUsername();
+  const me = useMyProfile();
+  const { toast } = useToast();
+  const [qr, setQr] = useState(false);
+  if (!address) return null;
+  const link = profileShareUrl(address, username, publicKey);
+  return (
+    <div className="overflow-hidden rounded-2xl border border-rouge-500/30 bg-gradient-to-br from-rouge-600/25 via-ink-card to-fuchsia-600/15 p-4">
+      <div className="text-base font-semibold">Invite friends to RouGee</div>
+      <p className="mt-1 text-sm text-ink-muted">
+        Send your link, or let them scan your QR code. They land on your profile and can join in a tap.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          className="btn-primary flex-1 py-2.5"
+          onClick={async () => {
+            if ((await shareInvite(link)) === "copied") toast("Invite copied, paste it anywhere", "success");
+          }}
+        >
+          <UserPlus className="h-4 w-4" /> Invite
+        </button>
+        <button className="btn-soft flex-1 py-2.5" onClick={() => setQr(true)}>
+          <QrCode className="h-4 w-4" /> My QR code
+        </button>
+      </div>
+      {qr && (
+        <ProfileQrSheet
+          address={address}
+          pubkey={publicKey}
+          username={username}
+          name={me?.name}
+          avatar={me?.avatarRef}
+          isMe
+          onClose={() => setQr(false)}
+        />
+      )}
+    </div>
+  );
+}

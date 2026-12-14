@@ -36,6 +36,26 @@ function write(address: string, g: Gate): void {
     /* ignore quota / private-mode errors */
   }
   listeners.forEach((l) => l());
+  // Lets the encrypted settings backup (src/lib/prefsBackup.ts) know.
+  window.dispatchEvent(new Event(PREFS_CHANGED));
+}
+
+/** Fired when anything the settings backup covers changes. */
+export const PREFS_CHANGED = "rougee:prefs-changed";
+
+/** The account's accepted conversations and blocked senders. */
+export function getGate(address: string): Gate {
+  return read(address);
+}
+
+/** Add entries restored from a backup (union; nothing is removed). */
+export function mergeGate(address: string, add: Partial<Gate>): void {
+  if (!address) return;
+  const g = read(address);
+  const accepted = [...new Set([...g.accepted, ...(add.accepted ?? [])])];
+  const blocked = [...new Set([...g.blocked, ...(add.blocked ?? [])])];
+  if (accepted.length === g.accepted.length && blocked.length === g.blocked.length) return;
+  write(address, { accepted, blocked });
 }
 
 /** Raw snapshot string for useSyncExternalStore (stable while unchanged). */

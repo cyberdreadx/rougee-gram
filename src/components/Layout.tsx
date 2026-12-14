@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { restoreNostrKey } from "@/lib/nostrVault";
+import { startPrefsBackup } from "@/lib/prefsBackup";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { Home, Compass, Search, PlusSquare, Plus, Settings, LogOut, Film, Heart, Send } from "lucide-react";
@@ -41,7 +42,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!address || !publicKey || !wallet) return;
     restoreNostrKey(address, { wallet, isExtensionWallet }, publicKey)
-      .then((restored) => restored && window.location.reload())
+      .then((restored) => {
+        if (restored) window.location.reload();
+        // Message accepts/blocks and hidden accounts, backed up to Nostr.
+        else startPrefsBackup(address);
+      })
       .catch(() => {});
   }, [address, publicKey, wallet, isExtensionWallet]);
   const fullBleed = useLocation().pathname === "/reels";
