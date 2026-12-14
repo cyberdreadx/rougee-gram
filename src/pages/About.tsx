@@ -245,6 +245,10 @@ export default function About() {
           </Faq>
         </section>
 
+        <Link to="/help" className="btn-soft w-full py-3">
+          More questions? Open the Help center
+        </Link>
+
         {signedIn && (
         <div className="flex flex-col gap-2 pt-2">
           <button

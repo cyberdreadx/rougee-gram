@@ -52,6 +52,7 @@ const LocationPage = lazy(() => import("./pages/LocationPage"));
 const PostGate = lazy(() => import("./pages/PostGate"));
 const Terms = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Terms })));
 const About = lazy(() => import("./pages/About"));
+const Help = lazy(() => import("./pages/Help"));
 const Privacy = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Privacy })));
 
 export default function App() {
@@ -69,10 +70,18 @@ export default function App() {
 
   if (status === "loading") return <Splash />;
   // Legal pages are public: reachable signed out (App Store review, signup link).
-  if (pathname === "/terms" || pathname === "/privacy" || pathname === "/about")
+  if (pathname === "/terms" || pathname === "/privacy" || pathname === "/about" || pathname === "/help")
     return (
       <Suspense fallback={<Splash />}>
-        {pathname === "/terms" ? <Terms /> : pathname === "/privacy" ? <Privacy /> : <About />}
+        {pathname === "/terms" ? (
+          <Terms />
+        ) : pathname === "/privacy" ? (
+          <Privacy />
+        ) : pathname === "/help" ? (
+          <Help />
+        ) : (
+          <About />
+        )}
       </Suspense>
     );
   // A shared post link opened without an account shows a gated teaser (author +
