@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useExploreFilter } from "@/hooks/useExploreFilter";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Play, Film, Copy, Rocket } from "lucide-react";
@@ -29,6 +30,7 @@ export default function ExploreGrid({
 }) {
   const { t } = useTranslation();
   const filter = useContentFilter();
+  const hiddenFromExplore = useExploreFilter(posts);
   if (isLoading) {
     // Varied skeleton heights so the loading state reads as masonry, not a grid.
     const ratios = [1, 1.4, 0.7, 1, 0.8, 1.3, 1, 0.9, 1.2];
@@ -45,7 +47,7 @@ export default function ExploreGrid({
     );
   }
 
-  const cells = toMediaCells(posts).filter((c) => !filter.hides(c.post));
+  const cells = toMediaCells(posts).filter((c) => !filter.hides(c.post) && !hiddenFromExplore(c.post));
   if (cells.length === 0) {
     return (
       <div className="px-4 py-16 text-center text-sm text-ink-muted">

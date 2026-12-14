@@ -7,6 +7,7 @@ import type { SocialPost } from "@rougechain/sdk";
 import { useGlobalTimeline } from "@/hooks/useSocial";
 import { useHashtagFeed } from "@/hooks/useNostrFeed";
 import ExploreGrid from "@/components/ExploreGrid";
+import { useExploreFilter } from "@/hooks/useExploreFilter";
 import FeedList from "@/components/FeedList";
 import WhoToFollow from "@/components/WhoToFollow";
 import UserRow from "@/components/UserRow";
@@ -200,8 +201,10 @@ function SearchResults({ query, authors }: { query: string; authors: string[] })
   );
 }
 
-function PostResults({ posts, loading, query }: { posts: FeedPost[]; loading: boolean; query: string }) {
+function PostResults({ posts: all, loading, query }: { posts: FeedPost[]; loading: boolean; query: string }) {
   const { t } = useTranslation();
+  const hiddenFromExplore = useExploreFilter(all);
+  const posts = all.filter((p) => !hiddenFromExplore(p));
   if (loading && posts.length === 0)
     return (
       <div className="py-10 text-center">

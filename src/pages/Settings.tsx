@@ -38,6 +38,7 @@ import {
 import { testPinataJwt, testCloudflareWorker, activeBackend, resolveMediaUrl, displayWidth } from "@/lib/media";
 import { getMirrorPref } from "@/lib/nostrMirror";
 import { BlueskySection, SensitiveContentSection } from "@/components/settings/BlueskySection";
+import { ExploreSection } from "@/components/settings/ExploreSection";
 import { useMyProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { requestFaucet } from "@/lib/rouge";
 import { rc } from "@/lib/rouge";
@@ -116,6 +117,8 @@ export default function Settings() {
         <LanguageSection />
 
         <FeedSection />
+
+        <ExploreSection />
 
         <NostrIdentitySection address={address} />
 

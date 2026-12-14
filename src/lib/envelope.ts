@@ -16,6 +16,8 @@
  */
 
 export const POST_BODY_LIMIT = 4000;
+/** Most individually-hidden-from-Explore posts kept in a profile (size budget). */
+export const EXPLORE_HIDDEN_MAX = 25;
 export const CAPTION_LIMIT = 2200;
 export const BIO_LIMIT = 300;
 export const NAME_LIMIT = 40;
@@ -44,6 +46,8 @@ export interface PostOptions {
   /** Gated ("subscribers only"): media is a `gate:<creator>/<key>` ref served
    *  only to the author's active subscribers (see lib/subs). */
   g?: boolean;
+  /** Kept out of Explore (still on the profile, Home and Reels). */
+  nx?: boolean;
   /** Tagged people, as "@handle" strings (the @ lets the mentions Worker
    *  verify the tag against the raw on-chain body, so tagged users are
    *  notified just like caption @mentions). */
@@ -236,6 +240,10 @@ export interface ProfileEnvelope {
   np?: string;
   /** The Nostr key, sealed to this account's own ML-KEM key (see nostrVault). */
   nk?: string;
+  /** Keep all of this account's posts out of Explore. */
+  nx?: boolean;
+  /** Individual post ids kept out of Explore (newest first). */
+  hx?: string[];
 }
 
 /** Max posts a user can pin to their profile (Instagram-style). */
@@ -515,6 +523,11 @@ export function encodeProfile(env: Omit<ProfileEnvelope, "v" | "t">): string {
     : [];
   full.pins = pins.length ? pins : undefined;
   full.sub = typeof full.sub === "number" && full.sub > 0 ? Math.floor(full.sub) : undefined;
+  full.nx = full.nx === true ? true : undefined;
+  const hx = Array.isArray(full.hx)
+    ? [...new Set(full.hx.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, EXPLORE_HIDDEN_MAX)
+    : [];
+  full.hx = hx.length ? hx : undefined;
   full.np = typeof full.np === "string" && /^[0-9a-f]{64}$/.test(full.np) ? full.np : undefined;
   full.nk = typeof full.nk === "string" && full.nk.length <= 2600 ? full.nk : undefined;
   // Cover framing: keep only a meaningful, in-range, non-default (≠50) value.

@@ -23,8 +23,8 @@ import {
   Ban,
 } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
-import { decodeBody, postOptions, postCta, isMediaBody, type RepostEnvelope, type SoundRef } from "@/lib/envelope";
-import { useProfile, usePinPost } from "@/hooks/useProfile";
+import { decodeBody, postOptions, postCta, isMediaBody, type PostOptions, type RepostEnvelope, type SoundRef } from "@/lib/envelope";
+import { useProfile, usePinPost, useExploreVisibility } from "@/hooks/useProfile";
 import {
   usePost,
   usePostStats,
@@ -65,7 +65,7 @@ import { promoteEnabled, recordClick } from "@/lib/promote";
 import Caption from "./Caption";
 import FeedVideo from "./FeedVideo";
 import { openReelViewer } from "@/lib/reelViewer";
-import { Film, MapPin, UserRound } from "lucide-react";
+import { Film, MapPin, UserRound, Compass, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Only needed when an author boosts a post — load it on demand.
@@ -863,6 +863,7 @@ function PostMenu({ post }: { post: SocialPost }) {
   const del = useDeletePost();
   const addToStory = useAddToStory();
   const pinPost = usePinPost();
+  const explore = useExploreVisibility();
   const [open, setOpen] = useState(false);
   const [boosting, setBoosting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -886,6 +887,23 @@ function PostMenu({ post }: { post: SocialPost }) {
       toast(pinned ? "Unpinned from profile" : "Pinned to profile", "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't update pins", "error");
+    }
+  };
+
+  // Explore visibility (your own posts). Posted-as-hidden can't be undone
+  // (it's in the on-chain post); "hide all" lives in Settings.
+  const postedHidden = (() => {
+    const d = decodeBody(post.body);
+    return (d.kind === "photo" || d.kind === "video" || d.kind === "carousel") && !!(d.data as PostOptions).nx;
+  })();
+  const exploreHidden = explore.isHidden(post.id);
+  const toggleExplore = async () => {
+    setOpen(false);
+    try {
+      await (exploreHidden ? explore.unhide(post.id) : explore.hide(post.id));
+      toast(exploreHidden ? "Back in Explore" : "Hidden from Explore", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't update Explore", "error");
     }
   };
 
@@ -949,6 +967,23 @@ function PostMenu({ post }: { post: SocialPost }) {
                 ) : (
                   <>
                     <Pin className="h-4 w-4 text-rouge-400" /> Pin to profile
+                  </>
+                )}
+              </button>
+            )}
+            {isMine && !postedHidden && !explore.noExplore && (
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5 disabled:opacity-50"
+                disabled={explore.busy || !explore.loaded}
+                onClick={toggleExplore}
+              >
+                {exploreHidden ? (
+                  <>
+                    <Compass className="h-4 w-4 text-rouge-400" /> Show in Explore
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="h-4 w-4" /> Hide from Explore
                   </>
                 )}
               </button>
