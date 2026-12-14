@@ -20,8 +20,17 @@ import ChatMenu from "@/components/ChatMenu";
 import { displayName } from "@/lib/profile";
 import { shortAddress, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import NostrChat from "@/components/NostrChat";
+import { isNostrConvo } from "@/lib/nostrDm";
 
 export default function Chat() {
+  const { id } = useParams<{ id: string }>();
+  // Nostr threads (NIP-17) have their own screen; RouGee threads use the node.
+  if (isNostrConvo(id)) return <NostrChat key={id} id={id!} />;
+  return <RougeChat />;
+}
+
+function RougeChat() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { publicKey } = useAuth();

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Loader2, Pencil, ShieldCheck, MessageCircle, X, Ban } from "lucide-react";
 import type { MessengerConversation } from "@rougechain/sdk";
@@ -20,6 +20,22 @@ import { rc } from "@/lib/rouge";
 import { displayName } from "@/lib/profile";
 import { shortAddress, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useNostrSocial } from "@/hooks/useNostrFeed";
+import { useNostrConversations, useNostrProfile, type NostrConversation } from "@/hooks/useNostrDms";
+import { NostrBadge as NostrBadgeChip, isNostrRequest, nostrName } from "@/components/NostrChat";
+import { loadNostrLists } from "@/lib/nostrSocial";
+import { looksLikeNostr, nostrConvoId, resolveNostrAddress } from "@/lib/nostrDm";
+
+type Row =
+  | { net: "rouge"; at: number; c: MessengerConversation }
+  | { net: "nostr"; at: number; c: NostrConversation };
+
+const rougeTime = (c: MessengerConversation): number => {
+  const v = c.last_message_at ?? c.created_at;
+  const n = typeof v === "number" ? v : Number(v);
+  const ms = Number.isNaN(n) ? Date.parse(String(v)) : n;
+  return ms < 1e12 ? ms * 1000 : ms;
+};
 
 export default function Messages() {
   useEnsureRegistered();
@@ -29,7 +45,27 @@ export default function Messages() {
   const [composing, setComposing] = useState(false);
   const [showBlocked, setShowBlocked] = useState(false);
   const [tab, setTab] = useState<"primary" | "requests">("primary");
-  const list = tab === "primary" ? primary : requests;
+  const nostr = useNostrConversations(canDm);
+  const { follows, mutes } = useNostrSocial();
+  const { address } = useAuth();
+  useEffect(() => {
+    if (address && canDm) loadNostrLists(address);
+  }, [address, canDm]);
+
+  // One inbox: RouGee and Nostr threads, newest first.
+  const { primaryRows, requestRows } = useMemo(() => {
+    const primaryRows: Row[] = primary.map((c) => ({ net: "rouge", at: rougeTime(c), c }));
+    const requestRows: Row[] = requests.map((c) => ({ net: "rouge", at: rougeTime(c), c }));
+    for (const c of nostr.conversations) {
+      if (c.peers.some((p) => gate.blocked.has(p) || mutes.has(p))) continue;
+      const row: Row = { net: "nostr", at: c.last.createdAt * 1000, c };
+      if (isNostrRequest(c, { accepted: gate.accepted, follows })) requestRows.push(row);
+      else primaryRows.push(row);
+    }
+    const byTime = (a: Row, b: Row) => b.at - a.at;
+    return { primaryRows: primaryRows.sort(byTime), requestRows: requestRows.sort(byTime) };
+  }, [primary, requests, nostr.conversations, gate.accepted, gate.blocked, follows, mutes]);
+  const list = tab === "primary" ? primaryRows : requestRows;
 
   return (
     <div>
@@ -37,7 +73,7 @@ export default function Messages() {
         <div>
           <h1 className="text-base font-semibold">Messages</h1>
           <p className="flex items-center gap-1 text-xs text-ink-muted">
-            <ShieldCheck className="h-3 w-3" /> End-to-end encrypted (ML-KEM-768)
+            <ShieldCheck className="h-3 w-3" /> End-to-end encrypted · RouGee + Nostr
           </p>
         </div>
         {canDm && (
@@ -80,33 +116,49 @@ export default function Messages() {
             </TabBtn>
             <TabBtn active={tab === "requests"} onClick={() => setTab("requests")}>
               Requests
-              {requests.length > 0 && (
+              {requestRows.length > 0 && (
                 <span className="ml-1.5 rounded-full bg-rouge-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {requests.length}
+                  {requestRows.length}
                 </span>
               )}
             </TabBtn>
           </div>
 
-          {isLoading ? (
+          {isLoading && list.length === 0 ? (
             <div className="flex justify-center py-16">
               <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
             </div>
           ) : list.length > 0 ? (
             <div className="divide-y divide-ink-border/60">
-              {tab === "primary"
-                ? list.map((c) => <ConversationRow key={c.id} conversation={c} />)
-                : list.map((c) => (
-                    <RequestRow
-                      key={c.id}
-                      conversation={c}
-                      onAccept={(id) => {
-                        gate.accept(id);
-                        navigate(`/messages/${id}`);
+              {list.map((r) =>
+                r.net === "nostr" ? (
+                  tab === "primary" ? (
+                    <NostrConversationRow key={r.c.id} conversation={r.c} />
+                  ) : (
+                    <NostrRequestRow
+                      key={r.c.id}
+                      conversation={r.c}
+                      onAccept={() => {
+                        gate.accept(r.c.id);
+                        navigate(`/messages/${encodeURIComponent(r.c.id)}`);
                       }}
-                      onReject={(pk) => gate.block(pk)}
+                      onReject={() => gate.block(r.c.peers[0])}
                     />
-                  ))}
+                  )
+                ) : tab === "primary" ? (
+                  <ConversationRow key={r.c.id} conversation={r.c} />
+                ) : (
+                  <RequestRow
+                    key={r.c.id}
+                    conversation={r.c}
+                    onAccept={(id) => {
+                      gate.accept(id);
+                      navigate(`/messages/${id}`);
+                    }}
+                    onReject={(pk) => gate.block(pk)}
+                  />
+                ),
+              )}
             </div>
           ) : tab === "requests" ? (
             <div className="flex flex-col items-center gap-3 px-6 py-20 text-center">
@@ -261,6 +313,10 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
   async function addRecipient(): Promise<string | null> {
     const q = input.trim();
     if (!q) return null;
+    if (looksLikeNostr(q)) {
+      await go();
+      return null;
+    }
     const res = await rc().resolveAddress(q);
     const pubkey = (res as { publicKey?: string }).publicKey;
     if (!pubkey) throw new Error("Couldn't find that account.");
@@ -275,6 +331,14 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
   async function go() {
     setBusy(true);
     try {
+      // A Nostr address (npub, nprofile or name@domain) opens a Nostr chat.
+      if (input.trim() && looksLikeNostr(input)) {
+        if (recipients.length) throw new Error("Nostr chats are one-to-one for now.");
+        const pk = await resolveNostrAddress(input);
+        onClose();
+        navigate(`/messages/${encodeURIComponent(nostrConvoId([pk]))}`);
+        return;
+      }
       // Fold in any address still in the input box.
       const list = [...recipients.map((r) => r.pubkey)];
       if (input.trim()) {
@@ -297,6 +361,11 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
       <p className="mb-3 text-sm text-ink-muted">
         Add one or more <span className="font-mono">rouge1…</span> addresses. Two or
         more starts a group. Recipients must have opened Messages at least once.
+        <br />
+        <span className="mt-1.5 block">
+          Or paste a Nostr <span className="font-mono">npub…</span> or <span className="font-mono">name@domain</span>{" "}
+          address to message anyone on Nostr.
+        </span>
       </p>
 
       {recipients.length > 0 && (
@@ -321,7 +390,7 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
       <div className="flex gap-2">
         <input
           className="input flex-1 font-mono text-xs"
-          placeholder="rouge1…"
+          placeholder="rouge1… or npub…"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -362,5 +431,70 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
         )}
       </button>
     </Modal>
+  );
+}
+
+function NostrConversationRow({ conversation: c }: { conversation: NostrConversation }) {
+  const peer = c.peers[0];
+  const { data: profile } = useNostrProfile(peer);
+  const isGroup = c.peers.length > 1;
+  const name = isGroup ? `Group · ${c.peers.length + 1}` : nostrName(peer, profile);
+  return (
+    <Link
+      to={`/messages/${encodeURIComponent(c.id)}`}
+      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5"
+    >
+      <Avatar refUri={profile?.picture} seed={peer} name={profile?.name} size={48} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-sm font-semibold">{name}</span>
+            <NostrBadgeChip />
+          </span>
+          <span className="shrink-0 text-xs text-ink-muted">{timeAgo(c.last.createdAt * 1000)}</span>
+        </div>
+        <div className="truncate text-xs text-ink-muted">🔒 Encrypted on Nostr</div>
+      </div>
+      {c.unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-rouge-500" />}
+    </Link>
+  );
+}
+
+function NostrRequestRow({
+  conversation: c,
+  onAccept,
+  onReject,
+}: {
+  conversation: NostrConversation;
+  onAccept: () => void;
+  onReject: () => void;
+}) {
+  const peer = c.peers[0];
+  const { data: profile } = useNostrProfile(peer);
+  return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <Avatar refUri={profile?.picture} seed={peer} name={profile?.name} size={48} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-sm font-semibold">{nostrName(peer, profile)}</span>
+          <NostrBadgeChip />
+        </div>
+        <div className="truncate text-xs text-ink-muted">wants to send you a message</div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          className="rounded-lg bg-white/5 px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-white/10 hover:text-white"
+          onClick={onReject}
+        >
+          Delete
+        </button>
+        <button
+          className="rounded-lg bg-rouge-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rouge-500"
+          onClick={onAccept}
+        >
+          Accept
+        </button>
+      </div>
+    </div>
   );
 }

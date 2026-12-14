@@ -26,6 +26,7 @@ import {
   subscribeGate,
 } from "@/lib/dmGate";
 import { DMS_FEATURE } from "@/lib/features";
+import { useNostrUnreadCount } from "@/hooks/useNostrDms";
 
 /**
  * A conversation's member pubkeys. The node serializes this as `participant_ids`
@@ -201,8 +202,10 @@ export function useConversations(_opts?: { background?: boolean }) {
  *  read (and thus a wallet popup) on every page load. */
 export function useUnreadCount(): number {
   const { data } = useConversations({ background: true });
-  if (!data) return 0;
-  return data.reduce((sum, c) => sum + (c.unread_count ?? 0), 0);
+  const { wallet, isExtensionWallet } = useAuth();
+  // Nostr threads with new messages (local Nostr key only; see the hook).
+  const nostr = useNostrUnreadCount(DMS_FEATURE && !!wallet && !isExtensionWallet);
+  return (data ?? []).reduce((sum, c) => sum + (c.unread_count ?? 0), 0) + nostr;
 }
 
 export interface DecryptedMessage extends MessengerMessage {
