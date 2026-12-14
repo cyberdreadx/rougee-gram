@@ -346,7 +346,7 @@ export default function Reels() {
   const { feed, loading, profiles } = useReelFeed(tab, true, active);
 
   const tabs = (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-3">
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-[calc(var(--reel-top,0px)+0.75rem)]">
       <div className="pointer-events-auto flex items-center gap-5 text-[15px] font-semibold" role="tablist">
         {(["following", "foryou"] as const).map((id) => (
           <button
@@ -420,7 +420,9 @@ export default function Reels() {
   }
 
   return (
-    <div className="relative h-[calc(100dvh-var(--top-bar-h)-var(--bottom-nav-h))] bg-black md:h-[calc(100dvh-2rem)]">
+    // Mobile: full-bleed like TikTok — the video runs under the status bar and
+    // behind the floating tab bar; overlays offset by --reel-top/--reel-bottom.
+    <div className="fixed inset-0 z-0 bg-black [--reel-bottom:var(--bottom-nav-h)] [--reel-top:var(--safe-top)] md:relative md:inset-auto md:h-[calc(100dvh-2rem)] md:[--reel-bottom:0px] md:[--reel-top:0px]">
       {tabs}
       {body}
     </div>
@@ -566,7 +568,7 @@ export function ReelItem({
       className="relative flex h-full w-full snap-start snap-always items-center justify-center bg-black"
     >
       {sponsored && (
-        <span className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-white backdrop-blur">
+        <span className="pointer-events-none absolute left-3 top-[calc(var(--reel-top,0px)+0.75rem)] z-10 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-white backdrop-blur">
           <Rocket className="h-3 w-3" /> {t("ads.sponsored")}
         </span>
       )}
@@ -624,7 +626,7 @@ export function ReelItem({
       {/* mute toggle */}
       <button
         onClick={() => setMuted(!muted)}
-        className="absolute right-3 top-3 z-10 rounded-full bg-black/50 p-2 text-white backdrop-blur"
+        className="absolute right-3 top-[calc(var(--reel-top,0px)+0.75rem)] z-10 rounded-full bg-black/50 p-2 text-white backdrop-blur"
         aria-label={muted ? "Unmute" : "Mute"}
       >
         {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
@@ -633,7 +635,7 @@ export function ReelItem({
       {/* action rail */}
       <div
         className={cn(
-          "absolute bottom-24 right-3 flex flex-col items-center gap-5 text-white transition-opacity",
+          "absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-3 flex flex-col items-center gap-5 text-white transition-opacity",
           scrubbing && "pointer-events-none opacity-0",
         )}
       >
@@ -678,7 +680,7 @@ export function ReelItem({
       {/* author + caption */}
       <div
         className={cn(
-          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-8 pr-16 text-white transition-opacity",
+          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 pb-[calc(var(--reel-bottom,0px)+2rem)] pr-16 text-white transition-opacity",
           scrubbing && "pointer-events-none opacity-0",
         )}
       >
@@ -744,7 +746,7 @@ export function ReelItem({
         }}
         clipStart={reel.start}
         clipEnd={reel.end}
-        className="bottom-0"
+        className="bottom-[var(--reel-bottom,0px)]"
       />
 
       {comments && (

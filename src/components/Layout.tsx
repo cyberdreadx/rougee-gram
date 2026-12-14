@@ -44,13 +44,20 @@ export default function Layout({ children }: { children: ReactNode }) {
       .then((restored) => restored && window.location.reload())
       .catch(() => {});
   }, [address, publicKey, wallet, isExtensionWallet]);
+  const fullBleed = useLocation().pathname === "/reels";
   return (
     <CreatePostProvider>
       <div className="min-h-screen bg-ink">
         <div className="mx-auto flex max-w-6xl">
           <DesktopSidebar />
-          <main className="min-h-screen min-w-0 flex-1 md:border-x md:border-white/[0.06] pb-[calc(var(--bottom-nav-h)+1rem)] md:pb-8">
-            <MobileTopBar />
+          <main
+            className={cn(
+              "min-h-screen min-w-0 flex-1 md:border-x md:border-white/[0.06] md:pb-8",
+              !fullBleed && "pb-[calc(var(--bottom-nav-h)+1rem)]",
+            )}
+          >
+            {/* Reels are full-bleed on mobile: no header over the video. */}
+            {!fullBleed && <MobileTopBar />}
             {/* Not keyed by route: that would remount every screen (Home
                 included) on each navigation. App fades the routed screen in. */}
             <div className="mx-auto w-full max-w-[620px] px-0 sm:px-4">
