@@ -276,6 +276,14 @@
   :root[data-kb-open] body {
     padding-bottom: var(--kb);
   }
+  /* html/body/#root are pinned to the screen height, so the padding alone
+     adds no scroll room on full-screen pages (sign-up, unlock). This spacer
+     makes the document taller by the keyboard's height while it's open. */
+  :root[data-kb-open] #root::after {
+    content: "";
+    display: block;
+    height: var(--kb);
+  }
   /* Composers (comments, chat) sit right on top of the keyboard. */
   :root[data-kb-open] .above-nav {
     bottom: calc(var(--kb) + 0.5rem) !important;
@@ -291,6 +299,15 @@
   .kb-lift {
     bottom: var(--kb);
     transition: bottom 250ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  /* Full-screen centered pages (unlock): center in the space above the
+     keyboard instead of behind it. */
+  :root[data-kb-open] .kb-center {
+    min-height: calc(100dvh - var(--kb));
+    padding-bottom: 1rem;
+  }
+  .kb-center {
+    transition: min-height 250ms cubic-bezier(0.32, 0.72, 0, 1);
   }
   .kb-fit {
     max-height: min(88dvh, calc(100dvh - var(--kb) - var(--safe-top) - 1rem));

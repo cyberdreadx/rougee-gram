@@ -50,12 +50,48 @@ export function initKeyboardInset(): void {
   vv.addEventListener("scroll", update);
 }
 
-/** Scroll the focused field into the visible area above the keyboard. */
+/**
+ * The button that submits what's being typed: the first primary or submit
+ * button after the field, inside a nearby container (form, card, step).
+ */
+function actionAfter(el: HTMLElement): HTMLElement | null {
+  let box: HTMLElement | null = el.parentElement;
+  for (let depth = 0; box && depth < 5; depth++, box = box.parentElement) {
+    const btns = box.querySelectorAll<HTMLElement>("button.btn-primary, button[type=submit]");
+    for (const b of btns) {
+      const after = el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (after && b.offsetParent !== null) return b;
+    }
+  }
+  return null;
+}
+
+/**
+ * Scroll the focused field into the visible area above the keyboard, together
+ * with its Continue / Unlock button when both fit, so you can tap it without
+ * closing the keyboard first.
+ */
 function revealFocused(): void {
   const el = document.activeElement as HTMLElement | null;
-  if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.isContentEditable) return;
+  if (!el || (!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.isContentEditable)) return;
   const r = el.getBoundingClientRect();
   const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--kb")) || 0;
+  const topLimit = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-top")) || 0) + 12;
   const visibleBottom = window.innerHeight - kb - 12;
-  if (r.bottom > visibleBottom || r.top < 0) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  const btn = actionAfter(el);
+  const bottom = Math.max(r.bottom, btn?.getBoundingClientRect().bottom ?? 0);
+  if (bottom <= visibleBottom && r.top >= topLimit) return;
+
+  // Inside a scrolling sheet or modal: let the browser find the scroller.
+  const page = document.scrollingElement ?? document.documentElement;
+  const inSheet = !!el.closest(".kb-lift, [role=dialog]");
+  if (inSheet || page.scrollHeight <= window.innerHeight) {
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    return;
+  }
+  // Bring the button's bottom just above the keyboard, but never push the
+  // field itself off the top.
+  let delta = bottom - visibleBottom;
+  if (r.top - delta < topLimit) delta = r.top - topLimit;
+  window.scrollBy({ top: delta, behavior: "smooth" });
 }
