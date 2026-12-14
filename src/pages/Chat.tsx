@@ -22,11 +22,15 @@ import { shortAddress, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import NostrChat from "@/components/NostrChat";
 import { isNostrConvo } from "@/lib/nostrDm";
+import BskyChat from "@/components/BskyChat";
+import { isBskyConvo } from "@/lib/bskyChat";
 
 export default function Chat() {
   const { id } = useParams<{ id: string }>();
   // Nostr threads (NIP-17) have their own screen; RouGee threads use the node.
   if (isNostrConvo(id)) return <NostrChat key={id} id={id!} />;
+  // Bluesky chats go through Bluesky's chat service (not end-to-end encrypted).
+  if (isBskyConvo(id)) return <BskyChat key={id} id={id!} />;
   return <RougeChat />;
 }
 

@@ -24,11 +24,23 @@ import { useNostrSocial } from "@/hooks/useNostrFeed";
 import { useNostrConversations, useNostrProfile, type NostrConversation } from "@/hooks/useNostrDms";
 import { NostrBadge as NostrBadgeChip, isNostrRequest, nostrName } from "@/components/NostrChat";
 import { loadNostrLists } from "@/lib/nostrSocial";
+import { useBskyConvoActions, useBskyConvos } from "@/hooks/useBskyChat";
+import { BskyBadge as BskyChatBadge, bskyMemberName, bskyOthers } from "@/components/BskyChat";
+import {
+  bskyConvoRoute,
+  convoForMember,
+  isDeleted,
+  looksLikeBluesky,
+  resolveBskyActor,
+  type ChatConvo,
+} from "@/lib/bskyChat";
+import { getBskySession } from "@/lib/bsky";
 import { looksLikeNostr, nostrConvoId, resolveNostrAddress } from "@/lib/nostrDm";
 
 type Row =
   | { net: "rouge"; at: number; c: MessengerConversation }
-  | { net: "nostr"; at: number; c: NostrConversation };
+  | { net: "nostr"; at: number; c: NostrConversation }
+  | { net: "bsky"; at: number; c: ChatConvo };
 
 const rougeTime = (c: MessengerConversation): number => {
   const v = c.last_message_at ?? c.created_at;
@@ -46,6 +58,8 @@ export default function Messages() {
   const [showBlocked, setShowBlocked] = useState(false);
   const [tab, setTab] = useState<"primary" | "requests">("primary");
   const nostr = useNostrConversations(canDm);
+  const bsky = useBskyConvos(canDm);
+  const bskyActions = useBskyConvoActions();
   const { follows, mutes } = useNostrSocial();
   const { address } = useAuth();
   useEffect(() => {
@@ -62,9 +76,16 @@ export default function Messages() {
       if (isNostrRequest(c, { accepted: gate.accepted, follows })) requestRows.push(row);
       else primaryRows.push(row);
     }
+    for (const c of bsky.data ?? []) {
+      if (bskyOthers(c, bsky.me).some((m) => gate.blocked.has(m.did))) continue;
+      const at = Date.parse(c.lastMessage?.sentAt ?? "") || 0;
+      const row: Row = { net: "bsky", at, c };
+      if (c.status === "request" && !gate.accepted.has(`bsky:${c.id}`)) requestRows.push(row);
+      else primaryRows.push(row);
+    }
     const byTime = (a: Row, b: Row) => b.at - a.at;
     return { primaryRows: primaryRows.sort(byTime), requestRows: requestRows.sort(byTime) };
-  }, [primary, requests, nostr.conversations, gate.accepted, gate.blocked, follows, mutes]);
+  }, [primary, requests, nostr.conversations, bsky.data, bsky.me, gate.accepted, gate.blocked, follows, mutes]);
   const list = tab === "primary" ? primaryRows : requestRows;
 
   return (
@@ -73,7 +94,7 @@ export default function Messages() {
         <div>
           <h1 className="text-base font-semibold">Messages</h1>
           <p className="flex items-center gap-1 text-xs text-ink-muted">
-            <ShieldCheck className="h-3 w-3" /> End-to-end encrypted · RouGee + Nostr
+            <ShieldCheck className="h-3 w-3" /> RouGee &amp; Nostr chats are encrypted
           </p>
         </div>
         {canDm && (
@@ -131,7 +152,27 @@ export default function Messages() {
           ) : list.length > 0 ? (
             <div className="divide-y divide-ink-border/60">
               {list.map((r) =>
-                r.net === "nostr" ? (
+                r.net === "bsky" ? (
+                  tab === "primary" ? (
+                    <BskyConversationRow key={r.c.id} convo={r.c} me={bsky.me} />
+                  ) : (
+                    <BskyRequestRow
+                      key={r.c.id}
+                      convo={r.c}
+                      me={bsky.me}
+                      onAccept={() => {
+                        gate.accept(`bsky:${r.c.id}`);
+                        void bskyActions.accept(r.c.id);
+                        navigate(bskyConvoRoute(r.c.id));
+                      }}
+                      onReject={() => {
+                        const o = bskyOthers(r.c, bsky.me)[0];
+                        if (o) gate.block(o.did);
+                        void bskyActions.leave(r.c.id);
+                      }}
+                    />
+                  )
+                ) : r.net === "nostr" ? (
                   tab === "primary" ? (
                     <NostrConversationRow key={r.c.id} conversation={r.c} />
                   ) : (
@@ -304,7 +345,7 @@ function ConversationRow({ conversation }: { conversation: MessengerConversation
 function NewMessageDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { publicKey } = useAuth();
+  const { publicKey, address } = useAuth();
   const start = useStartConversation();
   const [input, setInput] = useState("");
   const [recipients, setRecipients] = useState<{ pubkey: string; label: string }[]>([]);
@@ -313,7 +354,7 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
   async function addRecipient(): Promise<string | null> {
     const q = input.trim();
     if (!q) return null;
-    if (looksLikeNostr(q)) {
+    if (looksLikeNostr(q) || looksLikeBluesky(q)) {
       await go();
       return null;
     }
@@ -337,6 +378,16 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
         const pk = await resolveNostrAddress(input);
         onClose();
         navigate(`/messages/${encodeURIComponent(nostrConvoId([pk]))}`);
+        return;
+      }
+      // A Bluesky handle (name.bsky.social, @handle) or DID opens a Bluesky chat.
+      if (input.trim() && looksLikeBluesky(input)) {
+        if (recipients.length) throw new Error("Bluesky chats are one-to-one here for now.");
+        if (!getBskySession(address)) throw new Error("Connect Bluesky in Settings to message people there.");
+        const did = await resolveBskyActor(address, input);
+        const convo = await convoForMember(address, did);
+        onClose();
+        navigate(bskyConvoRoute(convo.id));
         return;
       }
       // Fold in any address still in the input box.
@@ -364,7 +415,8 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
         <br />
         <span className="mt-1.5 block">
           Or paste a Nostr <span className="font-mono">npub…</span> or <span className="font-mono">name@domain</span>{" "}
-          address to message anyone on Nostr.
+          address to message anyone on Nostr, or a Bluesky handle like{" "}
+          <span className="font-mono">name.bsky.social</span>.
         </span>
       </p>
 
@@ -390,7 +442,7 @@ function NewMessageDialog({ onClose }: { onClose: () => void }) {
       <div className="flex gap-2">
         <input
           className="input flex-1 font-mono text-xs"
-          placeholder="rouge1… or npub…"
+          placeholder="rouge1…, npub… or handle"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -478,6 +530,75 @@ function NostrRequestRow({
         <div className="flex items-center gap-1.5">
           <span className="truncate text-sm font-semibold">{nostrName(peer, profile)}</span>
           <NostrBadgeChip />
+        </div>
+        <div className="truncate text-xs text-ink-muted">wants to send you a message</div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          className="rounded-lg bg-white/5 px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-white/10 hover:text-white"
+          onClick={onReject}
+        >
+          Delete
+        </button>
+        <button
+          className="rounded-lg bg-rouge-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rouge-500"
+          onClick={onAccept}
+        >
+          Accept
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function bskyPreview(c: ChatConvo, me: string): string {
+  const m = c.lastMessage;
+  if (!m) return "Bluesky chat · not end-to-end encrypted";
+  if (isDeleted(m)) return "Message deleted";
+  return `${m.sender.did === me ? "You: " : ""}${m.text ?? ""}`;
+}
+
+function BskyConversationRow({ convo: c, me }: { convo: ChatConvo; me: string }) {
+  const others = bskyOthers(c, me);
+  const o = others[0];
+  const name = others.length > 1 ? `Group · ${others.length + 1}` : bskyMemberName(o);
+  return (
+    <Link to={bskyConvoRoute(c.id)} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5">
+      <Avatar refUri={o?.avatar} seed={o?.did ?? c.id} name={o?.displayName || o?.handle} size={48} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-sm font-semibold">{name}</span>
+            <BskyChatBadge />
+          </span>
+          {c.lastMessage && <span className="shrink-0 text-xs text-ink-muted">{timeAgo(c.lastMessage.sentAt)}</span>}
+        </div>
+        <div className="truncate text-xs text-ink-muted">{bskyPreview(c, me)}</div>
+      </div>
+      {c.unreadCount > 0 && !c.muted && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-400" />}
+    </Link>
+  );
+}
+
+function BskyRequestRow({
+  convo: c,
+  me,
+  onAccept,
+  onReject,
+}: {
+  convo: ChatConvo;
+  me: string;
+  onAccept: () => void;
+  onReject: () => void;
+}) {
+  const o = bskyOthers(c, me)[0];
+  return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <Avatar refUri={o?.avatar} seed={o?.did ?? c.id} name={o?.displayName || o?.handle} size={48} />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-sm font-semibold">{bskyMemberName(o)}</span>
+          <BskyChatBadge />
         </div>
         <div className="truncate text-xs text-ink-muted">wants to send you a message</div>
       </div>

@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { bskyConvoRoute, convoForMember } from "@/lib/bskyChat";
+import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Heart,
@@ -13,6 +15,7 @@ import {
   X,
   Play,
   UserX,
+  Send,
 } from "lucide-react";
 import * as bsky from "@/lib/bsky";
 import type { BskyAuthor, BskyFacet, BskyPostView } from "@/lib/bsky";
@@ -314,6 +317,19 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
     return true;
   };
 
+  const navigate = useNavigate();
+  const dmsEnabled = useDmsEnabled();
+  const message = async () => {
+    setMenuOpen(false);
+    if (need("message people on Bluesky")) return;
+    try {
+      const convo = await convoForMember(owner, a.did);
+      navigate(bskyConvoRoute(convo.id));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't open a chat.", "error");
+    }
+  };
+
   const toggleLike = async () => {
     if (need("like Bluesky posts") || !stats || stats.like === "pending") return;
     if (stats.like) {
@@ -514,6 +530,14 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
                 >
                   <EyeOff className="h-4 w-4" /> Hide this post
                 </button>
+                {!isMe && dmsEnabled && address && (
+                  <button
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+                    onClick={message}
+                  >
+                    <Send className="h-4 w-4" /> Message @{a.handle}
+                  </button>
+                )}
                 {!isMe && (
                   <button
                     className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"

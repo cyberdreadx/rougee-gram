@@ -27,6 +27,7 @@ import {
 } from "@/lib/dmGate";
 import { DMS_FEATURE } from "@/lib/features";
 import { useNostrUnreadCount } from "@/hooks/useNostrDms";
+import { useBskyUnreadCount } from "@/hooks/useBskyChat";
 
 /**
  * A conversation's member pubkeys. The node serializes this as `participant_ids`
@@ -205,7 +206,8 @@ export function useUnreadCount(): number {
   const { wallet, isExtensionWallet } = useAuth();
   // Nostr threads with new messages (local Nostr key only; see the hook).
   const nostr = useNostrUnreadCount(DMS_FEATURE && !!wallet && !isExtensionWallet);
-  return (data ?? []).reduce((sum, c) => sum + (c.unread_count ?? 0), 0) + nostr;
+  const bsky = useBskyUnreadCount(DMS_FEATURE && !!wallet && !isExtensionWallet);
+  return (data ?? []).reduce((sum, c) => sum + (c.unread_count ?? 0), 0) + nostr + bsky;
 }
 
 export interface DecryptedMessage extends MessengerMessage {
