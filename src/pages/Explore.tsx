@@ -12,7 +12,10 @@ import WhoToFollow from "@/components/WhoToFollow";
 import UserRow from "@/components/UserRow";
 import { shortAddress } from "@/lib/format";
 import { useDebounced, usePostSearch, usePeopleSearch, nostrKeyFrom, queryWords, type NostrPerson } from "@/hooks/useSearch";
-import type { FeedPost } from "@/lib/nostrFeed";
+import { toMs, type FeedPost } from "@/lib/nostrFeed";
+import { useBskyPeopleSearch, useBskyPostSearch, useBskyTag, type BskyPerson } from "@/hooks/useBskyFeed";
+import { interleave } from "@/lib/bskyFeed";
+import BskyPersonRow from "@/components/BskyPersonRow";
 import { shortNpub } from "@/lib/nostrAuth";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { cn } from "@/lib/utils";
@@ -114,8 +117,29 @@ function SearchResults({ query, authors }: { query: string; authors: string[] })
   }, [isTagQuery, isPersonQuery]);
 
   const postsOn = tab === "top" || tab === "latest" || tab === "tags";
-  const posts = usePostSearch(isTagQuery ? "" : debounced, postsOn && !isPersonQuery);
-  const people = usePeopleSearch(debounced, authors, tab === "people" || tab === "top");
+  const nostrPosts = usePostSearch(isTagQuery ? "" : debounced, postsOn && !isPersonQuery);
+  const bskyPosts = useBskyPostSearch(isTagQuery ? "" : debounced, postsOn && !isPersonQuery);
+  // Bluesky results join RouGee + Nostr: every other Top result, merged by time in Latest.
+  const posts = useMemo(
+    () => ({
+      top: interleave(nostrPosts.top, bskyPosts.top, 2),
+      latest: [...nostrPosts.latest, ...bskyPosts.latest].sort((a, b) => toMs(b.created_at) - toMs(a.created_at)),
+      tags: nostrPosts.tags,
+      loading: nostrPosts.loading || bskyPosts.loading,
+    }),
+    [nostrPosts, bskyPosts],
+  );
+  const rougeNostrPeople = usePeopleSearch(debounced, authors, tab === "people" || tab === "top");
+  // A RouGee address or Nostr key isn't a Bluesky search.
+  const bskyPeople = useBskyPeopleSearch(
+    /^rouge1/i.test(debounced) || nostrKeyFrom(debounced) ? "" : debounced,
+    tab === "people" || tab === "top",
+  );
+  const people = {
+    ...rougeNostrPeople,
+    bsky: bskyPeople.people,
+    loading: rougeNostrPeople.loading || (bskyPeople.loading && !rougeNostrPeople.rouge.length && !rougeNostrPeople.nostr.length),
+  };
 
   const tabs: { id: SearchTab; label: string }[] = [
     { id: "top", label: t("search.top", "Top") },
@@ -142,7 +166,7 @@ function SearchResults({ query, authors }: { query: string; authors: string[] })
 
       {tab === "top" && (
         <div>
-          {people.rouge.length + people.nostr.length > 0 && (
+          {people.rouge.length + people.nostr.length + people.bsky.length > 0 && (
             <div className="space-y-3.5 border-b border-ink-border/60 px-4 pb-4 pt-2">
               {people.rouge.slice(0, 3).map((pk) => (
                 <UserRow key={pk} pubkey={pk} />
@@ -150,6 +174,11 @@ function SearchResults({ query, authors }: { query: string; authors: string[] })
               {people.nostr.slice(0, Math.max(0, 3 - people.rouge.length)).map((p) => (
                 <NostrPersonRow key={p.pubkey} person={p} />
               ))}
+              {people.bsky
+                .slice(0, Math.max(0, 3 - people.rouge.length - people.nostr.slice(0, 3).length))
+                .map((p) => (
+                  <BskyPersonRow key={p.did} person={p} />
+                ))}
               <button
                 onClick={() => setTab("people")}
                 className="text-sm font-medium text-rouge-400 hover:text-rouge-300"
@@ -194,12 +223,13 @@ function PeopleResults({
   people,
 }: {
   query: string;
-  people: { rouge: string[]; nostr: NostrPerson[]; loading: boolean };
+  people: { rouge: string[]; nostr: NostrPerson[]; bsky: BskyPerson[]; loading: boolean };
 }) {
   const { t } = useTranslation();
   const raw = query.trim();
   const looksLikeAddress = /^rouge1[0-9a-z]{6,}$/i.test(raw);
-  const empty = !looksLikeAddress && !people.loading && !people.rouge.length && !people.nostr.length;
+  const empty =
+    !looksLikeAddress && !people.loading && !people.rouge.length && !people.nostr.length && !people.bsky.length;
   return (
     <div className="space-y-5 p-4">
       {looksLikeAddress && (
@@ -223,6 +253,16 @@ function PeopleResults({
           </h3>
           {people.rouge.map((pk) => (
             <UserRow key={pk} pubkey={pk} />
+          ))}
+        </section>
+      )}
+      {people.bsky.length > 0 && (
+        <section className="space-y-3.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            {t("search.onBluesky", "On Bluesky")}
+          </h3>
+          {people.bsky.map((p) => (
+            <BskyPersonRow key={p.did} person={p} />
           ))}
         </section>
       )}
@@ -286,7 +326,15 @@ function TagResults({ query, related }: { query: string; related: string[] }) {
   const words = queryWords(query);
   // One word (or #tag) → its feed; a phrase → its words as tags.
   const main = words.length === 1 ? words[0] : words.length > 1 ? words.join("") : "";
-  const hash = useHashtagFeed(main, !!main);
+  const nostrHash = useHashtagFeed(main, !!main);
+  const bskyHash = useBskyTag(main, !!main);
+  const hash = useMemo(
+    () => ({
+      posts: [...nostrHash.posts, ...bskyHash.posts].sort((a, b) => toMs(b.created_at) - toMs(a.created_at)),
+      loading: nostrHash.loading || bskyHash.isLoading,
+    }),
+    [nostrHash.posts, nostrHash.loading, bskyHash.posts, bskyHash.isLoading],
+  );
   const chips = [...new Set([...(words.length > 1 ? words : []), ...related])].filter((x) => x !== main).slice(0, 14);
   return (
     <div className="space-y-4 p-4">

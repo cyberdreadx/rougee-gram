@@ -8,6 +8,8 @@ import { Compass, Camera, Plus } from "lucide-react";
 import { setNewPosts } from "@/lib/newPosts";
 import { useFollowingFeed } from "@/hooks/useSocial";
 import { useDiscoverFeed, useNostrFollowingFeed } from "@/hooks/useNostrFeed";
+import { useBskyDiscover, useBskyFollowing } from "@/hooks/useBskyFeed";
+import { interleave } from "@/lib/bskyFeed";
 import { DISCOVER_TOPICS, toMs, type FeedPost } from "@/lib/nostrFeed";
 import { useCreatePost } from "@/components/CreatePostContext";
 import FeedList from "@/components/FeedList";
@@ -48,6 +50,10 @@ export default function Home() {
   // follow on Nostr. Only subscribe to the Nostr side while that tab is open.
   const nostrFollowing = useNostrFollowingFeed(tab === "following");
   const discover = useDiscoverFeed(topic, tab === "discover");
+  // Bluesky rides along: your Bluesky timeline in Following, What's Hot (or the
+  // topic's top posts) mixed into Discover.
+  const bskyFollowing = useBskyFollowing(tab === "following");
+  const bskyDiscover = useBskyDiscover(topic, tab === "discover");
   const { open } = useCreatePost();
   const { address } = useAuth();
 
@@ -66,19 +72,26 @@ export default function Home() {
     syncFeeds(address || "anon");
   }, [address]);
 
-  // Merge both follow graphs, newest-first, deduped by id.
+  // Merge the follow graphs (RouGee, Nostr, Bluesky), newest-first, deduped by id.
   const followingData = useMemo<FeedPost[]>(() => {
     const rouge = (rougeFollowing.data ?? []) as FeedPost[];
     const seen = new Set<string>();
     const out: FeedPost[] = [];
-    for (const p of [...rouge, ...nostrFollowing.posts]) {
+    for (const p of [...rouge, ...nostrFollowing.posts, ...bskyFollowing.posts]) {
       if (seen.has(p.id)) continue;
       seen.add(p.id);
       out.push(p);
     }
     out.sort((a, b) => toMs(b.created_at) - toMs(a.created_at));
     return out;
-  }, [rougeFollowing.data, nostrFollowing.posts]);
+  }, [rougeFollowing.data, nostrFollowing.posts, bskyFollowing.posts]);
+
+  // One Bluesky post after every three RouGee/Nostr ones, so its volume can't
+  // drown out the rest.
+  const discoverData = useMemo(
+    () => interleave(discover.data ?? [], bskyDiscover.posts, 3),
+    [discover.data, bskyDiscover.posts],
+  );
 
   const active =
     tab === "following"
@@ -88,10 +101,15 @@ export default function Home() {
           // notes keep streaming in behind an already-rendered feed.
           isLoading:
             rougeFollowing.isLoading ||
-            (nostrFollowing.isLoading && followingData.length === 0),
+            ((nostrFollowing.isLoading || bskyFollowing.isLoading) && followingData.length === 0),
           isError: rougeFollowing.isError,
         }
-      : discover;
+      : {
+          ...discover,
+          data: discoverData,
+          isLoading: discover.isLoading && discoverData.length === 0,
+          isError: discover.isError && discoverData.length === 0,
+        };
 
   // Paint the last-seen feed instantly while the fresh one loads (Instagram-
   // style), then remember the fresh one for next time.
