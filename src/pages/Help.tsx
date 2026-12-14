@@ -288,13 +288,16 @@ const TOPICS: Topic[] = [
       },
       {
         q: "Can I message people on Bluesky or Nostr?",
-        keys: "dm cross network npub nip-17",
+        keys: "dm cross network npub nip-17 bluesky chat handle",
         a: (
           <p>
             Nostr, yes. Open a Nostr profile and tap Message, or tap the pencil in Messages and paste their npub or
             name@domain address. Nostr chats are encrypted (NIP-17) and show a Nostr badge. People on Nostr can
             message you from apps like Damus, Primal or Amethyst; a first message from someone you don&apos;t follow
-            waits in Requests. Bluesky messages aren&apos;t supported yet.
+            waits in Requests. Bluesky too: paste a handle like name.bsky.social. Bluesky chats go through
+            Bluesky&apos;s servers and aren&apos;t end-to-end encrypted, so they&apos;re marked that way. If you
+            connected Bluesky with an app password, it needs &quot;Allow access to your direct messages&quot;
+            ticked.
           </p>
         ),
       },

@@ -11,6 +11,7 @@ import { looksAdultText } from "./nostrReels";
 
 export const BSKY_PUBLIC = "https://public.api.bsky.app";
 const APPVIEW_PROXY = "did:web:api.bsky.app#bsky_appview";
+const CHAT_PROXY = "did:web:api.bsky.chat#bsky_chat";
 export const WHATS_HOT = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot";
 /** Bluesky's own video feed (needs a signed-in viewer). */
 export const THE_VIDS = "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/thevids";
@@ -249,7 +250,11 @@ export async function xrpc<T>(owner: string, method: string, call: Call = {}): P
       method: isProc ? "POST" : "GET",
       headers: {
         Authorization: `Bearer ${sess.accessJwt}`,
-        ...(method.startsWith("app.bsky.") ? { "atproto-proxy": APPVIEW_PROXY } : {}),
+        ...(method.startsWith("app.bsky.")
+          ? { "atproto-proxy": APPVIEW_PROXY }
+          : method.startsWith("chat.bsky.")
+            ? { "atproto-proxy": CHAT_PROXY }
+            : {}),
         ...(call.raw ? { "Content-Type": call.type || call.raw.type } : isProc ? { "Content-Type": "application/json" } : {}),
       },
       body: call.raw ?? (isProc ? JSON.stringify(call.body) : undefined),
