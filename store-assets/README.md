@@ -1,6 +1,13 @@
 # App Store screenshots
 
-`ios-6.7/` holds 7 iPhone screenshots at 1290×2796 (the 6.7"/6.9" display size). App Store Connect scales them down for smaller iPhones.
+The same 7 screenshots at each size App Store Connect accepts. Upload the folder that matches the slot:
+
+| Folder | Size | Slot |
+|---|---|---|
+| `ios-6.9-inch/` | 1320×2868 | **iPhone 6.9" display** (required; use this one first) |
+| `ios-6.7-inch/` (`ios-6.7/`) | 1290×2796 | also accepted in the 6.9" slot |
+| `ios-6.5-inch/` | 1284×2778 | iPhone 6.5" display |
+| `ios-6.5-inch-alt/` | 1242×2688 | also accepted in the 6.5" slot |
 
 | # | File | Headline |
 |---|------|----------|
