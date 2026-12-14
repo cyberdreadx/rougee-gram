@@ -222,6 +222,20 @@ jobs:
             | tail -n 80
           test "${PIPESTATUS[0]}" -eq 0
 
+      # RouGee never tracks users, so the binary must never ask to. App Store
+      # Connect blocks submission when NSUserTrackingUsageDescription is present
+      # but App Privacy says "no tracking". Strip it if anything ever adds it,
+      # and list the privacy prompts the build ships with.
+      - name: Check privacy prompts
+        run: |
+          PLIST="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app/Info.plist"
+          if /usr/libexec/PlistBuddy -c "Print :NSUserTrackingUsageDescription" "$PLIST" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Delete :NSUserTrackingUsageDescription" "$PLIST"
+            echo "::warning::Removed NSUserTrackingUsageDescription from the build (RouGee doesn't track)"
+          fi
+          echo "Privacy prompts in this build:"
+          plutil -convert xml1 -o - "$PLIST" | grep -o "<key>NS[A-Za-z]*UsageDescription</key>" | sed 's/<[^>]*>//g'
+
       # The unsigned archive carries no entitlements, and the App Store export
       # re-signs with whatever the app already declares. Stamp the push
       # entitlement on with a throwaway ad-hoc signature so the store build can

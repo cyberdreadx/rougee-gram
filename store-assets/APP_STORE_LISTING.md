@@ -1,6 +1,6 @@
 # RouGee: App Store Connect listing
 
-Everything to paste into App Store Connect for v1.0, in the order the screens ask for it. Character counts are checked against Apple's limits.
+Everything to paste into App Store Connect for the first release, in the order the screens ask for it. Character counts are checked against Apple's limits.
 
 ## 1. App information (App Store Connect → your app → App Information)
 
@@ -20,9 +20,9 @@ Everything to paste into App Store Connect for v1.0, in the order the screens as
 
 - Price: **Free**
 - Availability: all countries. Exception: see the France note under Export compliance (section 7).
-- No in-app purchases in v1.0.
+- No in-app purchases in this release.
 
-## 3. Version 1.0 page
+## 3. Version page
 
 **Promotional text (170):** (149)
 ```
@@ -75,8 +75,8 @@ Welcome to RouGee! Share photos and reels, chat privately, and bring RouGee, Nos
 | Marketing URL | `https://rougee.app` |
 | Privacy Policy URL | `https://rougee.app/privacy` (goes under App Privacy) |
 | Copyright | `2026 RougeChain Technologies LLC` |
-| Version | `1.0` |
-| Build | the newest TestFlight build from the iOS workflow (pick it under "Build") |
+| Version | the same number the iOS workflow built (defaults to `2.0.0`; shown in TestFlight next to the build) |
+| Build | the **newest** TestFlight build from the iOS workflow (highest build number). Older uploads can carry settings this app no longer has, e.g. the tracking prompt. |
 
 **Screenshots:** upload the 7 PNGs in `store-assets/ios-6.7/` to the **6.9" / 6.7" iPhone** slot, in numbered order. App Store Connect scales them down for smaller iPhones. iPad is only needed if the app is set to run on iPad. If it asks, set the build to iPhone-only.
 
