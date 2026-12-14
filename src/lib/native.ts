@@ -27,18 +27,18 @@ export function haptic(): void {
  * Share a link with the OS share sheet. Returns false when nothing could share
  * it, so the caller can fall back to copying the link.
  */
-export async function shareLink(url: string, title = "RouGee"): Promise<boolean> {
+export async function shareLink(url: string, title = "RouGee", text?: string): Promise<boolean> {
   if (isNative) {
     try {
       const { Share } = await import("@capacitor/share");
-      await Share.share({ url, title, dialogTitle: title });
+      await Share.share({ url, title, text, dialogTitle: title });
       return true;
     } catch {
       return true; // user dismissed the sheet
     }
   }
   if (navigator.share) {
-    navigator.share({ url, title }).catch(() => {});
+    navigator.share({ url, title, text }).catch(() => {});
     return true;
   }
   return false;
