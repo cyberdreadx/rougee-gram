@@ -3,6 +3,8 @@
  *
  *   POST /create  {signed:{payload:{action:"bsky-create", handle, password, timestamp, nonce}, signature, public_key}}
  *       -> { did, handle }
+ *   POST /delete  {signed:{payload:{action:"bsky-delete", did, timestamp, nonce}, signature, public_key}}
+ *       -> { deleted: true }   (only the auto-created account of that same wallet)
  *
  * Proves wallet ownership (RougeChain signature, fresh timestamp), then on
  * RouGee's own Bluesky server (PDS): mints a single-use invite code and creates
@@ -58,11 +60,39 @@ async function pds<T>(env: Env, method: string, body: unknown, admin = false): P
   return { ok: res.ok, status: res.status, data };
 }
 
+async function pdsGet<T>(env: Env, method: string, params: Record<string, string>): Promise<{ ok: boolean; status: number; data: T }> {
+  const q = new URLSearchParams(params).toString();
+  const res = await fetch(`${env.PDS_URL.replace(/\/$/, "")}/xrpc/${method}?${q}`, {
+    headers: { Authorization: `Basic ${btoa(`admin:${env.PDS_ADMIN_PASSWORD}`)}` },
+  });
+  const data = (await res.json().catch(() => ({}))) as T;
+  return { ok: res.ok, status: res.status, data };
+}
+
+/**
+ * Delete the wallet's auto-created account (App Store 5.1.1(v): in-app account
+ * deletion). The account's email is derived from the signing key, so a wallet
+ * can only ever delete its own account, never one connected by app password.
+ */
+async function deleteAccount(p: Record<string, unknown>, publicKey: string, env: Env): Promise<Response> {
+  const did = String(p.did ?? "");
+  if (!/^did:(plc|web):[a-zA-Z0-9._:%-]{1,200}$/.test(did)) return json({ error: "bad did" }, 400, env);
+  const info = await pdsGet<{ email?: string; error?: string }>(env, "com.atproto.admin.getAccountInfo", { did });
+  if (info.status === 400 || info.status === 404) return json({ deleted: true, missing: true }, 200, env);
+  if (!info.ok) return json({ error: "server unavailable" }, 502, env);
+  if ((info.data.email ?? "").toLowerCase() !== (await emailFor(publicKey, env.EMAIL_DOMAIN)).toLowerCase())
+    return json({ error: "not your account" }, 403, env);
+  const r = await pds<{ error?: string; message?: string }>(env, "com.atproto.admin.deleteAccount", { did }, true);
+  if (!r.ok) return json({ error: r.data.message || r.data.error || "couldn't delete account" }, 502, env);
+  return json({ deleted: true }, 200, env);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
     const url = new URL(request.url);
-    if (request.method !== "POST" || url.pathname !== "/create") return json({ error: "not found" }, 404, env);
+    if (request.method !== "POST" || (url.pathname !== "/create" && url.pathname !== "/delete"))
+      return json({ error: "not found" }, 404, env);
     if (!env.PDS_ADMIN_PASSWORD) return json({ error: "provisioning not configured" }, 503, env);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (env.LIMITER && !(await env.LIMITER.limit({ key: ip })).success)
@@ -75,7 +105,8 @@ export default {
     if (!signed?.payload || !signed.signature || !signed.public_key) return json({ error: "missing signature" }, 400, env);
     const p = signed.payload;
     const ts = Number(p.timestamp);
-    if (p.action !== "bsky-create") return json({ error: "wrong action" }, 400, env);
+    const wantAction = url.pathname === "/delete" ? "bsky-delete" : "bsky-create";
+    if (p.action !== wantAction) return json({ error: "wrong action" }, 400, env);
     if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 5 * 60 * 1000) return json({ error: "stale request" }, 400, env);
     let ok = false;
     try {
@@ -84,6 +115,7 @@ export default {
       ok = false;
     }
     if (!ok) return json({ error: "bad signature" }, 401, env);
+    if (url.pathname === "/delete") return deleteAccount(p, signed.public_key, env);
 
     const password = String(p.password ?? "");
     if (password.length < 24 || password.length > 128) return json({ error: "bad password" }, 400, env);

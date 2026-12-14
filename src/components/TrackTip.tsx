@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useTrackArtist } from "@/hooks/useSounds";
 import TipButton from "./TipButton";
+import { isNativeIOS } from "@/lib/native";
 
 /**
  * "Tip artist" control for a reel's attached sound. Resolves the track's payable
@@ -19,7 +20,7 @@ export default function TrackTip({
 }) {
   const { t } = useTranslation();
   const { data } = useTrackArtist(trackId);
-  if (!data?.address) return null;
+  if (!data?.address || isNativeIOS) return null; // iOS: no tips on content (see TipButton)
   return (
     <TipButton
       variant="pill"

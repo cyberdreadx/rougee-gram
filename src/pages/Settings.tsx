@@ -68,6 +68,7 @@ import { Rocket, QrCode, UserPlus } from "lucide-react";
 import ProfileQrSheet, { profileShareUrl, shareInvite } from "@/components/ProfileQr";
 import { LANGUAGES } from "@/i18n";
 import BoostModal from "@/components/BoostModal";
+import DeleteAccountButton from "@/components/DeleteAccount";
 import MediaImage from "@/components/MediaImage";
 import { toMediaCells } from "@/components/PhotoGrid";
 import { decodeBody } from "@/lib/envelope";
@@ -1475,6 +1476,7 @@ function DangerSection({
       >
         <Trash2 className="h-4 w-4" /> Remove account from this device
       </button>
+      <DeleteAccountButton />
 
       {confirming && (
         <Modal onClose={() => setConfirming(false)} title="Remove account?">
