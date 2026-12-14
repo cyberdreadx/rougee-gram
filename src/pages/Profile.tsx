@@ -43,6 +43,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import Handle from "@/components/Handle";
 import ProfileQrSheet from "@/components/ProfileQr";
 import { useUsername } from "@/hooks/useUsername";
+import { useCombinedFollows } from "@/hooks/useCombinedFollows";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { Plus, Flag } from "lucide-react";
 
@@ -91,6 +92,8 @@ export default function Profile() {
   const verified = useVerified(pubkey || undefined);
   const [tab, setTab] = useState<ProfileTab>("posts");
   const [followList, setFollowList] = useState<null | "following" | "followers">(null);
+  const followersX = useCombinedFollows(pubkey, "followers");
+  const followingX = useCombinedFollows(pubkey, "following");
   const [showNote, setShowNote] = useState(false);
 
   const isMe = Boolean(pubkey) && pubkey === myPubkey;
@@ -174,14 +177,15 @@ export default function Profile() {
           />
           <div className="flex flex-1 justify-around text-center">
             <Stat label={t("profile.posts")} value={photoCount} />
+            {/* RouGee counts (live) plus Bluesky and Nostr, duplicates removed. */}
             <Stat
               label={t("profile.followers")}
-              value={stats.data?.followers ?? 0}
+              value={(stats.data?.followers ?? 0) + (followersX.data?.extra ?? 0)}
               onClick={pubkey ? () => setFollowList("followers") : undefined}
             />
             <Stat
               label={t("profile.followingStat")}
-              value={stats.data?.following ?? 0}
+              value={(stats.data?.following ?? 0) + (followingX.data?.extra ?? 0)}
               onClick={pubkey ? () => setFollowList("following") : undefined}
             />
           </div>
