@@ -7,6 +7,7 @@ import { useToast } from "./Toast";
 import Modal from "./Modal";
 import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { isNativeIOS } from "@/lib/native";
 
 const PRESETS = [1, 5, 10, 50];
 const TIP_FEE = 1; // XRGE network fee per transfer
@@ -48,6 +49,9 @@ export default function TipButton({
   const [open, setOpen] = useState(false);
 
   if (!toAddress || toAddress === address) return null;
+  // iOS app: tips go to a person (their profile), never attached to a post or
+  // track. App Review treats tips on content as paying for it (3.1.1).
+  if (isNativeIOS && (postId || royaltyAddress)) return null;
 
   return (
     <>
