@@ -47,6 +47,7 @@ const AnnounceApp = lazy(() => import("./pages/AnnounceApp"));
 const SoundPage = lazy(() => import("./pages/SoundPage"));
 const SoundsPage = lazy(() => import("./pages/SoundsPage"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Wallet = lazy(() => import("./pages/Wallet"));
 const TagPage = lazy(() => import("./pages/TagPage"));
 const LocationPage = lazy(() => import("./pages/LocationPage"));
 const PostGate = lazy(() => import("./pages/PostGate"));
@@ -129,6 +130,7 @@ export default function App() {
         <Route path="/tag/:tag" element={<TagPage />} />
         <Route path="/location/:loc" element={<LocationPage />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/wallet" element={<Wallet />} />
         {/* Single-segment fallback: @username deep-links resolve here (static
             routes above rank higher); everything else redirects home. */}
         <Route path="/:handle" element={<HandleRoute />} />
