@@ -81,6 +81,7 @@ const TOOL_ICONS: Record<AdjustKey, typeof Sun> = {
   saturation: Palette,
   vibrance: Droplets,
   fade: CloudFog,
+  smooth: Sparkles,
   sharpen: Triangle,
   vignette: Circle,
   grain: Grip,
