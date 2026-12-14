@@ -1524,6 +1524,9 @@ function SafetySection() {
         )}
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <Link to="/help" className="text-rouge-400 hover:underline">
+          Help center
+        </Link>
         <Link to="/about" className="text-rouge-400 hover:underline">
           How RouGee works
         </Link>
