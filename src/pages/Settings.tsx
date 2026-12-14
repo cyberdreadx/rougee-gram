@@ -982,6 +982,9 @@ function AccountSection({
           </span>
         </div>
         <div className="flex gap-1.5">
+          <Link to="/wallet" className="btn-soft flex h-9 items-center px-3 text-xs">
+            Open wallet
+          </Link>
           <button className="btn-ghost h-9 px-2.5" onClick={onRefresh} title="Refresh">
             <RefreshCw className="h-4 w-4" />
           </button>

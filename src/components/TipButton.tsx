@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Coins, Loader2 } from "lucide-react";
 import { useTip } from "@/hooks/useSocial";
@@ -191,7 +192,11 @@ function TipModal({
         <span className="text-ink-muted">
           {t("tip.balanceFee", { balance: formatCount(balance), fee: fees })}
         </span>
-        {insufficient && <span className="text-rouge-400">{t("tip.insufficient")}</span>}
+        {insufficient && (
+          <Link to="/wallet" onClick={onClose} className="text-rouge-400 underline-offset-2 hover:underline">
+            {t("tip.insufficient")} · Add XRGE
+          </Link>
+        )}
       </div>
 
       <button className="btn-primary mt-4 w-full py-3" onClick={send} disabled={!canSend}>
