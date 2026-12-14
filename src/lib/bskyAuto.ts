@@ -106,8 +106,9 @@ export async function syncBskyProfile(owner: string, p: AutoProfile): Promise<vo
   const s = getBskySession(owner);
   if (!s?.auto || !(p.name || p.bio || p.avatarRef)) return;
   const avatar = p.avatarRef ? await imageBlob(p.avatarRef) : null;
-  await putProfile(owner, { displayName: p.name, description: p.bio, avatar: avatar?.blob });
-  adoptSession(owner, { ...s, displayName: p.name || s.displayName });
+  const { avatarUrl } = await putProfile(owner, { displayName: p.name, description: p.bio, avatar: avatar?.blob });
+  const cur = getBskySession(owner) ?? s;
+  adoptSession(owner, { ...cur, displayName: p.name || cur.displayName, avatar: avatarUrl ?? cur.avatar });
 }
 
 /** Rename the auto account's handle to match a (newly claimed) RouGee username. */

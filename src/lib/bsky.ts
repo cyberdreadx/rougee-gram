@@ -349,7 +349,7 @@ export const unfollow = (owner: string, uri: string) => deleteRecord(owner, "app
 export async function putProfile(
   owner: string,
   p: { displayName?: string; description?: string; avatar?: Blob },
-): Promise<void> {
+): Promise<{ avatarUrl?: string }> {
   const s = getBskySession(owner);
   if (!s) throw new Error("Connect Bluesky first");
   const record: Record<string, unknown> = { $type: "app.bsky.actor.profile" };
@@ -359,6 +359,25 @@ export async function putProfile(
   await xrpc(owner, "com.atproto.repo.putRecord", {
     body: { repo: s.did, collection: "app.bsky.actor.profile", rkey: "self", record },
   });
+  // The AppView takes a moment to index a new avatar; build its CDN URL now.
+  const cid = (record.avatar as { ref?: { $link?: string } } | undefined)?.ref?.$link;
+  return cid ? { avatarUrl: `https://cdn.bsky.app/img/avatar/plain/${s.did}/${cid}@jpeg` } : {};
+}
+
+/**
+ * Copy the account's current display name and avatar into the saved session,
+ * so your own replies and Settings show your picture. Auto-created accounts
+ * never fetched it at sign-in.
+ */
+export async function refreshSessionProfile(owner: string): Promise<void> {
+  const s = getBskySession(owner);
+  if (!s) return;
+  const p = await getProfile(s.did).catch(() => null);
+  if (!p) return;
+  const cur = getBskySession(owner);
+  if (!cur || cur.did !== s.did) return;
+  if (p.avatar === cur.avatar && (p.displayName || cur.displayName) === cur.displayName) return;
+  saveSession(owner, { ...cur, avatar: p.avatar ?? cur.avatar, displayName: p.displayName || cur.displayName });
 }
 
 /** Change the account's handle (it must resolve to the account's DID). */
