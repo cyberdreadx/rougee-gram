@@ -13,10 +13,14 @@
  * The node has no name enumeration, so the index is crowd-filled: every handle
  * the app registers or resolves is POSTed here (all re-verified on the way in).
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
 import { RougeChain } from "@rougechain/sdk";
 
 export interface Env {
   DIRECTORY: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   NODE_TESTNET: string;
   NODE_MAINNET: string;
   ALLOW_ORIGIN?: string;
@@ -59,7 +63,10 @@ async function resolveOwner(nodeApi: string, handle: string): Promise<string | n
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, DIRECTORY: sqlKv(env.KVSTORE, env.DIRECTORY, ctx) };
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
 

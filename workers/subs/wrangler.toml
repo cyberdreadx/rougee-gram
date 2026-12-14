@@ -7,8 +7,7 @@
 # verified subscriber.
 #
 # Setup:
-#   npx wrangler kv namespace create SUBS
-#     -> put the returned id below under [[kv_namespaces]]
+#   (storage is a SQLite Durable Object — nothing to create; deploy sets it up)
 #   npx wrangler secret put GATE_SECRET --config workers/subs/wrangler.toml
 #     -> paste a long random string (the gate-token HMAC key)
 #   npx wrangler deploy --config workers/subs/wrangler.toml
@@ -18,9 +17,6 @@ main = "src/index.ts"
 compatibility_date = "2024-11-06"
 compatibility_flags = ["nodejs_compat"]
 
-[[kv_namespaces]]
-binding = "SUBS"
-id = "REPLACE_WITH_SUBS_KV_ID"
 
 # Reuse the existing media R2 bucket; gated objects live under the `gated/` prefix.
 [[r2_buckets]]
@@ -32,3 +28,13 @@ NODE_TESTNET = "https://testnet.rougechain.io/api"
 NODE_MAINNET = "https://api.rougechain.io/api"
 ALLOW_ORIGIN = "*"
 # GATE_SECRET is a SECRET, not a var — set it with `wrangler secret put`.
+
+# Storage: a SQLite-backed Durable Object (free plan, ~100x the daily write
+# allowance of KV, nothing to create by hand — deploy sets it up).
+[[durable_objects.bindings]]
+name = "KVSTORE"
+class_name = "KvStore"
+
+[[migrations]]
+tag = "v1-sqlite-kv"
+new_sqlite_classes = ["KvStore"]

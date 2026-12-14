@@ -15,10 +15,14 @@
  * transfer carries no memo/post reference. Amounts and senders are still
  * chain-truth — we never trust a client-reported amount.
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
 import { RougeChain, pubkeyToAddress } from "@rougechain/sdk";
 
 export interface Env {
   TIPS: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   /** RougeChain node API bases (WITH /api), one per network the app follows. */
   NODE_TESTNET: string;
   NODE_MAINNET: string;
@@ -145,7 +149,10 @@ async function aggregate(
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, TIPS: sqlKv(env.KVSTORE, env.TIPS, ctx) };
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors(env) });
 

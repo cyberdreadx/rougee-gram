@@ -12,12 +12,16 @@
  * balance at render time, so the badge is self-verifying and auto-revokes if the
  * holder drops below the threshold.
  */
+import { sqlKv, type KvStore } from "../../_shared/sqlkv";
+export { KvStore } from "../../_shared/sqlkv";
 import { RougeChain, Wallet, bytesToHex, hexToBytes } from "@rougechain/sdk";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 
 export interface Env {
   VERIFY_CODES: KVNamespace;
+  /** SQLite Durable Object holding this Worker's data (see _shared/sqlkv). */
+  KVSTORE: DurableObjectNamespace<KvStore>;
   ROUGE_API: string;
   ALLOW_ORIGIN?: string;
   MIN_XRGE?: string;
@@ -142,7 +146,10 @@ function sixDigitCode(): string {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // Storage lives in SQLite now (free-plan KV writes ran out); the old KV
+    // namespace, if still bound, is only read to carry data over.
+    env = { ...env, VERIFY_CODES: sqlKv(env.KVSTORE, env.VERIFY_CODES, ctx) };
     // Wrap everything so ANY unhandled error still returns a CORS-bearing JSON
     // response. Without this, a thrown exception yields a 500 with no CORS
     // headers, which the browser reports opaquely as "Load failed".
