@@ -6,6 +6,7 @@ import { getSigner, ensureNostrProfile } from "@/lib/nostrAuth";
 import { getMirrorPref } from "@/lib/nostrMirror";
 import { resolveMediaUrl } from "@/lib/media";
 import { ensureBlueskyAccount, syncBskyHandle } from "@/lib/bskyAuto";
+import { refreshSessionProfile } from "@/lib/bsky";
 
 /**
  * "Sign up once, be everywhere": shortly after a RouGee account is unlocked,
@@ -46,7 +47,10 @@ export function useAutoIdentity(enabled: boolean) {
         isExtensionWallet,
         username,
         profile: profile ? { name: profile.name, bio: profile.bio, avatarRef: profile.avatarRef } : { name: username ?? undefined },
-      }).catch((e) => console.warn("[bsky] auto account:", e));
+      })
+        // Pick up the account's avatar and name for the saved session.
+        .then(() => refreshSessionProfile(owner))
+        .catch((e) => console.warn("[bsky] auto account:", e));
     }, 4000);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
