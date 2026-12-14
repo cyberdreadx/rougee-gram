@@ -12,8 +12,9 @@ const COMPANY = "RougeChain Technologies LLC";
 /** Where people reach a human. Keep in sync with App Store Connect's support info. */
 export const SUPPORT_EMAIL = "support@rougee.app";
 const UPDATED = "December 10, 2026";
+const PRIVACY_UPDATED = "December 14, 2026";
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({ title, updated = UPDATED, children }: { title: string; updated?: string; children: ReactNode }) {
   const navigate = useNavigate();
   return (
     <div className="min-h-screen bg-black text-white">
@@ -28,7 +29,7 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
         <h1 className="text-base font-semibold">{title}</h1>
       </header>
       <article className="mx-auto max-w-2xl px-5 pb-24 pt-4 text-[15px] leading-relaxed text-white/85 [&_h2]:mb-2 [&_h2]:mt-7 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-white [&_li]:mt-1.5 [&_p]:mt-3 [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5">
-        <p className="text-sm text-ink-muted">Last updated {UPDATED}</p>
+        <p className="text-sm text-ink-muted">Last updated {updated}</p>
         {children}
       </article>
     </div>
@@ -137,16 +138,17 @@ export function Terms() {
 
 export function Privacy() {
   return (
-    <Page title="Privacy Policy">
+    <Page title="Privacy Policy" updated={PRIVACY_UPDATED}>
       <p>
-        This policy explains what {COMPANY} collects when you use RouGee and rougee.app.
+        This policy explains what {COMPANY} collects when you use RouGee and rougee.app, and how to
+        delete your account.
       </p>
 
       <h2>What's public</h2>
       <p>
         Your username, profile, posts, comments, likes and follows are public. They're signed
-        with your key and stored on the RougeChain blockchain, and some posts are mirrored to the
-        open Nostr network. Public blockchain data can't be fully deleted.
+        with your key and stored on the RougeChain blockchain. Some posts are also shared to the
+        open Nostr network and to Bluesky. Data on public networks can't be fully deleted.
       </p>
 
       <h2>What we don't collect</h2>
@@ -159,29 +161,79 @@ export function Privacy() {
       <h2>What stays on your device</h2>
       <p>
         Your keys are encrypted with your password and stored only on your device. Blocks,
-        settings and drafts are stored on your device too.
+        settings and drafts are stored on your device too. If you use Nostr, an encrypted copy of
+        your settings (blocks, hidden accounts, message requests) is saved to Nostr relays so it
+        can follow you to a new device. Only your key can read it.
       </p>
 
       <h2>Services we run</h2>
+      <ul>
+        <li>
+          <strong>Media.</strong> Photos and videos you post are stored on our media servers
+          (Cloudflare) so they load quickly.
+        </li>
+        <li>
+          <strong>Bluesky account.</strong> RouGee creates a Bluesky account for you
+          (@yourname.rougee.app) on our own Bluesky server. It's registered with a placeholder
+          address made from your key, not a real email. Posts you share to Bluesky are stored there
+          and are public on Bluesky.
+        </li>
+        <li>
+          <strong>Counts and lookups.</strong> Small helper services keep counts such as story
+          views, shares, mentions and tips, and a directory of usernames for @mentions.
+        </li>
+        <li>
+          <strong>Notifications.</strong> If you turn on notifications, we store your device's push
+          token with your public key so we can send them, through Apple and Expo's push service.
+        </li>
+        <li>
+          <strong>Translation.</strong> When you tap Translate, that text is sent to our
+          translation service (Cloudflare Workers AI) and the result is cached.
+        </li>
+        <li>
+          <strong>Reports.</strong> When you report something, we store the report, the reported
+          content's ID, and your public key and IP address, for as long as needed to review it and
+          prevent abuse.
+        </li>
+      </ul>
       <p>
-        Photos and videos you post are stored on our media servers (Cloudflare) so they load
-        quickly. Small helper services keep counts such as story views, shares, mentions and
-        tips. When you report something, we store the report, the reported content's ID, and
-        your public key and IP address, for as long as needed to review it and prevent abuse.
+        Searches and feeds from Nostr and Bluesky are loaded from those networks' own servers,
+        which have their own privacy policies.
       </p>
 
       <h2>Private messages</h2>
       <p>
-        When available, direct messages are end-to-end encrypted on your device. We can't read them.
+        RouGee and Nostr direct messages are end-to-end encrypted on your device. We can't read
+        them. Bluesky messages go through Bluesky's chat service and are not end-to-end encrypted;
+        the app labels them so.
       </p>
 
       <h2>Children</h2>
       <p>RouGee isn't for children under 13, and we don't knowingly collect their data.</p>
 
+      <h2>Deleting your account</h2>
+      <p>
+        You can delete your account at any time in the app: <strong>Settings → Delete account</strong>.
+        This:
+      </p>
+      <ul>
+        <li>deletes the Bluesky account RouGee created for you, and everything on it;</li>
+        <li>sends deletion requests for your Nostr posts and blanks your Nostr profile;</li>
+        <li>releases your @username and deletes your posts and profile from RougeChain;</li>
+        <li>stops notifications and removes your device's push token;</li>
+        <li>erases your keys, messages and settings from your device.</li>
+      </ul>
+      <p>
+        We delete report data linked to your key on request. Because
+        RouGee runs on open networks, copies other servers already made (Nostr relays, Bluesky
+        mirrors, blockchain explorers) may remain and are outside our control. If anything didn't
+        delete, email us and we'll remove what we can within 30 days.
+      </p>
+
       <h2>Your choices</h2>
       <p>
-        You can delete your posts in the app, and stop using RouGee at any time. Because posts
-        are on a public blockchain, copies may remain on that network.
+        You can delete single posts in the app, choose whether each post is also shared to Nostr
+        or Bluesky, turn off notifications in Settings, and stop using RouGee at any time.
       </p>
 
       <h2>Contact</h2>
