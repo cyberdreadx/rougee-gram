@@ -3,13 +3,15 @@ import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useParams, Link } from "react-router-dom";
 import { AddToFeedButton } from "@/components/CustomFeeds";
 import FeedList from "@/components/FeedList";
-import { ArrowLeft, Globe, ExternalLink, Loader2, Link as LinkIcon, UserPlus, UserCheck, Ban, Copy, Check } from "lucide-react";
+import { ArrowLeft, MessageCircle, Globe, ExternalLink, Loader2, Link as LinkIcon, UserPlus, UserCheck, Ban, Copy, Check } from "lucide-react";
 import { useNostrAuthor, useNostrSocial } from "@/hooks/useNostrFeed";
 import { npub, shortNpub } from "@/lib/nostrAuth";
 import { loadNostrLists, setFollow, setBlock } from "@/lib/nostrSocial";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/Avatar";
+import { useDmsEnabled } from "@/hooks/useDmsEnabled";
+import { nostrConvoId } from "@/lib/nostrDm";
 
 /**
  * A Nostr author's profile, viewed inside rougee-gram: their kind-0 identity +
@@ -27,6 +29,7 @@ export default function NostrProfile() {
     loadNostrLists(owner);
   }, [owner]);
 
+  const dmsEnabled = useDmsEnabled();
   const following = !!(pubkey && follows.has(pubkey));
   const blocked = !!(pubkey && mutes.has(pubkey));
   const toggleFollow = async () => {
@@ -127,12 +130,12 @@ export default function NostrProfile() {
         </div>
       </div>
 
-      <div className="flex gap-2 px-4 pb-4">
+      <div className="flex flex-wrap gap-2 px-4 pb-4">
         <button
           onClick={toggleFollow}
           disabled={busy !== null}
           className={cn(
-            "flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition disabled:opacity-60",
+            "flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition disabled:opacity-60",
             following
               ? "border border-ink-border text-white hover:border-rose-500/50 hover:text-rose-400"
               : "bg-rouge-600 text-white hover:bg-rouge-500",
@@ -141,18 +144,26 @@ export default function NostrProfile() {
           {following ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
           {following ? "Following" : "Follow"}
         </button>
+        {pubkey && dmsEnabled && address && (
+          <Link
+            to={`/messages/${encodeURIComponent(nostrConvoId([pubkey]))}`}
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-ink-border px-4 py-1.5 text-sm font-semibold text-white transition hover:border-white/30"
+          >
+            <MessageCircle className="h-4 w-4" /> Message
+          </Link>
+        )}
         {pubkey && (
           <AddToFeedButton
             member={{ id: pubkey, network: "nostr", name: profile?.name?.trim() || undefined }}
             label
-            className="flex items-center gap-1.5 rounded-full border border-ink-border px-4 py-1.5 text-sm font-semibold text-ink-muted transition hover:text-white"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-ink-border px-4 py-1.5 text-sm font-semibold text-ink-muted transition hover:text-white"
           />
         )}
         <button
           onClick={toggleBlock}
           disabled={busy !== null}
           className={cn(
-            "flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm font-semibold transition disabled:opacity-60",
+            "flex items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-1.5 text-sm font-semibold transition disabled:opacity-60",
             blocked
               ? "border-rose-500/60 text-rose-400"
               : "border-ink-border text-ink-muted hover:text-white",

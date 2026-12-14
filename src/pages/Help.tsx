@@ -288,8 +288,15 @@ const TOPICS: Topic[] = [
       },
       {
         q: "Can I message people on Bluesky or Nostr?",
-        keys: "dm cross network",
-        a: <p>Not yet. RouGee messages work between RouGee accounts for now.</p>,
+        keys: "dm cross network npub nip-17",
+        a: (
+          <p>
+            Nostr, yes. Open a Nostr profile and tap Message, or tap the pencil in Messages and paste their npub or
+            name@domain address. Nostr chats are encrypted (NIP-17) and show a Nostr badge. People on Nostr can
+            message you from apps like Damus, Primal or Amethyst; a first message from someone you don&apos;t follow
+            waits in Requests. Bluesky messages aren&apos;t supported yet.
+          </p>
+        ),
       },
     ],
   },
