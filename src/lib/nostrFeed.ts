@@ -8,6 +8,7 @@
  */
 import { SimplePool, type Event } from "nostr-tools";
 import type { SocialPost } from "@rougechain/sdk";
+import type { BskyPostView } from "./bsky";
 
 export const NOSTR_RELAYS = [
   "wss://relay.damus.io",
@@ -46,8 +47,9 @@ export interface NostrMeta {
   repostCount?: number;
 }
 
-/** A feed item: a native RougeChain post, or a mixed-in Nostr note (has `nostr`). */
-export type FeedPost = SocialPost & { nostr?: NostrMeta };
+/** A feed item: a native RougeChain post, a mixed-in Nostr note (has `nostr`),
+ *  or a Bluesky post (has `bsky`, id "bsky:<at-uri>"). */
+export type FeedPost = SocialPost & { nostr?: NostrMeta; bsky?: BskyPostView };
 
 export const isNostrPost = (p: { id: string }): boolean =>
   p.id.startsWith(NOSTR_ID_PREFIX);

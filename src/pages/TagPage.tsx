@@ -3,10 +3,14 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Hash } from "lucide-react";
 import { useHashtagFeed } from "@/hooks/useNostrFeed";
 import FeedList from "@/components/FeedList";
+import { useMemo } from "react";
+import { useBskyTag } from "@/hooks/useBskyFeed";
+import { toMs } from "@/lib/nostrFeed";
 
 /**
- * Posts for a hashtag across both networks — live Nostr notes (queried from
- * relays by the tag) merged with recent RougeChain posts carrying it. No
+ * Posts for a hashtag across the networks — live Nostr notes (queried from
+ * relays by the tag) and Bluesky posts merged with recent RougeChain posts
+ * carrying it. No
  * server-side tag index exists, so the rouge side is limited to the recent
  * timeline; the Nostr side queries relays directly.
  */
@@ -15,8 +19,14 @@ export default function TagPage() {
   const { tag = "" } = useParams<{ tag: string }>();
   const navigate = useNavigate();
   const slug = decodeURIComponent(tag).toLowerCase();
-  const { posts, loading } = useHashtagFeed(slug);
-  const isLoading = loading;
+  const nostr = useHashtagFeed(slug);
+  const bskyTag = useBskyTag(slug, !!slug);
+  const posts = useMemo(
+    () => [...nostr.posts, ...bskyTag.posts].sort((a, b) => toMs(b.created_at) - toMs(a.created_at)),
+    [nostr.posts, bskyTag.posts],
+  );
+  // Show posts as soon as either network has some.
+  const isLoading = (nostr.loading || bskyTag.isLoading) && posts.length === 0;
 
   return (
     <div>

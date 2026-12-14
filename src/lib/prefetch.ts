@@ -60,6 +60,14 @@ export function prefetchVideo(ref: string, poster?: string): void {
 
 /** Warm the media for a single feed post (native or mixed-in Nostr note). */
 export function prefetchPostMedia(post: FeedPost): void {
+  if (post.bsky) {
+    // Bluesky's CDN serves sized images directly; warm the first one.
+    type Imgs = { images?: { fullsize?: string }[]; items?: { fullsize?: string }[] };
+    const e = post.bsky.embed as (Imgs & { media?: Imgs }) | undefined;
+    const first = (e?.images ?? e?.items ?? e?.media?.images ?? e?.media?.items)?.[0]?.fullsize;
+    if (first) warmImageUrl(first);
+    return;
+  }
   if (isNostrPost(post)) {
     // Nostr media is already direct https — warm the first image (posters/clips
     // aren't modeled, and we avoid pulling remote video bytes).

@@ -30,11 +30,15 @@ export interface BskyAuthor {
   labels?: BskyLabel[];
   viewer?: { following?: string; muted?: boolean; blocking?: string; blockedBy?: boolean };
 }
+export interface BskyFacet {
+  index: { byteStart: number; byteEnd: number };
+  features: { $type?: string; uri?: string; did?: string; tag?: string }[];
+}
 export interface BskyPostView {
   uri: string;
   cid: string;
   author: BskyAuthor;
-  record: { text?: string; createdAt?: string; reply?: unknown; langs?: string[] };
+  record: { text?: string; createdAt?: string; reply?: unknown; langs?: string[]; facets?: BskyFacet[] };
   embed?: Record<string, unknown> & { $type?: string };
   likeCount?: number;
   replyCount?: number;
@@ -280,6 +284,26 @@ export const getProfile = (actor: string) => pub<BskyAuthor & { followersCount?:
 
 export function getFeed(owner: string | null | undefined, feed: string, limit = 50, cursor?: string) {
   return read<{ feed: BskyFeedItem[]; cursor?: string }>(owner, "app.bsky.feed.getFeed", { feed, limit, cursor });
+}
+
+/** The signed-in viewer's home timeline (people they follow). Needs a session. */
+export function getTimeline(owner: string, limit = 50, cursor?: string) {
+  return xrpc<{ feed: BskyFeedItem[]; cursor?: string }>(owner, "app.bsky.feed.getTimeline", {
+    params: { limit, cursor },
+  });
+}
+
+/** Full-text post search. Bluesky only allows it for signed-in viewers. */
+export function searchPosts(owner: string, q: string, sort: "top" | "latest" = "top", limit = 30) {
+  return xrpc<{ posts: BskyPostView[] }>(owner, "app.bsky.feed.searchPosts", { params: { q, sort, limit } });
+}
+
+/** Account search (works without signing in). */
+export function searchActors(owner: string | null | undefined, q: string, limit = 10) {
+  return read<{ actors: (BskyAuthor & { description?: string })[] }>(owner, "app.bsky.actor.searchActors", {
+    q,
+    limit,
+  });
 }
 
 export interface ThreadNode {

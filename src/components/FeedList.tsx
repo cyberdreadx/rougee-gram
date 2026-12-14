@@ -8,6 +8,8 @@ import { decodeBody } from "@/lib/envelope";
 import { isNostrPost, type FeedPost } from "@/lib/nostrFeed";
 import { prefetchPosts } from "@/lib/prefetch";
 import NostrPostCard from "./NostrPostCard";
+import BskyPostCard from "./BskyPostCard";
+import { isBskyPost } from "@/lib/bskyFeed";
 import { useContentFilter } from "@/hooks/useModeration";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -55,7 +57,7 @@ export default function FeedList({
 
   const visible = (posts ?? []).filter((p) => {
     if (filter.hides(p)) return false; // blocked accounts + moderator-removed posts
-    if (isNostrPost(p)) return true; // mixed-in Nostr notes bypass the envelope filters
+    if (isNostrPost(p) || isBskyPost(p)) return true; // Nostr / Bluesky posts bypass the envelope filters
     if (!isRenderablePost(p)) return false;
     const kind = decodeBody(p.body).kind;
     if (kind === "profile" || kind === "story" || kind === "note" || kind === "highlight")
@@ -149,7 +151,9 @@ function FeedBody({
   const renderPost = (post: FeedPost, index: number) => {
     // The first two posts are what's on screen at open: their photos load first.
     const priority = index < 2;
-    const card = isNostrPost(post) ? (
+    const card = isBskyPost(post) ? (
+      <BskyPostCard post={post} />
+    ) : isNostrPost(post) ? (
       <NostrPostCard post={post} priority={priority} />
     ) : (
       <PostCard post={post} priority={priority} />

@@ -43,6 +43,8 @@ import { openReelViewer } from "@/lib/reelViewer";
 import RichText from "./RichText";
 import TranslateText from "./TranslateText";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
+import { looksAdultText } from "@/lib/nostrReels";
+import { useAdultMode } from "@/lib/contentPrefs";
 
 const ReportModal = lazy(() => import("./ReportModal"));
 
@@ -85,6 +87,8 @@ export default function NostrPostCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const adultMode = useAdultMode();
   const { toast } = useToast();
   const [optimistic, setOptimistic] = useState<
     { id: string; pubkey: string; content: string; created_at: number; realId?: string }[]
@@ -203,6 +207,10 @@ export default function NostrPostCard({
   const videos = n.videos.slice(0, 2);
   // Posts with photos/video read like Instagram: media first, caption below.
   const hasMedia = images.length > 0 || videos.length > 0;
+  // Adult-looking notes (by text or the author's name) get their media blurred
+  // unless the viewer turned blurring off in Settings → Sensitive content.
+  const adultLook = adultMode === "blur" && !revealed && looksAdultText(`${post.body}\n${n.name}`);
+  const blurred = hasMedia && adultLook;
   const textBlock = (
     <>
       {post.body.trim() && (
@@ -255,7 +263,7 @@ export default function NostrPostCard({
               alt=""
               loading="lazy"
               onError={(e) => onProxyError(e.currentTarget, n.avatar!) || setBrokenAvatar(true)}
-              className="h-10 w-10 rounded-full object-cover"
+              className={cn("h-10 w-10 rounded-full object-cover", adultLook && "blur-sm")}
             />
           ) : (
             <Avatar seed={n.pubkey} name={n.name} size={40} />
@@ -355,7 +363,17 @@ export default function NostrPostCard({
 
       {/* videos — same in-feed player as RougeChain posts: inline muted autoplay
           while on screen, tap = open full screen, double-tap = like, hold = pause. */}
-      {videos.map((url) => (
+      {blurred && (
+        <button
+          onClick={() => setRevealed(true)}
+          className="-mx-4 mt-3 flex w-[calc(100%+2rem)] flex-col items-center gap-1.5 bg-white/[0.04] px-6 py-12 text-center sm:mx-0 sm:w-full sm:rounded-xl"
+        >
+          <EyeOff className="h-7 w-7 text-white/70" />
+          <span className="text-sm font-semibold">Adult content</span>
+          <span className="text-xs text-ink-muted">This post may be sensitive. Tap to view (18+).</span>
+        </button>
+      )}
+      {!blurred && videos.map((url) => (
         <NostrVideo
           key={url}
           url={url}
@@ -391,7 +409,7 @@ export default function NostrPostCard({
       ))}
 
       {/* images — Instagram-style: one photo full width, several as a swipeable carousel */}
-      {images.length === 1 && (
+      {!blurred && images.length === 1 && (
         <IgPhoto
           url={images[0]}
           priority={priority}
@@ -399,7 +417,7 @@ export default function NostrPostCard({
           onBroken={() => setBrokenImgs((prev) => new Set(prev).add(images[0]))}
         />
       )}
-      {images.length > 1 && (
+      {!blurred && images.length > 1 && (
         <NostrCarousel
           urls={images}
           onOpen={setLightbox}

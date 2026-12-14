@@ -100,7 +100,7 @@ export function hideBskyAuthor(did: string) {
   }
   hiddenListeners.forEach((l) => l());
 }
-function useHiddenAuthors(): Set<string> {
+export function useHiddenAuthors(): Set<string> {
   const raw = useSyncExternalStore(
     (l) => {
       hiddenListeners.add(l);
