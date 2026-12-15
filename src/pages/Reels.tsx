@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { primeVideo } from "@/lib/reelPrime";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, Film, Music2, Rocket, ExternalLink, UserRound, Users } from "lucide-react";
@@ -274,7 +275,7 @@ function loadReelSnap(tab: ReelsMode): FeedItem[] {
 function saveReelSnap(tab: ReelsMode, items: FeedItem[], profiles: Map<string, NostrProfile>) {
   const next = items
     .filter((x) => !hasViewed(feedItemId(x)))
-    .slice(0, 3)
+    .slice(0, 6)
     .map((x) => (x.type === "nostr" ? { ...x, profile: x.profile ?? profiles.get(x.reel.pubkey) } : x));
   try {
     localStorage.setItem(SNAP_KEY + tab, JSON.stringify(next));
@@ -303,8 +304,25 @@ export function ReelList({
     const i = Math.round(el.scrollTop / Math.max(1, el.clientHeight));
     if (i !== active) onActive(i);
   };
+  // Get the next reel buffered and showing its first frame before you swipe
+  // (see reelPrime). Its video attaches a moment after it mounts, so retry.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    let tries = 0;
+    const id = window.setInterval(() => {
+      const slot = listRef.current?.children[active + 1] as HTMLElement | undefined;
+      const v = slot?.querySelector("video");
+      // A reel with a separate sound track starts that track when it plays: leave it.
+      const ok = !!slot && !!v && !slot.querySelector("audio") && primeVideo(v, () => Math.abs(slot.getBoundingClientRect().top) < window.innerHeight * 0.4);
+      if (ok || ++tries >= 10) window.clearInterval(id);
+    }, 400);
+    return () => window.clearInterval(id);
+  }, [active, feed.length]);
+
   return (
-    <div onScroll={onScroll} className="hide-scrollbar h-full snap-y snap-mandatory overflow-y-auto overscroll-contain">
+    <div ref={listRef} onScroll={onScroll} className="hide-scrollbar h-full snap-y snap-mandatory overflow-y-auto overscroll-contain">
       {feed.map((item, i) => {
         const key = item.type !== "rouge" ? item.reel.id : item.sponsored ? `ad-${item.post.id}-${i}` : item.post.id;
         // Far-away reels are empty full-height slots so snapping still works.
