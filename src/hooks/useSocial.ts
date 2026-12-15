@@ -15,7 +15,7 @@ import { rc, resolveTxId } from "@/lib/rouge";
 import { getConfig } from "@/lib/config";
 import { useAuth } from "@/store/auth";
 import { invalidateProfile } from "@/lib/profile";
-import { decodeBody, isAdPost, encodeRepost, encodeStory } from "@/lib/envelope";
+import { decodeBody, isAdPost, encodeRepost, encodeStory, isVideoMime } from "@/lib/envelope";
 import { myRepostId, recordRepost, clearRepost } from "@/lib/reposts";
 import { storyBodyFromPost } from "@/lib/shareToStory";
 import { haptic } from "@/lib/native";
@@ -393,7 +393,7 @@ export function useReshareStory() {
       dur: s.dur,
       poster: s.poster,
       tags: authorHandle ? [`@${authorHandle}`] : undefined,
-      tagPos: authorHandle && !(s.mime || "").startsWith("video/") ? [50, 82] : undefined,
+      tagPos: authorHandle && !isVideoMime(s.mime) ? [50, 82] : undefined,
     });
     const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
     if (!res.success) throw new Error(res.error || "Couldn't add to your story.");

@@ -426,6 +426,13 @@ export function encodeVideo(
   return json;
 }
 
+/** True for video media types, including HLS streams ("application/x-mpegURL"),
+ *  which don't start with "video/". */
+export function isVideoMime(mime?: string | null): boolean {
+  const m = (mime || "").toLowerCase();
+  return m.startsWith("video/") || m.includes("mpegurl");
+}
+
 export function encodeStory(env: Omit<StoryEnvelope, "v" | "t">): string {
   const full: StoryEnvelope = { v: 1, t: "story", ...env };
   if (full.cap) full.cap = full.cap.slice(0, CAPTION_LIMIT);
