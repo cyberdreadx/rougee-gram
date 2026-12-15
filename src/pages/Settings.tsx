@@ -42,7 +42,15 @@ import { ExploreSection } from "@/components/settings/ExploreSection";
 import { useMyProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { requestFaucet } from "@/lib/rouge";
 import { rc } from "@/lib/rouge";
-import { changePassword } from "@/lib/keystore";
+import { changePassword, unlockWallet } from "@/lib/keystore";
+import {
+  biometricEnabled,
+  biometricInfo,
+  disableBiometric,
+  enableBiometric,
+  updateBiometricPassword,
+  type BiometricInfo,
+} from "@/lib/biometric";
 import { clearProfileCache } from "@/lib/profile";
 import { clearTaste } from "@/lib/taste";
 import { shortAddress } from "@/lib/format";
@@ -1382,6 +1390,7 @@ function SecuritySection({
     setBusy(true);
     try {
       await changePassword(address, cur, next);
+      await updateBiometricPassword(address, next);
       toast("Password changed 🔒", "success");
       reset();
       setOpen(false);
@@ -1395,6 +1404,7 @@ function SecuritySection({
 
   return (
     <Section icon={<KeyRound className="h-4 w-4" />} title={t("settings.security")}>
+      <BiometricToggle address={address} />
       <button className="btn-soft w-full" onClick={() => setOpen(true)}>
         <Lock className="h-4 w-4" /> Change password
       </button>
@@ -1455,6 +1465,92 @@ function SecuritySection({
         </Modal>
       )}
     </Section>
+  );
+}
+
+/** Face ID / Touch ID / fingerprint unlock (native apps only). */
+function BiometricToggle({ address }: { address: string }) {
+  const { toast } = useToast();
+  const [info, setInfo] = useState<BiometricInfo | null>(null);
+  const [on, setOn] = useState(() => biometricEnabled(address));
+  const [asking, setAsking] = useState(false);
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    biometricInfo().then(setInfo);
+  }, []);
+
+  if (!info?.available) return null;
+
+  async function turnOn() {
+    setBusy(true);
+    try {
+      await unlockWallet(address, pw); // verify before saving it
+    } catch {
+      setBusy(false);
+      return toast("That password isn't right.", "error");
+    }
+    try {
+      await enableBiometric(address, pw);
+      setOn(true);
+      setAsking(false);
+      setPw("");
+      toast(`${info!.label} unlock is on`, "success");
+    } catch {
+      toast(`Couldn't turn on ${info!.label}.`, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <label className="flex items-center gap-3 rounded-xl bg-ink-soft px-3 py-3 text-sm">
+        <span className="flex-1">
+          <span className="block font-medium">Unlock with {info.label}</span>
+          <span className="block text-[11px] text-ink-muted">
+            Instead of typing your password. It stays encrypted on this phone and only{" "}
+            {info.label} can release it.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={`Unlock with ${info.label}`}
+          checked={on}
+          onChange={async (e) => {
+            if (e.target.checked) {
+              setAsking(true);
+            } else {
+              setOn(false);
+              await disableBiometric(address);
+              toast(`${info.label} unlock is off`, "success");
+            }
+          }}
+          className="h-5 w-5 accent-rouge-600"
+        />
+      </label>
+
+      {asking && (
+        <Modal onClose={busy ? () => {} : () => setAsking(false)} title={`Turn on ${info.label}`}>
+          <p className="mb-3 text-sm text-ink-muted">Enter your password once to confirm.</p>
+          <input
+            className="input"
+            type="password"
+            placeholder="Password"
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            autoFocus
+            disabled={busy}
+            onKeyDown={(e) => e.key === "Enter" && pw && !busy && turnOn()}
+          />
+          <button className="btn-primary mt-4 w-full py-3" onClick={turnOn} disabled={busy || !pw}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : `Use ${info.label}`}
+          </button>
+        </Modal>
+      )}
+    </>
   );
 }
 
