@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  * their posts, comments, stories and DMs disappear for you (useContentFilter).
  * It does not stop them seeing your public posts.
  */
-export default function BlockButton({ pubkey }: { pubkey: string }) {
+export default function BlockButton({ pubkey, row = false }: { pubkey: string; row?: boolean }) {
   const { t } = useTranslation();
   const gate = useDmGate();
   const { toast } = useToast();
@@ -31,15 +31,17 @@ export default function BlockButton({ pubkey }: { pubkey: string }) {
   return (
     <>
       <button
-        className={cn(
-          "flex h-10 w-11 shrink-0 items-center justify-center p-0",
-          blocked ? "btn-primary" : "btn-soft",
-        )}
+        className={
+          row
+            ? "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium text-red-400 hover:bg-white/5"
+            : cn("flex h-10 w-11 shrink-0 items-center justify-center p-0", blocked ? "btn-primary" : "btn-soft")
+        }
         onClick={toggle}
         aria-label={blocked ? t("block.unblockAccount") : t("block.blockAccount")}
         title={blocked ? t("block.unblock") : t("block.block")}
       >
         <Ban className="h-4 w-4" />
+        {row && <span>{blocked ? t("block.unblockAccount") : t("block.blockAccount")}</span>}
       </button>
 
       {confirm && (
