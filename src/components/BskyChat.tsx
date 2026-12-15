@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { bskyProfileRoute } from "@/lib/bsky";
 import { ArrowLeft, ArrowUp, Cloud, Loader2, LogOut, ShieldAlert } from "lucide-react";
 import { useToast } from "@/components/Toast";
 import Avatar from "@/components/Avatar";
@@ -99,10 +100,8 @@ export default function BskyChat({ id }: { id: string }) {
         <button className="btn-ghost h-9 w-9 p-0" onClick={() => navigate("/messages")} aria-label="Back">
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <a
-          href={other ? `https://bsky.app/profile/${other.handle}` : undefined}
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          to={other ? bskyProfileRoute(other) : "#"}
           className="flex min-w-0 flex-1 items-center gap-3"
         >
           <Avatar refUri={other?.avatar} seed={other?.did ?? id} name={other?.displayName || other?.handle} size={36} />
@@ -115,7 +114,7 @@ export default function BskyChat({ id }: { id: string }) {
               <ShieldAlert className="h-3 w-3" /> Not end-to-end encrypted
             </div>
           </div>
-        </a>
+        </Link>
         {convo && !isRequest && (
           <button
             className="btn-ghost h-9 w-9 p-0"

@@ -36,7 +36,6 @@ import TranslateText from "./TranslateText";
 import { ConnectBskyPrompt, bskyStatsKey, type BskyStats } from "./BskyReelItem";
 
 const CLAMP = 300;
-const profileUrl = (a: { handle: string }) => `https://bsky.app/profile/${a.handle}`;
 const nameOf = (a: BskyAuthor) => a.displayName?.trim() || a.handle;
 
 /* ---------------- rich text (Bluesky facets, byte offsets) ---------------- */
@@ -81,15 +80,14 @@ export function BskyRichText({ text, facets }: { text: string; facets?: BskyFace
           );
         if (t.endsWith("#mention") && p.feature?.did)
           return (
-            <a
+            <Link
               key={i}
-              href={`https://bsky.app/profile/${p.feature.did}`}
-              target="_blank"
-              rel="noopener noreferrer"
+              to={`/bsky/${encodeURIComponent(p.feature.did)}`}
               className="text-sky-400 hover:underline"
+              onClick={(e) => e.stopPropagation()}
             >
               {p.text}
-            </a>
+            </Link>
           );
         if (t.endsWith("#tag") && p.feature?.tag)
           return (
@@ -480,19 +478,14 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
     <article className="border-b border-ink-border px-4 py-3">
       {/* header */}
       <div className="flex items-center gap-3">
-        <a href={profileUrl(a)} target="_blank" rel="noopener noreferrer" className="shrink-0" aria-label={`${name} on Bluesky`}>
+        <Link to={bsky.bskyProfileRoute(a)} className="shrink-0" aria-label={`${name} on Bluesky`}>
           <Avatar refUri={a.avatar} seed={a.did} name={name} size={40} />
-        </a>
+        </Link>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <a
-              href={profileUrl(a)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="truncate text-sm font-semibold hover:underline"
-            >
+            <Link to={bsky.bskyProfileRoute(a)} className="truncate text-sm font-semibold hover:underline">
               {name}
-            </a>
+            </Link>
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/40 px-1.5 py-px text-[10px] text-sky-300">
               <Cloud className="h-2.5 w-2.5" /> Bluesky
             </span>
