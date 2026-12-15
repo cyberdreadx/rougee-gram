@@ -113,9 +113,25 @@ export default function StoryViewer({
     }
   }, [story, isMine, publicKey]);
 
-  function react(emoji: string) {
+  // Emoji that float up when you react.
+  const [bursts, setBursts] = useState<{ id: number; emoji: string; x: number; bits: number[] }[]>([]);
+  const burstId = useRef(0);
+
+  function react(emoji: string, at?: HTMLElement) {
     if (!story || !publicKey) return;
     const nextVal = myReaction === emoji ? "" : emoji;
+    if (nextVal) {
+      const r = at?.getBoundingClientRect();
+      const id = ++burstId.current;
+      const x = r ? r.left + r.width / 2 : window.innerWidth / 2;
+      setBursts((b) => [...b, { id, emoji, x, bits: Array.from({ length: 9 }, () => Math.random()) }]);
+      window.setTimeout(() => setBursts((b) => b.filter((k) => k.id !== id)), 1500);
+      try {
+        navigator.vibrate?.(12);
+      } catch {
+        /* not supported */
+      }
+    }
     setReactions((m) => ({ ...m, [story.id]: nextVal }));
     void reactToStory(story.id, publicKey, nextVal);
   }
@@ -427,10 +443,10 @@ export default function StoryViewer({
                   {REACTIONS.map((e) => (
                     <button
                       key={e}
-                      onClick={() => react(e)}
+                      onClick={(ev) => react(e, ev.currentTarget)}
                       className={
-                        "text-2xl transition-transform active:scale-90 " +
-                        (myReaction === e ? "scale-110" : "opacity-80 hover:opacity-100")
+                        "text-2xl transition-transform duration-200 active:scale-75 " +
+                        (myReaction === e ? "story-react-picked scale-125" : "opacity-80 hover:opacity-100")
                       }
                       aria-label={t("stories.react", { emoji: e })}
                     >
@@ -470,6 +486,32 @@ export default function StoryViewer({
           )}
         </div>
       </div>
+
+      {bursts.length > 0 && (
+        <div className="pointer-events-none fixed inset-0 z-[75] overflow-hidden" data-testid="story-react-burst">
+          {bursts.map((b) =>
+            b.bits.map((n, i) => (
+              <span
+                key={`${b.id}-${i}`}
+                className="story-react-float absolute bottom-24 select-none"
+                style={
+                  {
+                    left: b.x,
+                    fontSize: `${22 + n * 26}px`,
+                    animationDelay: `${i * 45}ms`,
+                    animationDuration: `${900 + n * 500}ms`,
+                    "--dx": `${(((i * 37) % 100) / 100 - 0.5) * 220}px`,
+                    "--rise": `${-(38 + n * 34)}vh`,
+                    "--rot": `${(n - 0.5) * 50}deg`,
+                  } as React.CSSProperties
+                }
+              >
+                {b.emoji}
+              </span>
+            )),
+          )}
+        </div>
+      )}
 
       {seenOpen && story && (
         <SeenBySheet storyId={story.id} onClose={() => setSeenOpen(false)} />

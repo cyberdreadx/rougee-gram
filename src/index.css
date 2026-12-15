@@ -426,3 +426,25 @@
 @media (prefers-reduced-motion: reduce) {
   .story-text-glitch { animation: none; }
 }
+
+/* Story reactions: emoji float up and fade; the picked one pops. */
+@keyframes storyReactFloat {
+  0% { transform: translate(-50%, 0) scale(0.3) rotate(0deg); opacity: 0; }
+  15% { transform: translate(calc(-50% + var(--dx) * 0.15), calc(var(--rise) * 0.15)) scale(1.15) rotate(calc(var(--rot) * 0.3)); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), var(--rise)) scale(0.9) rotate(var(--rot)); opacity: 0; }
+}
+.story-react-float {
+  opacity: 0;
+  animation: storyReactFloat 1100ms cubic-bezier(0.22, 0.7, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+@keyframes storyReactPop {
+  0% { transform: scale(0.7); }
+  55% { transform: scale(1.55); }
+  100% { transform: scale(1.25); }
+}
+.story-react-picked { animation: storyReactPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .story-react-float, .story-react-picked { animation-duration: 1ms; }
+}
