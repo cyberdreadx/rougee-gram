@@ -1,4 +1,5 @@
 import { useState, lazy, Suspense } from "react";
+import { openAccountSwitcher } from "@/lib/accountSwitcher";
 import { feedImageWidth } from "@/lib/media";
 import { useTranslation } from "react-i18next";
 import { useParams, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -13,6 +14,7 @@ import {
   AlignLeft,
   Link2,
   QrCode,
+  ChevronDown,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
@@ -138,9 +140,20 @@ export default function Profile() {
   return (
     <div className="pb-8">
       <header className="sticky top-[var(--top-bar-h)] z-20 flex items-center justify-between border-b border-white/[0.06] bg-black/60 backdrop-saturate-[1.8] px-4 py-3 backdrop-blur md:top-0">
-        <h1 className="truncate text-base font-semibold">
-          {profile ? displayName(profile) : shortAddress(address ?? "")}
-        </h1>
+        {isMe ? (
+          <button
+            onClick={openAccountSwitcher}
+            className="flex min-w-0 items-center gap-1 text-base font-semibold"
+            aria-label="Switch account"
+          >
+            <span className="truncate">{profile ? displayName(profile) : shortAddress(address ?? "")}</span>
+            <ChevronDown className="h-4 w-4 shrink-0" />
+          </button>
+        ) : (
+          <h1 className="truncate text-base font-semibold">
+            {profile ? displayName(profile) : shortAddress(address ?? "")}
+          </h1>
+        )}
         {isMe && (
           <button
             className="btn-ghost h-10 w-10 p-0"

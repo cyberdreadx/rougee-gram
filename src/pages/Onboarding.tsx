@@ -23,7 +23,14 @@ import { Link } from "react-router-dom";
 
 type View = "welcome" | "peek" | "create" | "backup" | "import-mnemonic" | "import-keys";
 
-export default function Onboarding() {
+/**
+ * `adding`: opened from the account switcher while signed in — no guest peek
+ * or browser-wallet connect, and `onDone` runs once the account is signed in.
+ */
+export default function Onboarding({
+  adding = false,
+  onDone,
+}: { adding?: boolean; onDone?: () => void } = {}) {
   const {
     createWallet,
     finalizeOnboarding,
@@ -85,6 +92,7 @@ export default function Onboarding() {
     try {
       await importMnemonic(importPhrase, password);
       toast(t("onboarding.imported"), "success");
+      onDone?.();
     } catch (e) {
       toast(e instanceof Error ? e.message : t("onboarding.importFailed"), "error");
     } finally {
@@ -102,6 +110,7 @@ export default function Onboarding() {
     try {
       await importKeys(pubKey, privKey, password);
       toast(t("onboarding.imported"), "success");
+      onDone?.();
     } catch (e) {
       toast(e instanceof Error ? e.message : t("onboarding.importFailed"), "error");
     } finally {
@@ -182,7 +191,7 @@ export default function Onboarding() {
                   <h2 className="text-2xl font-bold">{t("onboarding.welcome")}</h2>
                   <p className="mt-1 text-sm text-ink-muted">{t("onboarding.welcomeBody")}</p>
                 </div>
-                {extensionDetected && (
+                {extensionDetected && !adding && (
                   <button
                     className={cn(
                       "w-full justify-center gap-2 py-3",
@@ -227,12 +236,14 @@ export default function Onboarding() {
                 >
                   {t("onboarding.importRawKeys")}
                 </button>
-                <button
-                  className="w-full text-center text-sm font-medium text-rouge-400 hover:text-rouge-300"
-                  onClick={() => setView("peek")}
-                >
-                  {t("onboarding.peekCta")}
-                </button>
+                {!adding && (
+                  <button
+                    className="w-full text-center text-sm font-medium text-rouge-400 hover:text-rouge-300"
+                    onClick={() => setView("peek")}
+                  >
+                    {t("onboarding.peekCta")}
+                  </button>
+                )}
                 <div className="flex items-start gap-2 rounded-xl bg-ink-soft px-3 py-2.5 text-xs text-ink-muted">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rouge-400" />
                   <span>{t("onboarding.clearedNote")}</span>
@@ -321,9 +332,10 @@ export default function Onboarding() {
                 <button
                   className="btn-primary w-full py-3"
                   disabled={!savedConfirmed}
-                  onClick={() => {
-                    finalizeOnboarding();
+                  onClick={async () => {
+                    await finalizeOnboarding();
                     toast(t("onboarding.welcomeToast"), "success");
+                    onDone?.();
                   }}
                 >
                   {t("onboarding.enterRouge")}

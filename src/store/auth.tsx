@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { disableBiometric } from "@/lib/biometric";
+import { disableBiometric, updateBiometricPassword } from "@/lib/biometric";
 import { Wallet, type WalletKeys, pubkeyToAddress } from "@rougechain/sdk";
 import {
   saveWallet,
@@ -324,6 +324,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const keys = w.toJSON();
       const addr = await pubkeyToAddress(keys.publicKey);
       await saveWallet(addr, keys, password);
+      // Re-importing an account already on this phone re-encrypts it under the
+      // new password; keep its Face ID unlock working with that password.
+      await updateBiometricPassword(addr, password);
       await refreshWallets();
       await activate(keys);
 
@@ -374,7 +377,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const importMnemonic = useCallback(
     async (mnemonic: string, password: string) => {
-      const w = Wallet.fromMnemonic(mnemonic.trim());
+      // Same normalization as Qwalla: pasted phrases often carry capitals,
+      // newlines or double spaces, which the SDK otherwise rejects.
+      const phrase = mnemonic.trim().toLowerCase().split(/\s+/).join(" ");
+      const w = Wallet.fromMnemonic(phrase);
       return persistAndActivate(w, password, true);
     },
     [persistAndActivate],

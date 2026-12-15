@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { openAccountSwitcher } from "@/lib/accountSwitcher";
 import { planBackfill, runBackfill, type BackfillPlan } from "@/lib/nostrBackfill";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,6 +22,7 @@ import {
   AtSign,
   Languages,
   ChevronDown,
+  Users,
   Compass,
   Bell,
 } from "lucide-react";
@@ -1566,6 +1568,9 @@ function DangerSection({
   const [confirming, setConfirming] = useState(false);
   return (
     <Section icon={<LogOut className="h-4 w-4" />} title="Session">
+      <button className="btn-soft w-full" onClick={openAccountSwitcher}>
+        <Users className="h-4 w-4" /> Switch or add account
+      </button>
       <button className="btn-soft w-full" onClick={onLock}>
         <LogOut className="h-4 w-4" /> Lock account
       </button>
