@@ -12,6 +12,8 @@
  */
 import type { SocialPost } from "@rougechain/sdk";
 import { decodeBody, encodeStory } from "./envelope";
+import type { FeedPost } from "./nostrFeed";
+import type { BskyPostView } from "./bsky";
 
 /** True if `post` is a type that can be re-shared to a story. Cheap (no encode),
  *  safe to call during render. */
@@ -67,6 +69,66 @@ export function storyBodyFromPost(post: SocialPost): string | null {
     }
   } catch {
     // Never let a size/encoding edge case bubble up — just mean "can't share".
+    return null;
+  }
+}
+
+/** Guess a story mime from a media URL (HLS playlists aren't "video/*"). */
+function videoMime(url: string): string {
+  if (/\.m3u8($|\?)/i.test(url)) return "application/x-mpegURL";
+  if (/\.webm($|\?)/i.test(url)) return "video/webm";
+  if (/\.mov($|\?)/i.test(url)) return "video/quicktime";
+  return "video/mp4";
+}
+
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+/** "Add to your story" for a Nostr note: first video or photo, else a text card. */
+export function storyBodyFromNostr(post: FeedPost): string | null {
+  const n = post.nostr;
+  if (!n) return null;
+  const base = { ref: post.id.replace(/^nostr:/, ""), src: "n" as const, by: clip(n.name || "", 40) || undefined };
+  try {
+    if (n.videos[0]) return encodeStory({ cid: n.videos[0], mime: videoMime(n.videos[0]), ...base });
+    if (n.images[0]) return encodeStory({ cid: n.images[0], mime: "image/jpeg", ...base });
+    const txt = (post.body || "").trim().slice(0, 280);
+    return txt ? encodeStory({ txt, ...base }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Add to your story" for a Bluesky post: video, first photo, else a text card. */
+export function storyBodyFromBsky(p: BskyPostView): string | null {
+  const base = { ref: p.uri, src: "b" as const, by: "@" + clip(p.author.handle, 60) };
+  const embeds = [p.embed, (p.embed as { media?: unknown } | undefined)?.media].filter(Boolean) as {
+    $type?: string;
+    images?: { fullsize: string; aspectRatio?: { width: number; height: number } }[];
+    playlist?: string;
+    thumbnail?: string;
+    aspectRatio?: { width: number; height: number };
+  }[];
+  try {
+    for (const e of embeds) {
+      const t = e.$type || "";
+      if (t.startsWith("app.bsky.embed.video") && e.playlist) {
+        return encodeStory({
+          cid: e.playlist,
+          mime: "application/x-mpegURL",
+          poster: e.thumbnail,
+          w: e.aspectRatio?.width,
+          h: e.aspectRatio?.height,
+          ...base,
+        });
+      }
+      if (t.startsWith("app.bsky.embed.images") && e.images?.[0]) {
+        const im = e.images[0];
+        return encodeStory({ cid: im.fullsize, mime: "image/jpeg", w: im.aspectRatio?.width, h: im.aspectRatio?.height, ...base });
+      }
+    }
+    const txt = (p.record.text || "").trim().slice(0, 280);
+    return txt ? encodeStory({ txt, ...base }) : null;
+  } catch {
     return null;
   }
 }

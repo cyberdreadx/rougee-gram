@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Loader2, Users } from "lucide-react";
@@ -7,12 +7,62 @@ import { useNostrProfile } from "@/hooks/useNostrDms";
 import type { FollowDir } from "@/lib/combinedFollows";
 import { shortNpub } from "@/lib/nostrAuth";
 import { formatCount } from "@/lib/format";
+import { read as bskyRead } from "@/lib/bsky";
+import type { BskyPerson } from "@/hooks/useBskyFeed";
 import { cn } from "@/lib/utils";
 import Modal from "./Modal";
 import UserRow from "./UserRow";
 import BskyPersonRow from "./BskyPersonRow";
 import Avatar from "./Avatar";
 import { NostrBadge } from "./NostrChat";
+
+/** The rest of a big Bluesky follow list, paged in-app (the combined list
+ *  only fetches the first few pages). Skips people already shown. */
+function BskyMoreFollows({ actor, dir, have, remaining }: { actor: string; dir: FollowDir; have: string[]; remaining: number }) {
+  const [people, setPeople] = useState<BskyPerson[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const cursor = useRef<string | undefined>(undefined);
+  const seen = useRef(new Set(have));
+  const method = dir === "followers" ? "app.bsky.graph.getFollowers" : "app.bsky.graph.getFollows";
+  const key = dir === "followers" ? "followers" : "follows";
+
+  const more = async () => {
+    setBusy(true);
+    try {
+      const add: BskyPerson[] = [];
+      // Keep paging until we have something new (early pages are already shown).
+      for (let i = 0; i < 8 && add.length < 30; i++) {
+        const r = await bskyRead<Record<string, unknown>>(null, method, { actor, limit: 100, cursor: cursor.current });
+        for (const p of (r[key] as BskyPerson[]) ?? []) if (!seen.current.has(p.did)) (seen.current.add(p.did), add.push(p));
+        cursor.current = r.cursor as string | undefined;
+        if (!cursor.current) {
+          setDone(true);
+          break;
+        }
+      }
+      setPeople((x) => [...x, ...add]);
+    } catch {
+      setDone(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const left = Math.max(0, remaining - people.length);
+  return (
+    <>
+      {people.map((p) => (
+        <BskyPersonRow key={`bm${p.did}`} person={p} />
+      ))}
+      {!done && left > 0 && (
+        <button className="btn-soft w-full py-2.5 text-sky-300" onClick={more} disabled={busy}>
+          {busy ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : `Show more from Bluesky (${formatCount(left)})`}
+        </button>
+      )}
+    </>
+  );
+}
 
 type Tab = "all" | "rouge" | "bsky" | "nostr";
 const PAGE = 60;
@@ -110,14 +160,12 @@ function CombinedFollowList({ pubkey, dir, emptyText }: { pubkey: string; dir: F
             </button>
           )}
           {moreOnBsky && rows.length <= shown && (
-            <a
-              href={`https://bsky.app/profile/${d.bskyHandle}/${dir === "followers" ? "followers" : "follows"}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block py-2 text-center text-xs text-sky-300 hover:underline"
-            >
-              See all {formatCount(d.bskyCount)} on Bluesky
-            </a>
+            <BskyMoreFollows
+              actor={d.bskyHandle!}
+              dir={dir}
+              have={d.bsky.map((p) => p.did)}
+              remaining={d.bskyCount - d.bsky.length}
+            />
           )}
         </div>
       )}

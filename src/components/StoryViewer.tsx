@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { X, Volume2, VolumeX, Send, Eye, Loader2, ArrowUpRight, PlusCircle } from "lucide-react";
-import { decodeBody, type StoryEnvelope } from "@/lib/envelope";
+import { decodeBody, isVideoMime, type StoryEnvelope } from "@/lib/envelope";
 import { markStoriesSeen, type StoryGroup } from "@/hooks/useStories";
 import { useProfile } from "@/hooks/useProfile";
 import { useAuth } from "@/store/auth";
@@ -23,6 +23,7 @@ import {
 import { VerifiedName } from "./UserLink";
 import Avatar from "./Avatar";
 import MediaImage from "./MediaImage";
+import { bskyPostRoute } from "@/lib/bsky";
 import MediaVideo from "./MediaVideo";
 import RichText from "./RichText";
 import TagStickers from "./TagStickers";
@@ -62,7 +63,7 @@ export default function StoryViewer({
   const story = group?.stories[si];
   const decoded = story ? decodeBody(story.body) : null;
   const data = decoded?.kind === "story" ? (decoded.data as StoryEnvelope) : null;
-  const isVideo = (data?.mime || "").startsWith("video/");
+  const isVideo = isVideoMime(data?.mime);
   const storyTags = (data?.tags ?? [])
     .map((h) => String(h).replace(/^@/, "").toLowerCase())
     .filter((h) => /^[a-z0-9_]{3,20}$/.test(h))
@@ -381,13 +382,23 @@ export default function StoryViewer({
           {data.ref && (
             <button
               onClick={() => {
-                navigate(`/p/${data.ref}`);
+                navigate(
+                  data.src === "n"
+                    ? `/n/${data.ref}`
+                    : data.src === "b"
+                      ? bskyPostRoute(data.ref!)
+                      : `/p/${data.ref}`,
+                );
                 onClose();
               }}
-              className="mx-auto flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/25"
+              className="mx-auto flex max-w-[80%] items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/25"
             >
-              <ArrowUpRight className="h-3.5 w-3.5" />
-              {t("stories.viewPost")}
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {t("stories.viewPost")}
+                {data.by ? ` · ${data.by}` : ""}
+                {data.src === "n" ? " · Nostr" : data.src === "b" ? " · Bluesky" : ""}
+              </span>
             </button>
           )}
 

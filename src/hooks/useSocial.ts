@@ -15,7 +15,7 @@ import { rc, resolveTxId } from "@/lib/rouge";
 import { getConfig } from "@/lib/config";
 import { useAuth } from "@/store/auth";
 import { invalidateProfile } from "@/lib/profile";
-import { decodeBody, isAdPost, encodeRepost, encodeStory } from "@/lib/envelope";
+import { decodeBody, isAdPost, encodeRepost, encodeStory, isVideoMime } from "@/lib/envelope";
 import { myRepostId, recordRepost, clearRepost } from "@/lib/reposts";
 import { storyBodyFromPost } from "@/lib/shareToStory";
 import { haptic } from "@/lib/native";
@@ -373,6 +373,22 @@ export function useAddToStory() {
 }
 
 /**
+ * Post an already-built story body (e.g. a Nostr or Bluesky post re-shared via
+ * storyBodyFromNostr / storyBodyFromBsky) as your story.
+ */
+export function usePostStoryBody() {
+  const { wallet, publicKey, isExtensionWallet } = useAuth();
+  const client = useQueryClient();
+  return async (body: string | null): Promise<void> => {
+    if (!body) throw new Error("This post can't be added to a story.");
+    if (!wallet) throw new Error("Unlock your wallet first.");
+    const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
+    if (!res.success) throw new Error(res.error || "Couldn't add to your story.");
+    invalidateFeeds(client, publicKey);
+  };
+}
+
+/**
  * Instagram's "Add this to your story" for people tagged in a story: reposts the
  * same media (by reference — no re-upload) as your own story, with an @sticker
  * crediting the original author (which also notifies them).
@@ -393,7 +409,7 @@ export function useReshareStory() {
       dur: s.dur,
       poster: s.poster,
       tags: authorHandle ? [`@${authorHandle}`] : undefined,
-      tagPos: authorHandle && !(s.mime || "").startsWith("video/") ? [50, 82] : undefined,
+      tagPos: authorHandle && !isVideoMime(s.mime) ? [50, 82] : undefined,
     });
     const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
     if (!res.success) throw new Error(res.error || "Couldn't add to your story.");

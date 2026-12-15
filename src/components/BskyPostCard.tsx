@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from "react";
+import SmartLink from "./SmartLink";
 import { Link, useNavigate } from "react-router-dom";
 import { bskyConvoRoute, convoForMember } from "@/lib/bskyChat";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
+import { Link2,
   Heart,
   MessageCircle,
   Repeat2,
-  ExternalLink,
   MoreHorizontal,
   EyeOff,
   Flag,
@@ -17,6 +17,7 @@ import {
   UserX,
   Send,
 } from "lucide-react";
+import { shareLink } from "@/lib/internalLinks";
 import * as bsky from "@/lib/bsky";
 import type { BskyAuthor, BskyFacet, BskyPostView } from "@/lib/bsky";
 import type { FeedPost } from "@/lib/nostrFeed";
@@ -29,6 +30,8 @@ import { formatCount, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useToast } from "./Toast";
 import Avatar from "./Avatar";
+import AddToStoryItem from "./AddToStoryItem";
+import { storyBodyFromBsky } from "@/lib/shareToStory";
 import MediaVideo from "./MediaVideo";
 import CommentsSheet from "./CommentsSheet";
 import BskyThreadPanel from "./BskyThreadPanel";
@@ -67,16 +70,9 @@ export function BskyRichText({ text, facets }: { text: string; facets?: BskyFace
         const t = p.feature?.$type ?? "";
         if (t.endsWith("#link") && p.feature?.uri && /^https?:\/\//i.test(p.feature.uri))
           return (
-            <a
-              key={i}
-              href={p.feature.uri}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sky-400 hover:underline"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <SmartLink key={i} href={p.feature.uri} className="text-sky-400 hover:underline">
               {p.text}
-            </a>
+            </SmartLink>
           );
         if (t.endsWith("#mention") && p.feature?.did)
           return (
@@ -215,19 +211,14 @@ function ExternalCard({ ext }: { ext: ExternalView["external"] }) {
     return null;
   }
   return (
-    <a
-      href={ext.uri}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="mt-3 block overflow-hidden rounded-xl border border-ink-border hover:bg-white/[0.03]"
-    >
+    <SmartLink href={ext.uri} className="mt-3 block overflow-hidden rounded-xl border border-ink-border hover:bg-white/[0.03]">
       {ext.thumb && <img src={ext.thumb} alt="" loading="lazy" className="aspect-[1.91/1] w-full object-cover" />}
       <div className="px-3 py-2">
         <div className="truncate text-[11px] text-ink-muted">{host}</div>
         {ext.title && <div className="line-clamp-2 text-sm font-semibold">{ext.title}</div>}
         {ext.description && <div className="line-clamp-2 text-xs text-ink-muted">{ext.description}</div>}
       </div>
-    </a>
+    </SmartLink>
   );
 }
 
@@ -236,10 +227,9 @@ function QuoteCard({ q }: { q: QuoteView }) {
   const inner = parts((q.embeds?.[0] ?? undefined) as BskyPostView["embed"]);
   const thumb = inner.images?.[0]?.thumb ?? inner.video?.thumbnail ?? inner.external?.external.thumb;
   return (
-    <a
-      href={bsky.postUrl({ uri: q.uri, handle: q.author.handle })}
-      target="_blank"
-      rel="noopener noreferrer"
+    <Link
+      to={bsky.bskyPostRoute(q.uri)}
+      onClick={(e) => e.stopPropagation()}
       className="mt-3 flex gap-3 rounded-xl border border-ink-border p-3 hover:bg-white/[0.03]"
     >
       <div className="min-w-0 flex-1">
@@ -251,7 +241,7 @@ function QuoteCard({ q }: { q: QuoteView }) {
         {q.value?.text && <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm">{q.value.text}</p>}
       </div>
       {thumb && <img src={thumb} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-lg object-cover" />}
-    </a>
+    </Link>
   );
 }
 
@@ -401,7 +391,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
         toast("Couldn't report", "error");
       }
     } else {
-      window.open(bsky.postUrl(p), "_blank", "noreferrer");
+      toast("Hidden. Connect Bluesky in Settings to also report it to Bluesky.", "success");
     }
     setDismissed("post");
   };
@@ -514,6 +504,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className="glass absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl" role="menu">
+                <AddToStoryItem build={() => storyBodyFromBsky(p)} onClose={() => setMenuOpen(false)} />
                 <button
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
                   onClick={() => {
@@ -549,15 +540,18 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
                 >
                   <Flag className="h-4 w-4" /> Report post
                 </button>
-                <a
-                  href={bsky.postUrl(p)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <ExternalLink className="h-4 w-4" /> View on Bluesky
-                </a>
+                <button
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                navigator.clipboard?.writeText(shareLink(bsky.bskyPostRoute(p.uri))).then(
+                  () => toast("Link copied", "success"),
+                  () => toast("Couldn't copy the link", "error"),
+                );
+              }}
+            >
+              <Link2 className="h-4 w-4" /> Copy link
+            </button>
               </div>
             </>
           )}
@@ -617,14 +611,6 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
           <Repeat2 className="h-5 w-5" />
           {!!stats?.reposts && <span className="text-xs">{formatCount(stats.reposts)}</span>}
         </button>
-        <a
-          href={bsky.postUrl(p)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ml-auto inline-flex items-center gap-1.5 text-xs hover:text-white"
-        >
-          <ExternalLink className="h-3.5 w-3.5" /> View on Bluesky
-        </a>
       </div>
 
       {hasMedia && textBlock}

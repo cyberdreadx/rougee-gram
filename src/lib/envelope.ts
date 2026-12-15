@@ -195,6 +195,12 @@ export interface StoryEnvelope {
   ref?: string;
   /** "Add to your story" re-share: original author pubkey (attribution). */
   refBy?: string;
+  /** Where `ref` lives when it isn't a RougeChain post: "n" = Nostr event id,
+   *  "b" = Bluesky post at-uri. */
+  src?: "n" | "b";
+  /** Original author's display handle for a Nostr/Bluesky re-share
+   *  ("@alice.bsky.social"), shown on the "View post" chip. */
+  by?: string;
   /** Tagged people, as "@handle" strings (the @ lets the mentions Worker
    *  verify the tag against the raw on-chain body). */
   tags?: string[];
@@ -424,6 +430,13 @@ export function encodeVideo(
     throw new Error("Caption too long for a single on-chain post.");
   }
   return json;
+}
+
+/** True for video media types, including HLS streams ("application/x-mpegURL"),
+ *  which don't start with "video/". */
+export function isVideoMime(mime?: string | null): boolean {
+  const m = (mime || "").toLowerCase();
+  return m.startsWith("video/") || m.includes("mpegurl");
 }
 
 export function encodeStory(env: Omit<StoryEnvelope, "v" | "t">): string {

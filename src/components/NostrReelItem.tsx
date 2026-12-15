@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, ExternalLink, MoreHorizontal, Ban, EyeOff, Flag } from "lucide-react";
+import { Link2, Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, MoreHorizontal, Ban, EyeOff, Flag } from "lucide-react";
+import { shareLink } from "@/lib/internalLinks";
 import { setBlock } from "@/lib/nostrSocial";
 import { useToast } from "./Toast";
 import type { NostrReel } from "@/lib/nostrReels";
@@ -302,16 +303,18 @@ export default function NostrReelItem({
             >
               <EyeOff className="h-4 w-4" /> Hide this reel
             </button>
-            <a
-              role="menuitem"
-              href={`https://njump.me/${reel.eventId}`}
-              target="_blank"
-              rel="noreferrer"
+            <button
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
-              onClick={() => setMenuOpen(false)}
+              onClick={() => {
+                setMenuOpen(false);
+                navigator.clipboard?.writeText(shareLink(`/n/${reel.eventId}`)).then(
+                  () => toast("Link copied", "success"),
+                  () => toast("Couldn't copy the link", "error"),
+                );
+              }}
             >
-              <ExternalLink className="h-4 w-4" /> View on Nostr
-            </a>
+              <Link2 className="h-4 w-4" /> Copy link
+            </button>
           </div>
         </>
       )}

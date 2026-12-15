@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
+import { Link2,
   AlignLeft,
   ArrowLeft,
   Ban,
   Clapperboard,
   Cloud,
-  ExternalLink,
   EyeOff,
   Grid3x3,
   Layers,
@@ -17,7 +16,9 @@ import {
   Send,
   UserX,
 } from "lucide-react";
+import { shareLink } from "@/lib/internalLinks";
 import * as bsky from "@/lib/bsky";
+import SmartLink from "@/components/SmartLink";
 import type { AuthorFilter, BskyFeedItem, BskyPostView, BskyProfileView } from "@/lib/bsky";
 import { bskyPosts } from "@/lib/bskyFeed";
 import { bskyConvoRoute, convoForMember } from "@/lib/bskyChat";
@@ -79,7 +80,6 @@ export default function BskyProfile() {
   const blocking = p?.viewer?.blocking;
   const blockedBy = p?.viewer?.blockedBy;
   const following = p?.viewer?.following;
-  const webUrl = `https://bsky.app/profile/${p?.handle || actor}`;
 
   const need = (what: string) => {
     if (session) return false;
@@ -178,15 +178,18 @@ export default function BskyProfile() {
                     <Ban className="h-4 w-4" /> {blocking ? "Unblock" : "Block"} @{p.handle}
                   </button>
                 )}
-                <a
-                  href={webUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
-                  onClick={() => setMenu(false)}
-                >
-                  <ExternalLink className="h-4 w-4" /> Open in Bluesky
-                </a>
+                <button
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenu(false);
+                navigator.clipboard?.writeText(shareLink(bsky.bskyProfileRoute(p ?? { handle: actor }))).then(
+                  () => toast("Link copied", "success"),
+                  () => toast("Couldn't copy the link", "error"),
+                );
+              }}
+            >
+              <Link2 className="h-4 w-4" /> Copy link
+            </button>
               </div>
             </>
           )}
@@ -319,15 +322,14 @@ function Bio({ text }: { text: string }) {
     <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
       {parts.map((s, i) =>
         i % 2 === 1 ? (
-          <a
+          <SmartLink
             key={i}
             href={/^https?:/i.test(s) ? s : `https://${s}`}
-            target="_blank"
             rel="noopener noreferrer nofollow"
             className="text-sky-400 hover:underline"
           >
             {s.replace(/^https?:\/\//, "")}
-          </a>
+          </SmartLink>
         ) : (
           <span key={i}>{s}</span>
         ),

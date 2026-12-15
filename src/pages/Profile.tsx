@@ -16,6 +16,7 @@ import {
   QrCode,
   ChevronDown,
 } from "lucide-react";
+import SmartLink from "@/components/SmartLink";
 import type { LucideIcon } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { useResolvePubkey } from "@/hooks/useResolve";
@@ -219,16 +220,15 @@ export default function Profile() {
           {profile?.links && profile.links.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2">
               {profile.links.map((l) => (
-                <a
+                <SmartLink
                   key={l.url}
                   href={l.url}
-                  target="_blank"
                   rel="noopener noreferrer nofollow"
                   className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-ink-soft px-3 py-1.5 text-sm font-medium text-rouge-400 hover:bg-ink-border"
                 >
                   <Link2 className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{l.label || linkHost(l.url)}</span>
-                </a>
+                </SmartLink>
               ))}
             </div>
           )}
