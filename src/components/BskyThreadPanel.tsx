@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
@@ -132,14 +133,9 @@ export default function BskyThreadPanel({
           <div className="flex flex-col gap-4">
             {rows.map((r) => (
               <div key={r.key} className={cn("flex gap-2.5 text-sm", r.depth && "ml-10")}>
-                <a
-                  href={r.handle ? `https://bsky.app/profile/${r.handle}` : undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="shrink-0"
-                >
+                <Link to={r.handle ? bsky.bskyProfileRoute({ handle: r.handle }) : "#"} className="shrink-0">
                   <Avatar refUri={r.avatar} seed={r.seed} name={r.name} size={r.depth ? 26 : 32} />
-                </a>
+                </Link>
                 <div className="min-w-0 flex-1">
                   <span className="font-semibold">{r.name}</span>{" "}
                   <span className="text-[11px] text-ink-muted">{timeAgo(r.at)}</span>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Heart,
@@ -422,15 +422,13 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
         )}
       >
         <div className="flex items-center gap-2">
-          <a
-            href={`https://bsky.app/profile/${reel.handle}`}
-            target="_blank"
-            rel="noreferrer"
+          <Link
+            to={bsky.bskyProfileRoute({ handle: reel.handle, did: reel.did })}
             className="flex min-w-0 items-center gap-2 text-left"
           >
             <Avatar refUri={reel.avatar} seed={reel.did} name={reel.name} size={34} />
             <span className="truncate text-sm font-semibold">{reel.name}</span>
-          </a>
+          </Link>
           {!isMe && (
             <button
               onClick={() => void toggleFollow()}

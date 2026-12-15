@@ -287,6 +287,44 @@ export function read<T>(owner: string | null | undefined, method: string, params
 
 export const getProfile = (actor: string) => pub<BskyAuthor & { followersCount?: number }>("app.bsky.actor.getProfile", { actor });
 
+export interface BskyProfileView extends BskyAuthor {
+  description?: string;
+  banner?: string;
+  followersCount?: number;
+  followsCount?: number;
+  postsCount?: number;
+  pinnedPost?: StrongRef;
+}
+
+/** Full profile, with follow/block state when the viewer is signed in. */
+export function getProfileView(owner: string | null | undefined, actor: string) {
+  return read<BskyProfileView>(owner, "app.bsky.actor.getProfile", { actor });
+}
+
+export type AuthorFilter = "posts_no_replies" | "posts_with_media" | "posts_with_video";
+
+/** An account's own posts and reposts, newest first. */
+export function getAuthorFeed(
+  owner: string | null | undefined,
+  actor: string,
+  filter: AuthorFilter,
+  cursor?: string,
+  limit = 30,
+) {
+  return read<{ feed: BskyFeedItem[]; cursor?: string }>(owner, "app.bsky.feed.getAuthorFeed", {
+    actor,
+    filter,
+    limit,
+    cursor,
+  });
+}
+
+/** In-app profile route for a Bluesky account (handle when it's valid, else DID). */
+export function bskyProfileRoute(a: { handle?: string; did?: string }): string {
+  const id = a.handle && a.handle !== "handle.invalid" ? a.handle : a.did ?? "";
+  return `/bsky/${encodeURIComponent(id)}`;
+}
+
 export function getFeed(owner: string | null | undefined, feed: string, limit = 50, cursor?: string) {
   return read<{ feed: BskyFeedItem[]; cursor?: string }>(owner, "app.bsky.feed.getFeed", { feed, limit, cursor });
 }
@@ -343,6 +381,8 @@ export const unlike = (owner: string, likeUri: string) => deleteRecord(owner, "a
 export const repost = (owner: string, subject: StrongRef) => createRecord(owner, "app.bsky.feed.repost", { subject });
 export const unrepost = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.feed.repost", uri);
 export const follow = (owner: string, did: string) => createRecord(owner, "app.bsky.graph.follow", { subject: did });
+export const block = (owner: string, did: string) => createRecord(owner, "app.bsky.graph.block", { subject: did });
+export const unblock = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.graph.block", uri);
 export const unfollow = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.graph.follow", uri);
 
 /** Create or replace the account's profile (display name, bio, avatar). */
