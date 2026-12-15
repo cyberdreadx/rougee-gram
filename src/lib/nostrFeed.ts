@@ -220,22 +220,18 @@ export function eventToFeedPost(e: Event, prof?: NostrProfile): FeedPost {
 /** Parse a kind-0 profile event's content. */
 export function parseProfile(content: string): NostrProfile | null {
   try {
-    const j = JSON.parse(content) as {
-      name?: string;
-      display_name?: string;
-      picture?: string;
-      about?: string;
-      nip05?: string;
-      banner?: string;
-      website?: string;
-    };
+    const j = JSON.parse(content) as Record<string, unknown> | null;
+    if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+    // Profiles are untrusted JSON from any client: keep only real, non-empty
+    // strings (some put numbers/objects in nip05 etc., which crashed .replace()).
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
     return {
-      name: j.display_name || j.name,
-      picture: j.picture,
-      about: j.about,
-      nip05: j.nip05,
-      banner: j.banner,
-      website: j.website,
+      name: str(j.display_name) || str(j.name),
+      picture: str(j.picture),
+      about: str(j.about),
+      nip05: str(j.nip05),
+      banner: str(j.banner),
+      website: str(j.website),
     };
   } catch {
     return null;
