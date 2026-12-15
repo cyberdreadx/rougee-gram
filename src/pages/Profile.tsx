@@ -234,7 +234,7 @@ export default function Profile() {
           )}
         </div>
 
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex flex-wrap gap-2" data-testid="profile-actions">
           {isMe ? (
             <EditProfileButton profile={profile} />
           ) : (

@@ -33,6 +33,13 @@
     overscroll-behavior: none;
   }
 
+  /* Nothing may pan the page sideways: content wider than the screen is
+     clipped instead of making the whole app scroll horizontally. `clip`
+     (not `hidden`) keeps sticky headers and vertical scrolling working. */
+  #root {
+    overflow-x: clip;
+  }
+
   body {
     @apply bg-ink antialiased;
     /* iOS label color. */
