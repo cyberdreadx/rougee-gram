@@ -111,10 +111,20 @@ const MIME_BY_EXT: Record<string, string> = {
 
 /** Load the full-quality original of a gallery item as a File. */
 export async function loadGalleryFile(item: GalleryItem): Promise<File> {
-  const { path } = await (await mod()).Media.getMediaByIdentifier({ identifier: item.id });
+  const what = item.isVideo ? "video" : "photo";
+  let path: string;
+  try {
+    ({ path } = await (await mod()).Media.getMediaByIdentifier({ identifier: item.id }));
+  } catch {
+    // e.g. slow-motion videos (not a plain file) or an iCloud download that failed.
+    throw new Error(`Couldn't open that ${what}. Try "Browse files instead".`);
+  }
   const res = await fetch(Capacitor.convertFileSrc(path));
-  if (!res.ok) throw new Error("Couldn't open that photo");
+  // Capacitor serves .mov/.mp4 with a bare (non-HTTP) response, which WebKit
+  // reports as status 0 — not an error. Judge by the bytes instead.
+  if (!res.ok && res.status !== 0) throw new Error(`Couldn't open that ${what}`);
   const blob = await res.blob();
+  if (!blob.size) throw new Error(`Couldn't open that ${what}`);
   const name = path.split("/").pop() || (item.isVideo ? "video.mov" : "photo.jpg");
   const ext = (name.split(".").pop() || "").toLowerCase();
   let type = MIME_BY_EXT[ext] || blob.type;
