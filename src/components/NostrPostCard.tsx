@@ -1,4 +1,5 @@
 import { useState, useMemo, lazy, Suspense } from "react";
+import { useSwipeDownClose } from "@/hooks/useSwipeDownClose";
 import { isLikelySpam } from "@/lib/spam";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useTranslation } from "react-i18next";
@@ -90,6 +91,7 @@ export default function NostrPostCard({
   const [sending, setSending] = useState(false);
   const [brokenImgs, setBrokenImgs] = useState<Set<string>>(new Set());
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const zoomSwipe = useSwipeDownClose(() => setLightbox(null));
   const [expanded, setExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -609,15 +611,18 @@ export default function NostrPostCard({
       {/* tap-to-expand lightbox */}
       {lightbox && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+          className="fixed inset-0 z-[60] flex touch-none items-center justify-center bg-black p-4"
+          style={{ backgroundColor: `rgba(0,0,0,${0.9 * zoomSwipe.fade})` }}
           onClick={() => setLightbox(null)}
           role="dialog"
           aria-modal="true"
+          {...zoomSwipe.handlers}
         >
           <img
             src={lightbox}
             alt=""
             className="max-h-[92vh] max-w-full rounded-lg object-contain"
+            style={zoomSwipe.style}
             onClick={(e) => e.stopPropagation()}
           />
           <button
