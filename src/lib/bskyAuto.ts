@@ -111,6 +111,29 @@ export async function syncBskyProfile(owner: string, p: AutoProfile): Promise<vo
   adoptSession(owner, { ...cur, displayName: p.name || cur.displayName, avatar: avatarUrl ?? cur.avatar });
 }
 
+const repairFlag = (did: string) => `rougee:bsky-avatar-fixed:${did}`;
+
+/**
+ * Accounts whose picture never reached Bluesky (it was sent as WebP, which
+ * Bluesky refuses, taking the name and bio down with it): send the profile
+ * again, once. Call after the session's profile has been refreshed.
+ */
+export async function repairBskyAvatar(owner: string, p: AutoProfile | undefined): Promise<void> {
+  const s = getBskySession(owner);
+  if (!s?.auto || s.avatar || !p?.avatarRef) return;
+  try {
+    if (localStorage.getItem(repairFlag(s.did))) return;
+  } catch {
+    return;
+  }
+  await syncBskyProfile(owner, p);
+  try {
+    localStorage.setItem(repairFlag(s.did), "1");
+  } catch {
+    /* private mode */
+  }
+}
+
 /** Rename the auto account's handle to match a (newly claimed) RouGee username. */
 export async function syncBskyHandle(owner: string, username: string | null | undefined): Promise<void> {
   const s = getBskySession(owner);
