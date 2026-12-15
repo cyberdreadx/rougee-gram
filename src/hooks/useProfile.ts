@@ -115,7 +115,7 @@ export function useUpdateProfile() {
         }).catch(() => {});
       }
       // …and the automatic Bluesky account's profile (no-op otherwise).
-      syncBskyProfile(address || "anon", { name: update.name, bio: update.bio, avatarRef: update.avatarRef }).catch(
+      syncBskyProfile(address || "anon", { name: update.name, bio: update.bio, avatarRef: update.avatarRef, bannerRef: update.bannerRef }).catch(
         () => {},
       );
     },

@@ -99,14 +99,21 @@ export interface AutoProfile {
   name?: string;
   bio?: string;
   avatarRef?: string;
+  bannerRef?: string;
 }
 
 /** Copy the RouGee profile to the auto-created Bluesky account. */
 export async function syncBskyProfile(owner: string, p: AutoProfile): Promise<void> {
   const s = getBskySession(owner);
-  if (!s?.auto || !(p.name || p.bio || p.avatarRef)) return;
+  if (!s?.auto || !(p.name || p.bio || p.avatarRef || p.bannerRef)) return;
   const avatar = p.avatarRef ? await imageBlob(p.avatarRef) : null;
-  const { avatarUrl } = await putProfile(owner, { displayName: p.name, description: p.bio, avatar: avatar?.blob });
+  const banner = p.bannerRef ? await imageBlob(p.bannerRef).catch(() => null) : null;
+  const { avatarUrl } = await putProfile(owner, {
+    displayName: p.name,
+    description: p.bio,
+    avatar: avatar?.blob,
+    banner: banner?.blob,
+  });
   const cur = getBskySession(owner) ?? s;
   adoptSession(owner, { ...cur, displayName: p.name || cur.displayName, avatar: avatarUrl ?? cur.avatar });
 }

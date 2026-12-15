@@ -403,29 +403,39 @@ export const unblock = (owner: string, uri: string) => deleteRecord(owner, "app.
 export const unfollow = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.graph.follow", uri);
 
 /**
- * Bluesky only accepts PNG or JPEG avatars, up to 1 MB. RouGee stores WebP
- * where the browser can encode it, so convert anything else to a JPEG.
+ * Bluesky only accepts PNG or JPEG avatars and banners, up to 1 MB. RouGee
+ * stores WebP where the browser can encode it (and allows GIFs), so convert
+ * anything else to a JPEG.
  */
-async function avatarBlob(blob: Blob): Promise<Blob> {
+async function profileImageBlob(blob: Blob, maxSize = 1000): Promise<Blob> {
   const ok = blob.type === "image/png" || blob.type === "image/jpeg";
   if (ok && blob.size <= 1_000_000) return blob;
   const { processImage } = await import("./image");
-  let out = await processImage(blob, { maxSize: 1000, quality: 0.86, format: "jpeg" });
-  if (out.blob.size > 1_000_000) out = await processImage(blob, { maxSize: 640, quality: 0.8, format: "jpeg" });
+  let out = await processImage(blob, { maxSize, quality: 0.86, format: "jpeg" });
+  if (out.blob.size > 1_000_000)
+    out = await processImage(blob, { maxSize: Math.round(maxSize * 0.64), quality: 0.8, format: "jpeg" });
   return out.blob;
 }
 
-/** Create or replace the account's profile (display name, bio, avatar). */
+/** Create or replace the account's profile (display name, bio, avatar, banner). */
 export async function putProfile(
   owner: string,
-  p: { displayName?: string; description?: string; avatar?: Blob },
+  p: { displayName?: string; description?: string; avatar?: Blob; banner?: Blob },
 ): Promise<{ avatarUrl?: string }> {
   const s = getBskySession(owner);
   if (!s) throw new Error("Connect Bluesky first");
   const record: Record<string, unknown> = { $type: "app.bsky.actor.profile" };
   if (p.displayName) record.displayName = p.displayName.slice(0, 64);
   if (p.description) record.description = p.description.slice(0, 256);
-  if (p.avatar) record.avatar = await uploadBlob(owner, await avatarBlob(p.avatar));
+  if (p.avatar) record.avatar = await uploadBlob(owner, await profileImageBlob(p.avatar));
+  if (p.banner) {
+    // A cover that won't convert or upload must not cost the name and picture.
+    try {
+      record.banner = await uploadBlob(owner, await profileImageBlob(p.banner, 1500));
+    } catch {
+      /* profile goes out without a banner */
+    }
+  }
   await xrpc(owner, "com.atproto.repo.putRecord", {
     body: { repo: s.did, collection: "app.bsky.actor.profile", rkey: "self", record },
   });
