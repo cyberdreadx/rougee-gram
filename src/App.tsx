@@ -31,6 +31,7 @@ const screens = {
   profile: () => import("./pages/Profile"),
   nostrProfile: () => import("./pages/NostrProfile"),
   bskyProfile: () => import("./pages/BskyProfile"),
+  bskyPost: () => import("./pages/BskyPost"),
   postDetail: () => import("./pages/PostDetail"),
   nostrPost: () => import("./pages/NostrPost"),
 };
@@ -42,6 +43,7 @@ const Chat = lazy(screens.chat);
 const Profile = lazy(screens.profile);
 const NostrProfile = lazy(screens.nostrProfile);
 const BskyProfile = lazy(screens.bskyProfile);
+const BskyPost = lazy(screens.bskyPost);
 const PostDetail = lazy(screens.postDetail);
 const NostrPost = lazy(screens.nostrPost);
 const OpenNostr = lazy(() => import("./pages/OpenNostr"));
@@ -130,6 +132,7 @@ export default function App() {
         <Route path="/u/:address" element={<Profile />} />
         <Route path="/nostr/:pubkey" element={<NostrProfile />} />
         <Route path="/bsky/:actor" element={<BskyProfile />} />
+        <Route path="/bsky/:actor/post/:rkey" element={<BskyPost />} />
         <Route path="/tag/:tag" element={<TagPage />} />
         <Route path="/location/:loc" element={<LocationPage />} />
         <Route path="/settings" element={<Settings />} />

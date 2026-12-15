@@ -29,6 +29,8 @@ import { formatCount, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useToast } from "./Toast";
 import Avatar from "./Avatar";
+import AddToStoryItem from "./AddToStoryItem";
+import { storyBodyFromBsky } from "@/lib/shareToStory";
 import MediaVideo from "./MediaVideo";
 import CommentsSheet from "./CommentsSheet";
 import BskyThreadPanel from "./BskyThreadPanel";
@@ -514,6 +516,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className="glass absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl" role="menu">
+                <AddToStoryItem build={() => storyBodyFromBsky(p)} onClose={() => setMenuOpen(false)} />
                 <button
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
                   onClick={() => {

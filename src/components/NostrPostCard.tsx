@@ -38,6 +38,8 @@ import { useIsSaved, useToggleSave } from "@/hooks/useSaved";
 import { resolveMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import Avatar from "./Avatar";
+import AddToStoryItem from "./AddToStoryItem";
+import { storyBodyFromNostr } from "@/lib/shareToStory";
 import FeedVideo from "./FeedVideo";
 import { openReelViewer } from "@/lib/reelViewer";
 import RichText from "./RichText";
@@ -305,6 +307,7 @@ export default function NostrPostCard({
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className="glass absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl">
+                <AddToStoryItem build={() => storyBodyFromNostr(post)} onClose={() => setMenuOpen(false)} />
                 <button
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"
                   onClick={async () => {

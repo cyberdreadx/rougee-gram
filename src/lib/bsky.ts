@@ -279,8 +279,19 @@ async function pub<T>(method: string, params: Record<string, string | number | u
 }
 
 /** Read as the connected viewer when there is one (gets like/repost state), else publicly. */
-export function read<T>(owner: string | null | undefined, method: string, params: Record<string, string | number | undefined>) {
-  return owner && getBskySession(owner) ? xrpc<T>(owner, method, { params }) : pub<T>(method, params);
+export async function read<T>(
+  owner: string | null | undefined,
+  method: string,
+  params: Record<string, string | number | undefined>,
+): Promise<T> {
+  if (!owner || !getBskySession(owner)) return pub<T>(method, params);
+  try {
+    return await xrpc<T>(owner, method, { params });
+  } catch {
+    // A broken session (revoked/invalid token, PDS down) shouldn't blank public
+    // content: fall back to the public AppView.
+    return pub<T>(method, params);
+  }
 }
 
 /* ---------------- reads ---------------- */
@@ -320,6 +331,12 @@ export function getAuthorFeed(
 }
 
 /** In-app profile route for a Bluesky account (handle when it's valid, else DID). */
+/** In-app route for a single Bluesky post (at://did/app.bsky.feed.post/rkey). */
+export function bskyPostRoute(uri: string): string {
+  const m = /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/]+)$/.exec(uri);
+  return m ? `/bsky/${encodeURIComponent(m[1])}/post/${encodeURIComponent(m[2])}` : "/";
+}
+
 export function bskyProfileRoute(a: { handle?: string; did?: string }): string {
   const id = a.handle && a.handle !== "handle.invalid" ? a.handle : a.did ?? "";
   return `/bsky/${encodeURIComponent(id)}`;

@@ -23,6 +23,7 @@ import {
 import { VerifiedName } from "./UserLink";
 import Avatar from "./Avatar";
 import MediaImage from "./MediaImage";
+import { bskyPostRoute } from "@/lib/bsky";
 import MediaVideo from "./MediaVideo";
 import RichText from "./RichText";
 import TagStickers from "./TagStickers";
@@ -381,13 +382,23 @@ export default function StoryViewer({
           {data.ref && (
             <button
               onClick={() => {
-                navigate(`/p/${data.ref}`);
+                navigate(
+                  data.src === "n"
+                    ? `/n/${data.ref}`
+                    : data.src === "b"
+                      ? bskyPostRoute(data.ref!)
+                      : `/p/${data.ref}`,
+                );
                 onClose();
               }}
-              className="mx-auto flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/25"
+              className="mx-auto flex max-w-[80%] items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/25"
             >
-              <ArrowUpRight className="h-3.5 w-3.5" />
-              {t("stories.viewPost")}
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {t("stories.viewPost")}
+                {data.by ? ` · ${data.by}` : ""}
+                {data.src === "n" ? " · Nostr" : data.src === "b" ? " · Bluesky" : ""}
+              </span>
             </button>
           )}
 
