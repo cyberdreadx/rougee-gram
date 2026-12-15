@@ -18,13 +18,15 @@ export interface ProcessOptions {
   square?: boolean;
   /** Output quality 0..1 (default 0.82). */
   quality?: number;
+  /** Force JPEG output (some services refuse WebP). Default: WebP where supported. */
+  format?: "jpeg";
 }
 
 export async function processImage(
   file: File | Blob,
   opts: ProcessOptions = {},
 ): Promise<ProcessedImage> {
-  const { maxSize = 1440, square = false, quality = 0.82 } = opts;
+  const { maxSize = 1440, square = false, quality = 0.82, format } = opts;
 
   const bitmap = await loadBitmap(file);
   const srcW = bitmap.width;
@@ -52,11 +54,16 @@ export async function processImage(
   canvas.height = dh;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D context unavailable.");
+  if (format === "jpeg") {
+    // JPEG has no transparency: put see-through areas on black, not garbage.
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, dw, dh);
+  }
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, dw, dh);
   if ("close" in bitmap) (bitmap as ImageBitmap).close?.();
 
-  const mime = (await supportsWebp()) ? "image/webp" : "image/jpeg";
+  const mime = format !== "jpeg" && (await supportsWebp()) ? "image/webp" : "image/jpeg";
   const blob = await canvasToBlob(canvas, mime, quality);
 
   return { blob, width: dw, height: dh, mime };

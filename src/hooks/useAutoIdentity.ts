@@ -5,7 +5,7 @@ import { useMyUsername } from "@/hooks/useUsername";
 import { getSigner, ensureNostrProfile } from "@/lib/nostrAuth";
 import { getMirrorPref } from "@/lib/nostrMirror";
 import { resolveMediaUrl } from "@/lib/media";
-import { ensureBlueskyAccount, syncBskyHandle } from "@/lib/bskyAuto";
+import { repairBskyAvatar, ensureBlueskyAccount, syncBskyHandle } from "@/lib/bskyAuto";
 import { refreshSessionProfile } from "@/lib/bsky";
 
 /**
@@ -50,6 +50,10 @@ export function useAutoIdentity(enabled: boolean) {
       })
         // Pick up the account's avatar and name for the saved session.
         .then(() => refreshSessionProfile(owner))
+        // Pictures that Bluesky refused earlier (WebP) get sent again as JPEG.
+        .then(() =>
+          repairBskyAvatar(owner, profile ? { name: profile.name, bio: profile.bio, avatarRef: profile.avatarRef } : undefined),
+        )
         .catch((e) => console.warn("[bsky] auto account:", e));
     }, 4000);
     return () => window.clearTimeout(t);

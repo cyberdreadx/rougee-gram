@@ -402,6 +402,19 @@ export const block = (owner: string, did: string) => createRecord(owner, "app.bs
 export const unblock = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.graph.block", uri);
 export const unfollow = (owner: string, uri: string) => deleteRecord(owner, "app.bsky.graph.follow", uri);
 
+/**
+ * Bluesky only accepts PNG or JPEG avatars, up to 1 MB. RouGee stores WebP
+ * where the browser can encode it, so convert anything else to a JPEG.
+ */
+async function avatarBlob(blob: Blob): Promise<Blob> {
+  const ok = blob.type === "image/png" || blob.type === "image/jpeg";
+  if (ok && blob.size <= 1_000_000) return blob;
+  const { processImage } = await import("./image");
+  let out = await processImage(blob, { maxSize: 1000, quality: 0.86, format: "jpeg" });
+  if (out.blob.size > 1_000_000) out = await processImage(blob, { maxSize: 640, quality: 0.8, format: "jpeg" });
+  return out.blob;
+}
+
 /** Create or replace the account's profile (display name, bio, avatar). */
 export async function putProfile(
   owner: string,
@@ -412,7 +425,7 @@ export async function putProfile(
   const record: Record<string, unknown> = { $type: "app.bsky.actor.profile" };
   if (p.displayName) record.displayName = p.displayName.slice(0, 64);
   if (p.description) record.description = p.description.slice(0, 256);
-  if (p.avatar) record.avatar = await uploadBlob(owner, p.avatar);
+  if (p.avatar) record.avatar = await uploadBlob(owner, await avatarBlob(p.avatar));
   await xrpc(owner, "com.atproto.repo.putRecord", {
     body: { repo: s.did, collection: "app.bsky.actor.profile", rkey: "self", record },
   });
