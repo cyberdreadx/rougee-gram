@@ -33,12 +33,12 @@ import {
   useDeletePost,
   useShareCount,
   useRecordShare,
-  useAddToStory,
   useArtistStats,
   useToggleFollow,
   usePostLikers,
 } from "@/hooks/useSocial";
-import { canShareToStory } from "@/lib/shareToStory";
+import { canShareToStory, storyBodyFromPost } from "@/lib/shareToStory";
+import { openStoryStudio } from "@/lib/storyStudioStore";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import { isGatedRef } from "@/lib/subs";
 import GatedMedia from "./GatedMedia";
@@ -861,12 +861,10 @@ function PostMenu({ post }: { post: SocialPost }) {
   const { publicKey, wallet } = useAuth();
   const { toast } = useToast();
   const del = useDeletePost();
-  const addToStory = useAddToStory();
   const pinPost = usePinPost();
   const explore = useExploreVisibility();
   const [open, setOpen] = useState(false);
   const [boosting, setBoosting] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const gate = useDmGate();
   const isMine = publicKey === post.author_pubkey;
@@ -913,17 +911,10 @@ function PostMenu({ post }: { post: SocialPost }) {
     setOpen(false);
   };
 
-  const share = async () => {
+  // "Add to your story" opens the story editor (text, filters, effects).
+  const share = () => {
     setOpen(false);
-    setSharing(true);
-    try {
-      await addToStory(post);
-      toast("Added to your story", "success");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't add to your story", "error");
-    } finally {
-      setSharing(false);
-    }
+    if (!openStoryStudio(storyBodyFromPost(post), "Sharing a post")) toast("This post can't be added to a story.", "error");
   };
 
   return (
@@ -932,7 +923,6 @@ function PostMenu({ post }: { post: SocialPost }) {
         className="text-ink-muted hover:text-white disabled:opacity-50"
         data-tip="post-menu"
         onClick={() => setOpen((o) => !o)}
-        disabled={sharing}
       >
         <MoreHorizontal className="h-5 w-5" />
       </button>

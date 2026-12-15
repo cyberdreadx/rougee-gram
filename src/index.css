@@ -401,3 +401,28 @@
     opacity: 0.6;
   }
 }
+
+/* ── Story editor effects + text styles ── */
+@keyframes storyNeon {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes storyLeak {
+  0% { transform: translate(-6%, -4%) scale(1); opacity: 0.6; }
+  100% { transform: translate(6%, 5%) scale(1.15); opacity: 1; }
+}
+@keyframes storyGlitchText {
+  0%, 86%, 100% { text-shadow: 2px 0 #ff2bd6, -2px 0 #00e5ff; transform: none; }
+  88% { text-shadow: -4px 0 #ff2bd6, 4px 0 #00e5ff; transform: translateX(2px) skewX(-6deg); }
+  92% { text-shadow: 4px 1px #ff2bd6, -4px -1px #00e5ff; transform: translateX(-3px); }
+}
+.story-text-neon {
+  color: #fff;
+  text-shadow: 0 0 4px #fff, 0 0 10px var(--st-c), 0 0 22px var(--st-c), 0 0 40px var(--st-c);
+}
+.story-text-glitch {
+  animation: storyGlitchText 2.2s steps(1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-text-glitch { animation: none; }
+}

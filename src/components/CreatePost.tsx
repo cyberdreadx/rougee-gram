@@ -29,6 +29,7 @@ import MentionCaption from "./MentionCaption";
 import { usePrefetchMentionCandidates } from "@/hooks/useMentionAutocomplete";
 import TagPeople from "./TagPeople";
 import TagStickers, { defaultTagPos } from "./TagStickers";
+import StoryStudio, { type StoryEdits } from "./StoryStudio";
 import Avatar from "./Avatar";
 import { useToast } from "./Toast";
 import Modal from "./Modal";
@@ -160,6 +161,8 @@ export default function CreatePostDialog({
   const [showSounds, setShowSounds] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Text/filter/effect edits from the full-screen story editor.
+  const storyEditsRef = useRef<StoryEdits | null>(null);
   const [stage, setStage] = useState("");
   // Text/thread composer: one string per thread segment (X-style). First entry
   // is the top-level post; the rest are chained self-replies.
@@ -585,6 +588,7 @@ export default function CreatePostDialog({
           poster: posterRef,
           cap: caption.trim() || undefined,
           tags: storyTagList(),
+          ...storyEditFields(),
         }),
       );
     } else {
@@ -602,9 +606,23 @@ export default function CreatePostDialog({
           cap: caption.trim() || undefined,
           tags: storyTagList(),
           tagPos: storyTagPosList(),
+          ...storyEditFields(),
         }),
       );
     }
+  }
+
+  /** Editor overlays; @mentions typed in texts are tagged (and notified). */
+  function storyEditFields() {
+    const e = storyEditsRef.current;
+    if (!e) return {};
+    const tags = [...new Set([...storyTags, ...e.mentions])];
+    return {
+      txts: e.txts.length ? e.txts : undefined,
+      flt: e.flt,
+      fx: e.fx,
+      ...(tags.length ? { tags: tags.map((h) => `@${h}`) } : {}),
+    };
   }
 
   function storyTagList(): string[] | undefined {
@@ -1400,6 +1418,19 @@ export default function CreatePostDialog({
             </button>
           </div>
         </div>
+      )}
+
+      {isStory && file && (kind === "image" || kind === "video") && previewUrl && (
+        <StoryStudio
+          source={{ kind, url: previewUrl }}
+          ready={!processing}
+          busyLabel={stage}
+          onClose={() => !busy && reset()}
+          onShare={async (edits) => {
+            storyEditsRef.current = edits;
+            await share();
+          }}
+        />
       )}
 
       {cameraOpen && !file && !isTextMode && (

@@ -1,0 +1,44 @@
+import { closeStoryStudio, useStudioRequest } from "@/lib/storyStudioStore";
+import { encodeStory, isVideoMime } from "@/lib/envelope";
+import { usePostStoryBody } from "@/hooks/useSocial";
+import StoryStudio from "./StoryStudio";
+import { useToast } from "./Toast";
+
+/** Mounted once (Layout): the story editor for "Add to your story" shares. */
+export default function StoryStudioHost() {
+  const req = useStudioRequest();
+  const post = usePostStoryBody();
+  const { toast } = useToast();
+  if (!req) return null;
+  const b = req.base;
+  const source = b.cid
+    ? { kind: isVideoMime(b.mime) ? ("video" as const) : ("image" as const), refUri: b.cid, poster: b.poster, label: req.label }
+    : { kind: "text" as const, txt: b.txt, label: req.label };
+  return (
+    <StoryStudio
+      key={JSON.stringify(b).slice(0, 200)}
+      source={source}
+      onClose={closeStoryStudio}
+      onShare={async (e) => {
+        const tags = [...new Set([...(b.tags ?? []), ...e.mentions.map((h) => `@${h}`)])];
+        try {
+          await post(
+            encodeStory({
+              ...b,
+              txts: e.txts.length ? e.txts : undefined,
+              flt: e.flt,
+              fx: e.fx,
+              tags: tags.length ? tags : undefined,
+              // Typed @mentions replace positioned stickers.
+              tagPos: e.txts.length ? undefined : b.tagPos,
+            }),
+          );
+          toast("Added to your story", "success");
+          closeStoryStudio();
+        } catch (err) {
+          toast(err instanceof Error ? err.message : "Couldn't add to your story", "error");
+        }
+      }}
+    />
+  );
+}
