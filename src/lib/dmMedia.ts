@@ -213,3 +213,9 @@ export function openEncryptedFile(f: EncryptedFile): Promise<string> {
   }
   return p;
 }
+
+/**
+ * First line of a message sent from a story's reply box. Plain text, so it
+ * also reads fine in other apps on the same messenger (Qwalla).
+ */
+export const STORY_REPLY_PREFIX = "↩︎ Replied to your story";

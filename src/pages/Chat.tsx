@@ -299,7 +299,7 @@ function Bubble({
             {profile ? displayName(profile) : shortAddress(m.sender_wallet_id, 8, 4)}
           </div>
         )}
-        <DmMessageBody text={m.text} />
+        <DmMessageBody text={m.text} mine={m.mine} />
         <div className={cn("mt-0.5 text-[10px]", m.mine ? "text-white/70" : "text-ink-muted")}>
           {timeAgo(m.created_at)}
         </div>

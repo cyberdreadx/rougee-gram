@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { STORY_REPLY_PREFIX } from "@/lib/dmMedia";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   MessengerConversation,
@@ -429,10 +430,13 @@ export function useSendStoryReply() {
         if (!conversationId) throw new Error("Conversation created, but no id was returned.");
       }
 
-      const envelope = await encryptForRecipients(body, [
-        { id: publicKey, kemPublicKeyHex: kem.publicKeyHex },
-        { id: authorPubkey, kemPublicKeyHex: author.encryptionPublicKey },
-      ]);
+      // Same format as a normal 1:1 DM (Qwalla's native one), so the reply is
+      // readable in Qwalla's Chats too. The first line says what it answers.
+      const envelope = await encryptMessage(
+        `${STORY_REPLY_PREFIX}\n${body}`,
+        author.encryptionPublicKey,
+        kem.publicKeyHex,
+      );
       const send = isExtensionWallet
         ? await extSigner.messengerSendMessage(publicKey, conversationId, envelope)
         : await rc().messenger.sendMessage(wallet, conversationId, envelope, { messageType: "text" });

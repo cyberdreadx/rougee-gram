@@ -9,6 +9,7 @@ import {
   releaseAttachment,
   type DmAttachment,
   type DmMedia,
+  STORY_REPLY_PREFIX,
 } from "@/lib/dmMedia";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { cn } from "@/lib/utils";
@@ -169,11 +170,22 @@ function EncryptedMedia({ m, onOpen }: { m: Extract<DmMedia, { kind: "encrypted"
  * A message's content: its photo / video / GIF when the message is one,
  * otherwise the text.
  */
-export function DmMessageBody({ text, className }: { text: string; className?: string }) {
+export function DmMessageBody({ text, className, mine }: { text: string; className?: string; mine?: boolean }) {
   const media = parseDmMedia(text);
   const [zoom, setZoom] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
-  if (!media || broken) return <p className={cn("whitespace-pre-wrap break-words", className)}>{text}</p>;
+  if (!media || broken) {
+    // Story replies carry a first line saying so; show it as a small label.
+    const story = text.startsWith(STORY_REPLY_PREFIX + "\n");
+    return (
+      <>
+        {story && <div className="mb-0.5 text-[11px] opacity-70">Replied to {mine ? "their" : "your"} story</div>}
+        <p className={cn("whitespace-pre-wrap break-words", className)}>
+          {story ? text.slice(STORY_REPLY_PREFIX.length + 1) : text}
+        </p>
+      </>
+    );
+  }
   return (
     <div data-testid="dm-media" data-kind={media.kind}>
       {media.kind === "encrypted" ? (
