@@ -7,6 +7,7 @@ import {
   soundsEnabled,
   fetchSoundReels,
   fetchTrendingSounds,
+  type TrendingSound,
   type SoundSummary,
   type SoundUse,
 } from "@/lib/sounds";
@@ -180,10 +181,8 @@ function soundOf(p: SocialPost): { id: string; title?: string; artist?: string }
  * every post list already cached in this session (feeds, profiles, single
  * posts). Works with no sounds Worker, and catches posts the Worker missed.
  */
-async function scanSoundUses(
-  client: QueryClient,
-  soundId: string,
-): Promise<{ uses: SoundUse[]; title: string; artist: string }> {
+/** Every post we can see cheaply: cached post lists + the recent global timeline. */
+async function collectPosts(client: QueryClient, pages = 1): Promise<Map<string, SocialPost>> {
   const posts = new Map<string, SocialPost>();
   const add = (p: unknown) => {
     const post = p as SocialPost | undefined;
@@ -193,11 +192,23 @@ async function scanSoundUses(
     if (Array.isArray(data)) data.forEach(add);
     else if (data && typeof data === "object" && "post" in data) add((data as { post: unknown }).post);
   }
-  try {
-    (await rc().social.getGlobalTimeline(200, 0)).forEach(add);
-  } catch {
-    /* use what's cached */
+  for (let i = 0; i < pages; i++) {
+    try {
+      const page = await rc().social.getGlobalTimeline(200, i * 200);
+      page.forEach(add);
+      if (page.length < 200) break;
+    } catch {
+      break; // use what's cached
+    }
   }
+  return posts;
+}
+
+async function scanSoundUses(
+  client: QueryClient,
+  soundId: string,
+): Promise<{ uses: SoundUse[]; title: string; artist: string }> {
+  const posts = await collectPosts(client);
   let title = "";
   let artist = "";
   const uses: SoundUse[] = [];
@@ -238,12 +249,52 @@ export function useSoundReels(soundId: string | undefined) {
   });
 }
 
-/** Most-used tracks (from the sounds Worker). Empty while the Worker is dormant. */
+/** Tracks used by recent posts, straight from the chain (no Worker needed). */
+async function scanTrending(client: QueryClient): Promise<TrendingSound[]> {
+  const posts = await collectPosts(client, 3);
+  const by = new Map<string, TrendingSound>();
+  for (const p of posts.values()) {
+    const s = soundOf(p);
+    if (!s) continue;
+    const at = Date.parse(p.created_at) || 0;
+    const cur = by.get(s.id) ?? { soundId: s.id, title: "", artist: "", count: 0, lastAt: 0 };
+    cur.count += 1;
+    cur.lastAt = Math.max(cur.lastAt, at);
+    cur.title ||= s.title || "";
+    cur.artist ||= s.artist || "";
+    by.set(s.id, cur);
+  }
+  return [...by.values()];
+}
+
+/**
+ * Most-used tracks: the sounds Worker's index merged with a chain scan of
+ * recent posts, so the list works even when the Worker is down or missed uses.
+ */
 export function useTrendingSounds(limit = 20) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: ["trending-sounds", limit, getConfig().network],
-    enabled: soundsEnabled(),
     staleTime: 60_000,
-    queryFn: () => fetchTrendingSounds(limit),
+    queryFn: async (): Promise<TrendingSound[]> => {
+      const [indexed, scanned] = await Promise.all([fetchTrendingSounds(50), scanTrending(client)]);
+      const by = new Map<string, TrendingSound>();
+      for (const s of [...indexed, ...scanned]) {
+        const cur = by.get(s.soundId);
+        by.set(
+          s.soundId,
+          cur
+            ? {
+                ...cur,
+                title: cur.title || s.title,
+                artist: cur.artist || s.artist,
+                count: Math.max(cur.count, s.count),
+                lastAt: Math.max(cur.lastAt, s.lastAt),
+              }
+            : { ...s },
+        );
+      }
+      return [...by.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt).slice(0, limit);
+    },
   });
 }
