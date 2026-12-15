@@ -46,13 +46,13 @@ export function useAutoIdentity(enabled: boolean) {
         wallet,
         isExtensionWallet,
         username,
-        profile: profile ? { name: profile.name, bio: profile.bio, avatarRef: profile.avatarRef } : { name: username ?? undefined },
+        profile: profile ? { name: profile.name, bio: profile.bio, avatarRef: profile.avatarRef, bannerRef: profile.bannerRef } : { name: username ?? undefined },
       })
         // Pick up the account's avatar and name for the saved session.
         .then(() => refreshSessionProfile(owner))
         // Pictures that Bluesky refused earlier (WebP) get sent again as JPEG.
         .then(() =>
-          repairBskyAvatar(owner, profile ? { name: profile.name, bio: profile.bio, avatarRef: profile.avatarRef } : undefined),
+          repairBskyAvatar(owner, profile ? { name: profile.name, bio: profile.bio, avatarRef: profile.avatarRef, bannerRef: profile.bannerRef } : undefined),
         )
         .catch((e) => console.warn("[bsky] auto account:", e));
     }, 4000);
