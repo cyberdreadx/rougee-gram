@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { dmPreviewText } from "@/lib/dmMedia";
 import { Link, useNavigate } from "react-router-dom";
 import { Loader2, Pencil, ShieldCheck, MessageCircle, X, Ban } from "lucide-react";
 import type { MessengerConversation } from "@rougechain/sdk";
@@ -555,7 +556,7 @@ function bskyPreview(c: ChatConvo, me: string): string {
   const m = c.lastMessage;
   if (!m) return "Bluesky chat · not end-to-end encrypted";
   if (isDeleted(m)) return "Message deleted";
-  return `${m.sender.did === me ? "You: " : ""}${m.text ?? ""}`;
+  return `${m.sender.did === me ? "You: " : ""}${dmPreviewText(m.text ?? "")}`;
 }
 
 function BskyConversationRow({ convo: c, me }: { convo: ChatConvo; me: string }) {

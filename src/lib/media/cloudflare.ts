@@ -31,14 +31,25 @@ function extFor(mime: string): string {
   return "bin";
 }
 
-export async function putCloudflare(blob: Blob): Promise<PutResult> {
+export function putCloudflare(blob: Blob): Promise<PutResult> {
+  const mime = blob.type || "application/octet-stream";
+  return upload(blob, mime, extFor(mime));
+}
+
+/**
+ * Upload an already-encrypted file (private-message media). The Worker stores
+ * it as opaque bytes under `.enc`; only people holding the key can read it.
+ */
+export function putEncryptedBlob(blob: Blob): Promise<PutResult> {
+  return upload(blob, "application/octet-stream", "enc");
+}
+
+async function upload(blob: Blob, mime: string, ext: string): Promise<PutResult> {
   const { cfWorkerUrl, cfUploadSecret } = getConfig();
   const base = cfWorkerUrl.replace(/\/+$/, "");
   if (!base) throw new Error("No Cloudflare Worker URL configured.");
 
   const key = await sha256Hex(blob);
-  const mime = blob.type || "application/octet-stream";
-  const ext = extFor(mime);
 
   const res = await fetch(`${base}/upload?key=${key}&ext=${ext}`, {
     method: "POST",
@@ -51,6 +62,8 @@ export async function putCloudflare(blob: Blob): Promise<PutResult> {
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
+    if (res.status === 415 && ext === "enc")
+      throw new Error("The media server needs an update before it can store encrypted files.");
     throw new Error(`Cloudflare upload failed (${res.status}): ${text.slice(0, 160)}`);
   }
 

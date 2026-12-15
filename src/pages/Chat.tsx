@@ -20,6 +20,8 @@ import ChatMenu from "@/components/ChatMenu";
 import { displayName } from "@/lib/profile";
 import { shortAddress, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { DmAttachButtons, DmAttachPreview, DmMessageBody } from "@/components/DmMedia";
+import { encryptAndUpload, encryptedFileText, releaseAttachment, type DmAttachment } from "@/lib/dmMedia";
 import NostrChat from "@/components/NostrChat";
 import { isNostrConvo } from "@/lib/nostrDm";
 import BskyChat from "@/components/BskyChat";
@@ -77,13 +79,31 @@ function RougeChat() {
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [messages?.length]);
 
-  function submit() {
+  const [att, setAtt] = useState<DmAttachment | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = busy || send.isPending;
+
+  async function submit() {
     const body = text.trim();
-    if (!body) return;
-    send.mutate(body, {
-      onSuccess: () => setText(""),
-      onError: (e) => toast(e instanceof Error ? e.message : "Send failed", "error"),
-    });
+    if ((!body && !att) || sending) return;
+    setBusy(true);
+    try {
+      if (att) {
+        // Photos and videos are encrypted on this device before upload.
+        const mediaText = att.kind === "gif" ? att.url : encryptedFileText(await encryptAndUpload(att));
+        await send.mutateAsync(mediaText);
+        releaseAttachment(att);
+        setAtt(null);
+      }
+      if (body) {
+        await send.mutateAsync(body);
+        setText("");
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Send failed", "error");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const name = isGroup
@@ -159,7 +179,8 @@ function RougeChat() {
           </div>
 
           <div className="above-nav fixed inset-x-0 z-20 px-3 pb-2 md:static md:bottom-0 md:px-0 md:pt-2">
-        <div className="liquid-lens mx-auto flex max-w-[620px] items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5">
+        <DmAttachPreview value={att} onRemove={() => setAtt(null)} sending={sending} encrypted />
+        <div className="liquid-lens mx-auto flex max-w-[620px] items-center gap-1 rounded-full py-1.5 pl-4 pr-1.5">
           <input
             className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] text-white placeholder:text-white/50 focus:outline-none"
             placeholder="Message…"
@@ -171,23 +192,24 @@ function RougeChat() {
                 submit();
               }
             }}
-            disabled={send.isPending}
+            disabled={sending}
             autoCapitalize="sentences"
             autoCorrect="on"
             spellCheck
           />
+          <DmAttachButtons onPick={(a) => { releaseAttachment(att); setAtt(a); }} disabled={sending} />
           <button
             className={cn(
               "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-all duration-200 ease-spring active:scale-90",
-              text.trim()
+              text.trim() || att
                 ? "bg-rouge-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(168,85,247,0.7)]"
                 : "bg-white/[0.1] text-white/40",
             )}
             onClick={submit}
-            disabled={send.isPending || !text.trim()}
+            disabled={sending || (!text.trim() && !att)}
             aria-label="Send"
           >
-            {send.isPending ? (
+            {sending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
@@ -277,7 +299,7 @@ function Bubble({
             {profile ? displayName(profile) : shortAddress(m.sender_wallet_id, 8, 4)}
           </div>
         )}
-        <p className="whitespace-pre-wrap break-words">{m.text}</p>
+        <DmMessageBody text={m.text} />
         <div className={cn("mt-0.5 text-[10px]", m.mine ? "text-white/70" : "text-ink-muted")}>
           {timeAgo(m.created_at)}
         </div>
