@@ -1,4 +1,5 @@
 import { useState, lazy, Suspense } from "react";
+import Modal from "@/components/Modal";
 import { openAccountSwitcher } from "@/lib/accountSwitcher";
 import { feedImageWidth } from "@/lib/media";
 import { useTranslation } from "react-i18next";
@@ -48,7 +49,7 @@ import ProfileQrSheet from "@/components/ProfileQr";
 import { useUsername } from "@/hooks/useUsername";
 import { useCombinedFollows } from "@/hooks/useCombinedFollows";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
-import { Plus, Flag, Copy, Check } from "lucide-react";
+import { Plus, Flag, Copy, Check, MoreHorizontal } from "lucide-react";
 
 /** Display host for a link chip (drops the www. and scheme). */
 function linkHost(url: string): string {
@@ -104,6 +105,7 @@ export default function Profile() {
   const gate = useDmGate();
   const dmsEnabled = useDmsEnabled();
   const [reporting, setReporting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   if (resolved.isLoading && !pubkey) {
     return (
@@ -257,23 +259,39 @@ export default function Profile() {
             isMe={isMe}
           />
           {!isMe && pubkey && (
-            <AddToFeedButton
-              member={{ id: pubkey, network: "rouge", name: profile?.name }}
-              className="btn-soft flex h-10 w-11 shrink-0 items-center justify-center p-0"
-            />
-          )}
-          {!isMe && pubkey && (
             <button
               className="btn-soft flex h-10 w-11 shrink-0 items-center justify-center p-0"
-              onClick={() => setReporting(true)}
-              aria-label="Report account"
-              title="Report"
+              onClick={() => setMenuOpen(true)}
+              aria-label="More options"
+              title="More"
+              data-testid="profile-more"
             >
-              <Flag className="h-4 w-4" />
+              <MoreHorizontal className="h-4 w-4" />
             </button>
           )}
-          {!isMe && pubkey && <BlockButton pubkey={pubkey} />}
         </div>
+        {menuOpen && pubkey && (
+          <Modal onClose={() => setMenuOpen(false)} title={profile?.name || "More"}>
+            <div className="space-y-0.5" data-testid="profile-menu">
+              <AddToFeedButton
+                member={{ id: pubkey, network: "rouge", name: profile?.name }}
+                label
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium hover:bg-white/5"
+              />
+              <button
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium hover:bg-white/5"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setReporting(true);
+                }}
+              >
+                <Flag className="h-4 w-4" />
+                <span>Report account</span>
+              </button>
+              <BlockButton pubkey={pubkey} row />
+            </div>
+          </Modal>
+        )}
       </div>
 
       {/* Story Highlights */}
