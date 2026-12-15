@@ -24,7 +24,7 @@ import { useAuth } from "@/store/auth";
 import { useToast } from "./Toast";
 import { ReplyImages, ReplyMediaButtons, ReplyMediaPreview } from "./ReplyMediaTools";
 import { textWithout, withNostrMedia, type ReplyAttachment } from "@/lib/replyMedia";
-import { useActed, useNoteThread, useNostrSocial } from "@/hooks/useNostrFeed";
+import { useActed, useNoteThread, useNoteReactions, useNostrSocial } from "@/hooks/useNostrFeed";
 import { setFollow, setBookmark, setBlock } from "@/lib/nostrSocial";
 import { useMyProfile } from "@/hooks/useProfile";
 import {
@@ -66,8 +66,11 @@ export default function NostrPostCard({
   post,
   defaultShowComments = false,
   priority = false,
+  liveReactions = false,
 }: {
   post: FeedPost;
+  /** Load this note's reactions itself (its own page; feeds pass counts in). */
+  liveReactions?: boolean;
   /** One of the first posts on screen: load its photo immediately. */
   priority?: boolean;
   /** Open the replies section on mount (e.g. arriving from a reply notification). */
@@ -105,6 +108,7 @@ export default function NostrPostCard({
   const bodyLong = post.body.length > NOSTR_CLAMP;
   const eventId = eventIdOf(post.id);
   const { replies, profiles: replyProfiles } = useNoteThread(eventId, showComments);
+  const reactions = useNoteReactions(eventId, liveReactions);
 
   // Replies + your just-sent (optimistic) ones, deduped once the relay echoes them back.
   const threadReplies = useMemo(() => {
@@ -258,6 +262,7 @@ export default function NostrPostCard({
 
   const likeCount = Math.max(
     n.likeCount ?? 0,
+    reactions.total,
     acted?.liked ? (likeBase !== null ? likeBase + 1 : 1) : 0,
   );
   const replyCount = Math.max(n.replyCount ?? 0, threadReplies.length);
@@ -442,6 +447,21 @@ export default function NostrPostCard({
           onOpen={setLightbox}
           onBroken={(u) => setBrokenImgs((prev) => new Set(prev).add(u))}
         />
+      )}
+
+      {/* who reacted with what (Nostr reactions can be any emoji) */}
+      {reactions.emojis.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5" data-testid="nostr-reactions">
+          {reactions.emojis.slice(0, 8).map((r) => (
+            <span
+              key={r.emoji}
+              className="flex items-center gap-1 rounded-full border border-ink-border bg-white/[0.04] px-2 py-0.5 text-sm"
+            >
+              <span>{r.emoji}</span>
+              <span className="text-xs text-ink-muted">{r.count}</span>
+            </span>
+          ))}
+        </div>
       )}
 
       {/* actions — published to Nostr with the viewer's own key */}

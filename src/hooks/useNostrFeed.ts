@@ -889,3 +889,50 @@ export function useDiscoverFeed(topic: string | null = null, enabled = true) {
     trending: stream.trending,
   };
 }
+
+/** NIP-25 reaction content → the emoji to show ("+" / empty / custom shortcodes are a heart). */
+function reactionEmoji(content: string): string {
+  const c = content.trim();
+  if (!c || c === "+" || /^:[^:\s]+:$/.test(c) || c.length > 16) return "❤️";
+  return c;
+}
+
+/**
+ * Live reactions on one note (kind 7 with #e): one per person, grouped by
+ * emoji, most used first. Used on a note's own page, where the feed's
+ * like counts aren't loaded.
+ */
+export function useNoteReactions(eventId: string, enabled: boolean) {
+  const [byUser, setByUser] = useState<Map<string, { emoji: string; at: number }>>(new Map());
+  useEffect(() => {
+    setByUser(new Map());
+    if (!enabled || !eventId) return;
+    const sub = getPool().subscribeMany(
+      NOSTR_RELAYS,
+      { kinds: [7], "#e": [eventId] },
+      {
+        onevent: (e) => {
+          if (e.content.trim() === "-") return; // downvote, not a reaction
+          // NIP-25: the reacted-to note is the last `e` tag.
+          const target = e.tags.filter((t) => t[0] === "e" && t[1]).pop()?.[1];
+          if (target !== eventId) return;
+          setByUser((prev) => {
+            const had = prev.get(e.pubkey);
+            if (had && had.at >= e.created_at) return prev;
+            return new Map(prev).set(e.pubkey, { emoji: reactionEmoji(e.content), at: e.created_at });
+          });
+        },
+      },
+    );
+    return () => sub.close();
+  }, [eventId, enabled]);
+
+  return useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { emoji } of byUser.values()) counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+    return {
+      total: byUser.size,
+      emojis: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([emoji, count]) => ({ emoji, count })),
+    };
+  }, [byUser]);
+}

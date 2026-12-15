@@ -45,7 +45,7 @@ export default function NostrPost() {
       {post && (
         <div className="mx-auto max-w-xl">
           {parentId && <ParentNote eventId={parentId} />}
-          <NostrPostCard key={post.id} post={post} defaultShowComments={openReplies} />
+          <NostrPostCard key={post.id} post={post} defaultShowComments={openReplies} liveReactions />
         </div>
       )}
     </div>
@@ -77,7 +77,7 @@ function ParentNote({ eventId }: { eventId: string }) {
   return (
     <div className="relative max-h-56 overflow-hidden border-b border-ink-border opacity-80">
       <div className="px-4 pt-3 text-xs text-ink-muted">Replying to</div>
-      <NostrPostCard post={post} />
+      <NostrPostCard post={post} liveReactions />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-ink to-transparent" />
     </div>
   );
