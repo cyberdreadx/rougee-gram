@@ -209,6 +209,9 @@ function AccountName({ w }: { w: StoredWalletMeta }) {
 function AddAccount({ onClose }: { onClose: () => void }) {
   const { address } = useAuth();
   const start = useRef(address);
+  // Normally `onDone` restarts us; this is a backstop if the flow signs in
+  // another way. (Re-importing the account you're on keeps the same address,
+  // which is why we don't rely on the address alone.)
   useEffect(() => {
     if (address && address !== start.current) restartOnAccount();
   }, [address]);
@@ -221,7 +224,7 @@ function AddAccount({ onClose }: { onClose: () => void }) {
       >
         <X className="h-5 w-5" />
       </button>
-      <Onboarding adding />
+      <Onboarding adding onDone={restartOnAccount} />
     </div>,
     document.body,
   );

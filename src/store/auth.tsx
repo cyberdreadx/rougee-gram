@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { disableBiometric } from "@/lib/biometric";
+import { disableBiometric, updateBiometricPassword } from "@/lib/biometric";
 import { Wallet, type WalletKeys, pubkeyToAddress } from "@rougechain/sdk";
 import {
   saveWallet,
@@ -324,6 +324,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const keys = w.toJSON();
       const addr = await pubkeyToAddress(keys.publicKey);
       await saveWallet(addr, keys, password);
+      // Re-importing an account already on this phone re-encrypts it under the
+      // new password; keep its Face ID unlock working with that password.
+      await updateBiometricPassword(addr, password);
       await refreshWallets();
       await activate(keys);
 

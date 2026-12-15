@@ -23,8 +23,14 @@ import { Link } from "react-router-dom";
 
 type View = "welcome" | "peek" | "create" | "backup" | "import-mnemonic" | "import-keys";
 
-/** `adding`: opened from the account switcher while signed in (no guest peek). */
-export default function Onboarding({ adding = false }: { adding?: boolean } = {}) {
+/**
+ * `adding`: opened from the account switcher while signed in — no guest peek
+ * or browser-wallet connect, and `onDone` runs once the account is signed in.
+ */
+export default function Onboarding({
+  adding = false,
+  onDone,
+}: { adding?: boolean; onDone?: () => void } = {}) {
   const {
     createWallet,
     finalizeOnboarding,
@@ -86,6 +92,7 @@ export default function Onboarding({ adding = false }: { adding?: boolean } = {}
     try {
       await importMnemonic(importPhrase, password);
       toast(t("onboarding.imported"), "success");
+      onDone?.();
     } catch (e) {
       toast(e instanceof Error ? e.message : t("onboarding.importFailed"), "error");
     } finally {
@@ -103,6 +110,7 @@ export default function Onboarding({ adding = false }: { adding?: boolean } = {}
     try {
       await importKeys(pubKey, privKey, password);
       toast(t("onboarding.imported"), "success");
+      onDone?.();
     } catch (e) {
       toast(e instanceof Error ? e.message : t("onboarding.importFailed"), "error");
     } finally {
@@ -183,7 +191,7 @@ export default function Onboarding({ adding = false }: { adding?: boolean } = {}
                   <h2 className="text-2xl font-bold">{t("onboarding.welcome")}</h2>
                   <p className="mt-1 text-sm text-ink-muted">{t("onboarding.welcomeBody")}</p>
                 </div>
-                {extensionDetected && (
+                {extensionDetected && !adding && (
                   <button
                     className={cn(
                       "w-full justify-center gap-2 py-3",
@@ -324,9 +332,10 @@ export default function Onboarding({ adding = false }: { adding?: boolean } = {}
                 <button
                   className="btn-primary w-full py-3"
                   disabled={!savedConfirmed}
-                  onClick={() => {
-                    finalizeOnboarding();
+                  onClick={async () => {
+                    await finalizeOnboarding();
                     toast(t("onboarding.welcomeToast"), "success");
+                    onDone?.();
                   }}
                 >
                   {t("onboarding.enterRouge")}
