@@ -6,6 +6,7 @@
  * Messages live in memory only. Gift wraps carry fuzzed timestamps, so we ask
  * relays for the newest wraps by count rather than by time.
  */
+import type { EncryptedFile } from "@/lib/dmMedia";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { SubCloser } from "nostr-tools/abstract-pool";
@@ -245,10 +246,10 @@ export function useNostrUnreadCount(enabled: boolean): number {
 
 export function useSendNostrDm() {
   return useMutation({
-    mutationFn: async ({ peers, text }: { peers: string[]; text: string }) => {
+    mutationFn: async ({ peers, text, file }: { peers: string[]; text: string; file?: EncryptedFile }) => {
       if (!crypto || !state.me) throw new Error("Nostr messages aren't ready yet.");
       const recipients = peers.filter((p) => p !== state.me);
-      const m = await sendNostrDm(crypto, recipients.length ? recipients : [state.me], text);
+      const m = await sendNostrDm(crypto, recipients.length ? recipients : [state.me], text, file);
       addMessage(m);
       return m;
     },

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { DmAttachButtons, DmAttachPreview, DmMessageBody } from "@/components/DmMedia";
+import { uploadPlain, releaseAttachment, type DmAttachment } from "@/lib/dmMedia";
 import { Link, useNavigate } from "react-router-dom";
 import { bskyProfileRoute } from "@/lib/bsky";
 import { ArrowLeft, ArrowUp, Cloud, Loader2, LogOut, ShieldAlert } from "lucide-react";
@@ -75,12 +77,32 @@ export default function BskyChat({ id }: { id: string }) {
   }, [messages?.length]);
 
   function submit() {
+    void doSubmit();
+  }
+  const [att, setAtt] = useState<DmAttachment | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sending = busy || send.isPending;
+
+  async function doSubmit() {
     const body = text.trim();
-    if (!body) return;
-    send.mutate(body, {
-      onSuccess: () => setText(""),
-      onError: (e) => toast(e instanceof Error ? e.message : "Send failed", "error"),
-    });
+    if ((!body && !att) || sending) return;
+    setBusy(true);
+    try {
+      if (att) {
+        // Bluesky chats can't carry files, so the photo/video goes as a link.
+        await send.mutateAsync(att.kind === "gif" ? att.url : await uploadPlain(att));
+        releaseAttachment(att);
+        setAtt(null);
+      }
+      if (body) {
+        await send.mutateAsync(body);
+        setText("");
+      }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Send failed", "error");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!connected) {
@@ -194,9 +216,11 @@ export default function BskyChat({ id }: { id: string }) {
                       {sender && (
                         <div className="mb-0.5 text-[11px] font-semibold text-sky-300">{bskyMemberName(sender)}</div>
                       )}
-                      <p className={cn("whitespace-pre-wrap break-words", isDeleted(m) && "italic text-white/50")}>
-                        {isDeleted(m) ? "Message deleted" : m.text}
-                      </p>
+                      {isDeleted(m) ? (
+                        <p className="whitespace-pre-wrap break-words italic text-white/50">Message deleted</p>
+                      ) : (
+                        <DmMessageBody text={m.text ?? ""} />
+                      )}
                       <div className={cn("mt-0.5 text-[10px]", mine ? "text-white/70" : "text-ink-muted")}>
                         {timeAgo(m.sentAt)}
                       </div>
@@ -211,7 +235,8 @@ export default function BskyChat({ id }: { id: string }) {
           </div>
 
           <div className="above-nav fixed inset-x-0 z-20 px-3 pb-2 md:static md:bottom-0 md:px-0 md:pt-2">
-            <div className="liquid-lens mx-auto flex max-w-[620px] items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5">
+            <DmAttachPreview value={att} onRemove={() => setAtt(null)} sending={sending} />
+            <div className="liquid-lens mx-auto flex max-w-[620px] items-center gap-1 rounded-full py-1.5 pl-4 pr-1.5">
               <input
                 className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] text-white placeholder:text-white/50 focus:outline-none"
                 placeholder="Message on Bluesky…"
@@ -224,21 +249,28 @@ export default function BskyChat({ id }: { id: string }) {
                     submit();
                   }
                 }}
-                disabled={send.isPending}
+                disabled={sending}
                 autoCapitalize="sentences"
                 autoCorrect="on"
                 spellCheck
               />
+              <DmAttachButtons
+                onPick={(a) => {
+                  releaseAttachment(att);
+                  setAtt(a);
+                }}
+                disabled={sending}
+              />
               <button
                 className={cn(
                   "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-all duration-200 ease-spring active:scale-90",
-                  text.trim() ? "bg-sky-600" : "bg-white/[0.1] text-white/40",
+                  text.trim() || att ? "bg-sky-600" : "bg-white/[0.1] text-white/40",
                 )}
                 onClick={submit}
-                disabled={send.isPending || !text.trim()}
+                disabled={sending || (!text.trim() && !att)}
                 aria-label="Send"
               >
-                {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-5 w-5" strokeWidth={2.5} />}
+                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-5 w-5" strokeWidth={2.5} />}
               </button>
             </div>
           </div>

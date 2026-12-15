@@ -80,7 +80,10 @@ export default {
       if (!key) return json({ error: "missing key" }, 400, env);
 
       const contentType = request.headers.get("Content-Type") || "application/octet-stream";
-      if (!/^(image|video)\//.test(contentType)) {
+      // Images and video, plus end-to-end encrypted message attachments: opaque
+      // ciphertext the client uploads as `.enc` (the key never reaches us).
+      const encrypted = ext === "enc" && contentType === "application/octet-stream";
+      if (!encrypted && !/^(image|video)\//.test(contentType)) {
         return json({ error: "unsupported content type" }, 415, env);
       }
       const len = Number(request.headers.get("Content-Length") || "0");

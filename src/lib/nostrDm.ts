@@ -29,6 +29,7 @@ import { hexToBytes } from "nostr-tools/utils";
 import { queryProfile } from "nostr-tools/nip05";
 import { NOSTR_RELAYS, getPool } from "./nostrFeed";
 import { getExtension, getSigner, loadOrCreateSecretKey } from "./nostrAuth";
+import { encryptedFileFromNostr, encryptedFileText, ivHex, keyHex, type EncryptedFile } from "./dmMedia";
 
 /** Conversation ids for Nostr threads start with this (RouGee ids never do). */
 export const NOSTR_CONVO_PREFIX = "nostr:";
@@ -104,13 +105,26 @@ export async function buildDmWraps(
   crypto: DmCrypto,
   recipients: string[],
   text: string,
+  /** An encrypted photo/video: sent as a NIP-17 kind-15 file message. */
+  file?: EncryptedFile,
 ): Promise<{ rumor: Rumor; wraps: { reader: string; wrap: Event }[] }> {
   const base = {
     pubkey: crypto.pubkey,
     created_at: now(),
-    kind: 14,
-    tags: recipients.map((p) => ["p", p]),
-    content: text,
+    kind: file ? 15 : 14,
+    tags: [
+      ...recipients.map((p) => ["p", p]),
+      ...(file
+        ? [
+            ["file-type", file.mime],
+            ["encryption-algorithm", "aes-gcm"],
+            ["decryption-key", keyHex(file)],
+            ["decryption-nonce", ivHex(file)],
+            ...(file.w && file.h ? [["dim", `${file.w}x${file.h}`]] : []),
+          ]
+        : []),
+    ],
+    content: file ? file.url : text,
   };
   const rumor: Rumor = { ...base, id: getEventHash(base) };
   const readers = [...new Set([...recipients, crypto.pubkey])];
@@ -148,8 +162,11 @@ export async function openDmWrap(crypto: DmCrypto, wrap: Event): Promise<NostrDm
     if (seal.kind !== 13 || !verifyEvent(seal)) return null;
     const rumor = JSON.parse(await crypto.decrypt(seal.pubkey, seal.content)) as Rumor;
     // The seal's signer must be the rumor's author, or anyone could forge one.
-    if (rumor.pubkey !== seal.pubkey || rumor.kind !== 14) return null;
+    if (rumor.pubkey !== seal.pubkey || (rumor.kind !== 14 && rumor.kind !== 15)) return null;
     if (typeof rumor.content !== "string") return null;
+    // Kind 15 = a file (usually encrypted); shown through the same media text.
+    const text = rumor.kind === 15 ? encryptedFileFromNostr(rumor.content.trim(), rumor.tags ?? []) : rumor.content;
+    if (text === null) return null;
     const to = (rumor.tags ?? [])
       .filter((t) => t[0] === "p" && /^[0-9a-f]{64}$/.test(t[1] ?? ""))
       .map((t) => t[1])
@@ -158,7 +175,7 @@ export async function openDmWrap(crypto: DmCrypto, wrap: Event): Promise<NostrDm
       id: rumor.id || getEventHash(rumor),
       from: rumor.pubkey,
       to: [...new Set(to)],
-      text: rumor.content,
+      text,
       createdAt: rumor.created_at,
     };
   } catch {
@@ -225,10 +242,15 @@ export async function myReadRelays(pubkey: string): Promise<string[]> {
 }
 
 /** Send a message. Each wrap goes to its reader's own DM relays. */
-export async function sendNostrDm(crypto: DmCrypto, recipients: string[], text: string): Promise<NostrDm> {
-  const body = text.trim();
+export async function sendNostrDm(
+  crypto: DmCrypto,
+  recipients: string[],
+  text: string,
+  file?: EncryptedFile,
+): Promise<NostrDm> {
+  const body = file ? encryptedFileText(file) : text.trim();
   if (!body) throw new Error("Empty message");
-  const { rumor, wraps } = await buildDmWraps(crypto, recipients, body);
+  const { rumor, wraps } = await buildDmWraps(crypto, recipients, body, file);
   const results = await Promise.all(
     wraps.map(async ({ reader, wrap }) => {
       const relays = reader === crypto.pubkey ? await myReadRelays(reader) : await dmRelaysOf(reader);
