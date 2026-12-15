@@ -9,6 +9,7 @@ import { useAuth } from "@/store/auth";
 import { CreatePostProvider, useCreatePost } from "./CreatePostContext";
 import Logo from "./Logo";
 import ReelViewerHost from "./ReelViewerHost";
+import SwipeBack from "./SwipeBack";
 import { useBskyNotifications } from "@/hooks/useBskyNotifications";
 import Avatar from "./Avatar";
 import WhoToFollow from "./WhoToFollow";
@@ -54,6 +55,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, [address, publicKey, wallet, isExtensionWallet]);
   const fullBleed = useLocation().pathname === "/reels";
+  const mainRef = useRef<HTMLElement>(null);
   return (
     <CreatePostProvider>
       <AccountSwitcherHost />
@@ -62,6 +64,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-6xl">
           <DesktopSidebar />
           <main
+            ref={mainRef}
             className={cn(
               "min-h-screen min-w-0 flex-1 md:border-x md:border-white/[0.06] md:pb-8",
               !fullBleed && "pb-[calc(var(--bottom-nav-h)+1rem)]",
@@ -79,6 +82,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
         <MobileBottomNav />
         <ReelViewerHost />
+        <SwipeBack target={mainRef} />
       </div>
     </CreatePostProvider>
   );
