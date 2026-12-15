@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
+import { Link2,
   Heart,
   MessageCircle,
   Repeat2,
   Volume2,
   VolumeX,
   Pause,
-  ExternalLink,
   MoreHorizontal,
   EyeOff,
   Flag,
@@ -16,6 +15,7 @@ import {
   Check,
   Cloud,
 } from "lucide-react";
+import { shareLink } from "@/lib/internalLinks";
 import type { BskyReel } from "@/hooks/useBskyReels";
 import { hideBskyAuthor } from "@/hooks/useBskyReels";
 import * as bsky from "@/lib/bsky";
@@ -210,7 +210,7 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
         toast("Couldn't report", "error");
       }
     } else {
-      window.open(bsky.postUrl(reel), "_blank", "noreferrer");
+      toast("Hidden. Connect Bluesky in Settings to also report it to Bluesky.", "success");
     }
     setHidden("hidden");
     videoRef.current?.pause();
@@ -400,16 +400,18 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
             >
               <EyeOff className="h-4 w-4" /> Hide this reel
             </button>
-            <a
-              role="menuitem"
-              href={bsky.postUrl(reel)}
-              target="_blank"
-              rel="noreferrer"
+            <button
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
-              onClick={() => setMenuOpen(false)}
+              onClick={() => {
+                setMenuOpen(false);
+                navigator.clipboard?.writeText(shareLink(bsky.bskyPostRoute(reel.uri))).then(
+                  () => toast("Link copied", "success"),
+                  () => toast("Couldn't copy the link", "error"),
+                );
+              }}
             >
-              <ExternalLink className="h-4 w-4" /> View on Bluesky
-            </a>
+              <Link2 className="h-4 w-4" /> Copy link
+            </button>
           </div>
         </>
       )}

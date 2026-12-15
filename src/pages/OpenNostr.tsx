@@ -27,8 +27,8 @@ export default function OpenNostr() {
     } catch {
       /* not a NIP-19 entity */
     }
-    if (to) navigate(to, { replace: true });
-    else window.location.replace(`https://njump.me/${encodeURIComponent(raw)}`);
+    // Unsupported entity (e.g. naddr): stay in RouGee rather than bounce out.
+    navigate(to ?? "/", { replace: true });
   }, [entity, navigate]);
 
   return (

@@ -15,7 +15,7 @@ export default function BskyPost() {
   const { actor = "", rkey = "" } = useParams<{ actor: string; rkey: string }>();
   const uri = `at://${actor}/app.bsky.feed.post/${rkey}`;
   const { data: post, isLoading } = useQuery({
-    queryKey: ["bsky-post", uri],
+    queryKey: ["bsky-post-page", uri],
     queryFn: async () => {
       const r = await getThread(address, uri, 0);
       return r.thread.post ? bskyToFeedPost(r.thread.post) : null;

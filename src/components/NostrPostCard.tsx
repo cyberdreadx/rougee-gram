@@ -3,9 +3,8 @@ import { isLikelySpam } from "@/lib/spam";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import {
+import { Link2,
   Globe,
-  ExternalLink,
   Heart,
   Repeat2,
   MessageCircle,
@@ -18,6 +17,7 @@ import {
   EyeOff,
   ImageOff,
 } from "lucide-react";
+import { shareLink } from "@/lib/internalLinks";
 import type { FeedPost } from "@/lib/nostrFeed";
 import { timeAgo, shortAddress } from "@/lib/format";
 import { useAuth } from "@/store/auth";
@@ -341,15 +341,18 @@ export default function NostrPostCard({
                 >
                   <Flag className="h-4 w-4" /> Report post
                 </button>
-                <a
-                  href={n.noteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <ExternalLink className="h-4 w-4" /> View on Nostr
-                </a>
+                <button
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                navigator.clipboard?.writeText(shareLink(`/n/${post.id.replace(/^nostr:/, "")}`)).then(
+                  () => toast("Link copied", "success"),
+                  () => toast("Couldn't copy the link", "error"),
+                );
+              }}
+            >
+              <Link2 className="h-4 w-4" /> Copy link
+            </button>
               </div>
             </>
           )}
@@ -472,14 +475,6 @@ export default function NostrPostCard({
         >
           <Bookmark className={cn("h-5 w-5", isSaved && "fill-current")} />
         </button>
-        <a
-          href={n.noteUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="ml-auto inline-flex items-center gap-1.5 text-xs hover:text-white"
-        >
-          <ExternalLink className="h-3.5 w-3.5" /> View on Nostr
-        </a>
       </div>
 
       {/* caption under the media, Instagram-style */}
@@ -650,18 +645,13 @@ function NostrVideo({
   );
 }
 
-/** Placeholder for media that failed to load, with a way to see it elsewhere. */
-function MediaUnavailable({ href, label }: { href: string; label: string }) {
+/** Placeholder for media that failed to load. */
+function MediaUnavailable({ label }: { href?: string; label: string }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-ink-border bg-white/5 px-4 py-8 text-sm text-ink-muted hover:text-white"
-    >
+    <div className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-ink-border bg-white/5 px-4 py-8 text-sm text-ink-muted">
       <ImageOff className="h-4 w-4" />
-      {label} · open on Nostr
-    </a>
+      {label}
+    </div>
   );
 }
 

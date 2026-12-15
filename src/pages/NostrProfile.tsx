@@ -3,10 +3,11 @@ import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { useParams, Link } from "react-router-dom";
 import { AddToFeedButton } from "@/components/CustomFeeds";
 import FeedList from "@/components/FeedList";
-import { ArrowLeft, MessageCircle, Globe, ExternalLink, Loader2, Link as LinkIcon, UserPlus, UserCheck, Ban, Copy, Check } from "lucide-react";
+import { ArrowLeft, MessageCircle, Globe, Loader2, Link as LinkIcon, UserPlus, UserCheck, Ban, Copy, Check } from "lucide-react";
 import { useNostrAuthor, useNostrSocial } from "@/hooks/useNostrFeed";
 import { npub, shortNpub } from "@/lib/nostrAuth";
 import { loadNostrLists, setFollow, setBlock } from "@/lib/nostrSocial";
+import SmartLink from "@/components/SmartLink";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/Avatar";
@@ -54,7 +55,6 @@ export default function NostrProfile() {
   };
 
   const name = profile?.name?.trim() || (pubkey ? shortNpub(pubkey) : "");
-  const njump = pubkey ? `https://njump.me/${npub(pubkey)}` : "#";
 
   return (
     <div>
@@ -108,24 +108,11 @@ export default function NostrProfile() {
               {pubkey ? shortNpub(pubkey) : ""}
             </button>
             {profile?.website && (
-              <a
-                href={profile.website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 hover:text-white"
-              >
+              <SmartLink href={profile.website} className="inline-flex items-center gap-1.5 hover:text-white">
                 <LinkIcon className="h-3.5 w-3.5" />
                 {profile.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
-              </a>
+              </SmartLink>
             )}
-            <a
-              href={njump}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-white"
-            >
-              <ExternalLink className="h-3.5 w-3.5" /> View on Nostr
-            </a>
           </div>
         </div>
       </div>
