@@ -18,3 +18,6 @@ Thumbs.db
 # Local wrangler dev state/cache
 .wrangler/
 .dev.vars
+
+# Copied from node_modules at build time (see vite.config.ts)
+public/mediapipe/wasm/

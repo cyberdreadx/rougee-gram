@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ImagePlus, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import { Ban, ImagePlus, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { pickRecorderMime, startRecording, type Recording } from "@/lib/cameraRecorder";
 import { cn } from "@/lib/utils";
+import { EFFECTS, FaceFx, MAKEUPS, effectById, makeupById } from "@/lib/faceFx";
 import { hasNativeGallery, listMedia } from "@/lib/gallery";
 import {
   DEFAULT_PARAMS,
@@ -22,6 +23,19 @@ const CAPTURE_LONG = 2048;
 const BEAUTY_KEY = "rougee:camera-beauty";
 const LOOK_KEY = "rougee:camera-look";
 const FACING_KEY = "rougee:camera-facing";
+const MAKEUP_KEY = "rougee:camera-makeup";
+const MAKEUP_STRENGTH_KEY = "rougee:camera-makeup-strength";
+const EFFECT_KEY = "rougee:camera-effect";
+const TABS = ["filters", "makeup", "effects"] as const;
+type Tab = (typeof TABS)[number];
+
+function readStr(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
 function readNum(key: string, fallback: number): number {
   try {
@@ -83,6 +97,14 @@ export default function CameraCapture({
   });
   const [beauty, setBeauty] = useState(() => readNum(BEAUTY_KEY, 0));
   const [showBeauty, setShowBeauty] = useState(false);
+  // Face-tracked makeup and effects.
+  const [tab, setTab] = useState<Tab>("filters");
+  const [makeupId, setMakeupId] = useState<string | null>(() => makeupById(readStr(MAKEUP_KEY))?.id ?? null);
+  const [makeupStrength, setMakeupStrength] = useState(() => readNum(MAKEUP_STRENGTH_KEY, 70));
+  const [effectId, setEffectId] = useState<string | null>(() => effectById(readStr(EFFECT_KEY))?.id ?? null);
+  const fx = useRef<FaceFx | null>(null);
+  const [fxState, setFxState] = useState<"idle" | "loading" | "ready" | "failed">("idle");
+  const wantsFx = !!(makeupId || effectId);
   const [toastName, setToastName] = useState("");
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const strip = useRef<HTMLDivElement>(null);
@@ -97,8 +119,8 @@ export default function CameraCapture({
   const held = useRef(false);
 
   // Latest values for the render loop without restarting it.
-  const live = useRef({ lookIdx, beauty, facing });
-  live.current = { lookIdx, beauty, facing };
+  const live = useRef({ lookIdx, beauty, facing, makeupId, makeupStrength, effectId, fx: fx.current });
+  live.current = { lookIdx, beauty, facing, makeupId, makeupStrength, effectId, fx: fx.current };
 
   const look = LOOKS[lookIdx];
 
@@ -107,10 +129,26 @@ export default function CameraCapture({
       localStorage.setItem(LOOK_KEY, look.id);
       localStorage.setItem(BEAUTY_KEY, String(beauty));
       localStorage.setItem(FACING_KEY, facing);
+      localStorage.setItem(MAKEUP_KEY, makeupId ?? "");
+      localStorage.setItem(MAKEUP_STRENGTH_KEY, String(makeupStrength));
+      localStorage.setItem(EFFECT_KEY, effectId ?? "");
     } catch {
       /* private mode */
     }
-  }, [look.id, beauty, facing]);
+  }, [look.id, beauty, facing, makeupId, makeupStrength, effectId]);
+
+  // Load the face tracker the first time a makeup look or effect is on.
+  useEffect(() => {
+    if (!wantsFx || !useGL || fx.current) return;
+    let alive = true;
+    const f = new FaceFx();
+    fx.current = f;
+    setFxState("loading");
+    void f.load().then((ok) => alive && setFxState(ok ? "ready" : "failed"));
+    return () => {
+      alive = false;
+    };
+  }, [wantsFx, useGL]);
 
   useEffect(() => {
     if (!hasNativeGallery) return;
@@ -260,7 +298,7 @@ export default function CameraCapture({
     if (g && canvas.current) {
       // Full-resolution frame through the same filter, then back to preview size.
       const { w, h } = fit(v.videoWidth, v.videoHeight, CAPTURE_LONG);
-      draw(g, v, w, h, live.current);
+      draw(g, v, w, h, live.current, false);
       canvas.current.toBlob(done, "image/jpeg", 0.92);
       return;
     }
@@ -446,7 +484,87 @@ export default function CameraCapture({
       )}
 
       <div className="relative mt-auto pb-[max(env(safe-area-inset-bottom),20px)]">
-        {filtered && (
+        {filtered && tab === "makeup" && makeupId && fxState === "ready" && (
+          <div className="mx-6 mb-3 flex items-center gap-3 rounded-full bg-black/50 px-4 py-2 backdrop-blur">
+            <span className="text-xs font-semibold">{t("camera.makeupStrength", "Intensity")}</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={makeupStrength}
+              aria-label={t("camera.makeupStrength", "Intensity")}
+              onChange={(e) => setMakeupStrength(Number(e.target.value))}
+              className="flex-1 accent-rouge-500"
+            />
+            <span className="w-7 text-right text-xs tabular-nums">{makeupStrength}</span>
+          </div>
+        )}
+        {filtered && tab !== "filters" && wantsFx && fxState !== "ready" && (
+          <p className="mb-2 text-center text-xs text-white/80 drop-shadow" data-testid="fx-status">
+            {fxState === "failed"
+              ? t("camera.fxFailed", "Face effects aren't available on this device.")
+              : t("camera.fxLoading", "Loading face tracking…")}
+          </p>
+        )}
+        {filtered && !recording && (
+          <div className="mb-2 flex justify-center gap-1.5" data-testid="camera-tabs">
+            {TABS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                aria-pressed={tab === id}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-semibold backdrop-blur",
+                  tab === id ? "bg-white text-black" : "bg-black/40 text-white/80",
+                )}
+              >
+                {id === "filters"
+                  ? t("camera.tabFilters", "Filters")
+                  : id === "makeup"
+                    ? t("camera.tabMakeup", "Makeup")
+                    : t("camera.tabEffects", "Effects")}
+                {((id === "makeup" && makeupId) || (id === "effects" && effectId)) && tab !== id && (
+                  <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-rouge-400 align-middle" />
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+        {filtered && tab === "makeup" && (
+          <div className="hide-scrollbar mb-4 flex gap-3 overflow-x-auto px-6" data-testid="camera-makeup">
+            <FxChip label={t("camera.none", "None")} on={!makeupId} onClick={() => setMakeupId(null)}>
+              <Ban className="h-5 w-5 text-white/70" />
+            </FxChip>
+            {MAKEUPS.map((m) => (
+              <FxChip
+                key={m.id}
+                label={t(`camera.makeup_${m.id}`, m.label)}
+                on={makeupId === m.id}
+                onClick={() => setMakeupId(m.id)}
+                style={{ background: `linear-gradient(135deg, ${m.swatch[0]} 0 55%, ${m.swatch[1]} 55%)` }}
+              />
+            ))}
+          </div>
+        )}
+        {filtered && tab === "effects" && (
+          <div className="hide-scrollbar mb-4 flex gap-3 overflow-x-auto px-6" data-testid="camera-effects">
+            <FxChip label={t("camera.none", "None")} on={!effectId} onClick={() => setEffectId(null)}>
+              <Ban className="h-5 w-5 text-white/70" />
+            </FxChip>
+            {EFFECTS.map((e) => (
+              <FxChip
+                key={e.id}
+                label={t(`camera.effect_${e.id}`, e.label)}
+                on={effectId === e.id}
+                onClick={() => setEffectId(e.id)}
+              >
+                <span className="text-xl leading-none">{e.icon}</span>
+              </FxChip>
+            ))}
+          </div>
+        )}
+        {filtered && tab === "filters" && (
           <div
             ref={strip}
             className="hide-scrollbar mb-4 flex gap-3 overflow-x-auto px-[calc(50%-24px)]"
@@ -559,6 +677,37 @@ export default function CameraCapture({
   );
 }
 
+function FxChip({
+  label,
+  on,
+  onClick,
+  style,
+  children,
+}: {
+  label: string;
+  on: boolean;
+  onClick: () => void;
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
+}) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} className="flex w-14 shrink-0 flex-col items-center gap-1">
+      <span
+        className={cn(
+          "flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 bg-black/40",
+          on ? "border-white" : "border-white/15",
+        )}
+        style={style}
+      >
+        {children}
+      </span>
+      <span className={cn("max-w-[3.5rem] truncate text-[10px] font-medium drop-shadow", on ? "text-white" : "text-white/60")}>
+        {label}
+      </span>
+    </button>
+  );
+}
+
 function fit(w: number, h: number, long: number): { w: number; h: number } {
   const k = Math.min(1, long / Math.max(w, h));
   return { w: Math.round(w * k), h: Math.round(h * k) };
@@ -570,14 +719,34 @@ function draw(
   v: HTMLVideoElement,
   outW: number,
   outH: number,
-  s: { lookIdx: number; beauty: number; facing: "environment" | "user" },
+  s: {
+    lookIdx: number;
+    beauty: number;
+    facing: "environment" | "user";
+    makeupId: string | null;
+    makeupStrength: number;
+    effectId: string | null;
+    fx: FaceFx | null;
+  },
+  detect = true,
 ) {
-  g.setSource(v);
+  // Makeup / effects are painted onto a copy of the frame first, so the
+  // colour filter and skin smoothing run over them like real makeup.
+  const painted =
+    s.fx?.frame(v, outW, outH, {
+      makeup: makeupById(s.makeupId),
+      strength: s.makeupStrength,
+      effect: effectById(s.effectId),
+      detect,
+    }) ?? null;
+  const srcW = painted ? painted.width : v.videoWidth;
+  const srcH = painted ? painted.height : v.videoHeight;
+  g.setSource(painted ?? v);
   const crop: Crop = {
-    cx: v.videoWidth / 2,
-    cy: v.videoHeight / 2,
-    w: v.videoWidth,
-    h: v.videoHeight,
+    cx: srcW / 2,
+    cy: srcH / 2,
+    w: srcW,
+    h: srcH,
     angle: 0,
     flip: s.facing === "user",
   };
