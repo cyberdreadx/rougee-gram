@@ -163,6 +163,17 @@ export default function GalleryPicker({
           </select>
         </label>
         <div className="ml-auto flex items-center gap-2">
+          {onCamera && !multi && (
+            <button
+              type="button"
+              onClick={onCamera}
+              data-testid="gallery-camera"
+              className="flex items-center gap-1 rounded-full bg-rouge-600 px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              Camera
+            </button>
+          )}
           {max > 1 && (
             <button
               type="button"

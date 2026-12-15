@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ImagePlus, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import { pickRecorderMime, startRecording, type Recording } from "@/lib/cameraRecorder";
 import { cn } from "@/lib/utils";
 import { hasNativeGallery, listMedia } from "@/lib/gallery";
 import {
@@ -42,10 +43,18 @@ export default function CameraCapture({
   onCapture,
   onGallery,
   onClose,
+  modes = "photo",
+  maxSeconds = 60,
 }: {
   onCapture: (file: File) => void;
   onGallery: () => void;
   onClose: () => void;
+  /** "photo": tap to shoot, hold to record (story style).
+   *  "video": tap to start/stop recording (reels).
+   *  "both": a Photo / Video switch (posts). */
+  modes?: "photo" | "video" | "both";
+  /** Recording stops by itself after this long. */
+  maxSeconds?: number;
 }) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
@@ -78,6 +87,14 @@ export default function CameraCapture({
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const strip = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  // Video recording.
+  const canRecord = !!pickRecorderMime();
+  const [mode, setMode] = useState<"photo" | "video">(modes === "video" ? "video" : "photo");
+  const [recording, setRecording] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const rec = useRef<Recording | null>(null);
+  const holdTimer = useRef<number | null>(null);
+  const held = useRef(false);
 
   // Latest values for the render loop without restarting it.
   const live = useRef({ lookIdx, beauty, facing });
@@ -97,10 +114,26 @@ export default function CameraCapture({
 
   useEffect(() => {
     if (!hasNativeGallery) return;
-    listMedia({ kind: "photos", quantity: 1 })
+    listMedia({ kind: modes === "video" ? "videos" : modes === "both" ? "all" : "photos", quantity: 1 })
       .then((l) => setLatest(l[0]?.thumb ?? ""))
       .catch(() => {});
   }, []);
+
+  // Never leave a recorder (and the mic) running.
+  useEffect(() => () => rec.current?.cancel(), []);
+
+  // Recording timer + auto-stop.
+  useEffect(() => {
+    if (!recording) return;
+    const t0 = performance.now();
+    const id = setInterval(() => {
+      const s = (performance.now() - t0) / 1000;
+      setElapsed(s);
+      if (s >= maxSeconds) void stopRecording();
+    }, 100);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, maxSeconds]);
 
   // Camera stream.
   useEffect(() => {
@@ -244,7 +277,59 @@ export default function CameraCapture({
     c.toBlob(done, "image/jpeg", 0.92);
   }
 
+  async function beginRecording() {
+    if (recording || !ready) return;
+    const v = video.current;
+    // Record what you see: the filtered canvas when the GPU path is on, else the raw camera.
+    const source = useGL && canvas.current ? canvas.current : null;
+    try {
+      rec.current = await startRecording({
+        canvas: source,
+        camera: stream.current,
+        mirror: facing === "user" && !source,
+        fallbackVideo: v,
+      });
+      setElapsed(0);
+      setRecording(true);
+    } catch {
+      setError(t("camera.recordFailed", "Couldn't start recording."));
+    }
+  }
+
+  async function stopRecording() {
+    const r = rec.current;
+    if (!r) return;
+    rec.current = null;
+    setRecording(false);
+    const file = await r.stop();
+    if (file && file.size > 0) onCapture(file);
+  }
+
+  // Shutter: photo mode = tap to shoot, hold to record; video mode = tap to start/stop.
+  function shutterDown() {
+    if (mode === "video" || !canRecord) return;
+    held.current = false;
+    holdTimer.current = window.setTimeout(() => {
+      held.current = true;
+      void beginRecording();
+    }, 350);
+  }
+  function shutterUp() {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    if (mode === "video") {
+      if (recording) void stopRecording();
+      else void beginRecording();
+      return;
+    }
+    if (held.current) {
+      held.current = false;
+      void stopRecording();
+    } else shoot();
+  }
+
   const filtered = useGL && ready;
+  const progress = Math.min(1, elapsed / maxSeconds);
 
   return createPortal(
     <div
@@ -330,6 +415,15 @@ export default function CameraCapture({
         </div>
       )}
 
+      {recording && (
+        <div className="pointer-events-none absolute inset-x-0 top-[max(env(safe-area-inset-top),12px)] mt-2 flex justify-center" data-testid="rec-timer">
+          <span className="flex items-center gap-1.5 rounded-full bg-red-600/90 px-3 py-1 text-sm font-semibold tabular-nums">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+            {Math.floor(elapsed / 60)}:{String(Math.floor(elapsed % 60)).padStart(2, "0")}
+          </span>
+        </div>
+      )}
+
       {toastName && (
         <div className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-3xl font-bold drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
           {toastName}
@@ -386,10 +480,29 @@ export default function CameraCapture({
             ))}
           </div>
         )}
+        {modes === "both" && canRecord && !recording && (
+          <div className="mb-3 flex justify-center gap-5 text-xs font-semibold tracking-wider">
+            {(["photo", "video"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                aria-pressed={mode === m}
+                className={cn("uppercase drop-shadow", mode === m ? "text-white" : "text-white/55")}
+              >
+                {m === "photo" ? t("camera.photo", "Photo") : t("camera.video", "Video")}
+              </button>
+            ))}
+          </div>
+        )}
+        {modes === "photo" && canRecord && !recording && ready && (
+          <p className="mb-2 text-center text-[11px] text-white/70 drop-shadow">{t("camera.holdToRecord", "Tap for photo, hold for video")}</p>
+        )}
         <div className="flex items-center justify-between px-8 pt-1">
           <button
             type="button"
             onClick={onGallery}
+            disabled={recording}
             aria-label={t("camera.openGallery", "Open gallery")}
             className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-black/40"
           >
@@ -401,14 +514,39 @@ export default function CameraCapture({
           </button>
           <button
             type="button"
-            onClick={shoot}
+            onPointerDown={shutterDown}
+            onPointerUp={shutterUp}
+            onPointerLeave={() => held.current && recording && shutterUp()}
+            onContextMenu={(e) => e.preventDefault()}
             disabled={!ready}
-            aria-label={t("camera.takePhoto", "Take photo")}
-            className="h-[76px] w-[76px] rounded-full border-[5px] border-white bg-white/20 transition active:scale-95 disabled:opacity-40"
-          />
+            data-testid="shutter"
+            aria-label={
+              mode === "video"
+                ? recording
+                  ? t("camera.stopRecording", "Stop recording")
+                  : t("camera.record", "Record video")
+                : t("camera.takePhoto", "Take photo")
+            }
+            className={cn(
+              "relative flex h-[76px] w-[76px] items-center justify-center rounded-full border-[5px] transition active:scale-95 disabled:opacity-40",
+              recording ? "scale-110 border-white/40" : "border-white",
+              mode === "video" && !recording ? "bg-red-500/90" : "bg-white/20",
+            )}
+            style={{ WebkitTouchCallout: "none" }}
+          >
+            {recording && (
+              <>
+                <svg className="absolute -inset-[5px] h-[76px] w-[76px] -rotate-90" viewBox="0 0 76 76">
+                  <circle cx="38" cy="38" r="35" fill="none" stroke="#ef4444" strokeWidth="5" strokeDasharray={`${progress * 220} 220`} />
+                </svg>
+                <span className="h-7 w-7 rounded-md bg-red-500" />
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
+            disabled={recording}
             aria-label={t("camera.flip", "Flip camera")}
             className="flex h-11 w-11 items-center justify-center rounded-full bg-black/40"
           >
