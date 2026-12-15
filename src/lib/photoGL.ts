@@ -5,6 +5,7 @@
  * One fragment shader does everything, in this order:
  *   geometry  crop · zoom · pan · 90° turns · straighten · flip
  *   effects   glitch bands · RGB split (look-driven)
+ *   beauty    smooth — skin-only, edge-preserving blur + soft glow
  *   detail    sharpen (unsharp mask)
  *   color     exposure · contrast · highlights · shadows · warmth · tint ·
  *             saturation · vibrance · fade  (user + look deltas)
@@ -27,6 +28,7 @@ export type AdjustKey =
   | "saturation"
   | "vibrance"
   | "fade"
+  | "smooth"
   | "sharpen"
   | "vignette"
   | "grain";
@@ -44,6 +46,7 @@ export const ZERO_ADJUST: Adjust = {
   saturation: 0,
   vibrance: 0,
   fade: 0,
+  smooth: 0,
   sharpen: 0,
   vignette: 0,
   grain: 0,
@@ -66,6 +69,7 @@ export const ADJUST_TOOLS: AdjustTool[] = [
   { key: "saturation", label: "Saturation", min: -100, max: 100 },
   { key: "vibrance", label: "Vibrance", min: -100, max: 100 },
   { key: "fade", label: "Fade", min: 0, max: 100 },
+  { key: "smooth", label: "Smooth", min: 0, max: 100 },
   { key: "sharpen", label: "Sharpen", min: 0, max: 100 },
   { key: "vignette", label: "Vignette", min: -100, max: 100 },
   { key: "grain", label: "Grain", min: 0, max: 100 },
@@ -94,6 +98,25 @@ export interface Look {
 
 export const LOOKS: Look[] = [
   { id: "original", label: "Original", group: "film" },
+  // Beauty — skin smoothing with a flattering grade.
+  {
+    id: "glow",
+    label: "Glow",
+    group: "film",
+    adjust: { smooth: 55, exposure: 7, highlights: -12, shadows: 10, contrast: -8, warmth: 8, vibrance: 12 },
+  },
+  {
+    id: "peach",
+    label: "Peach",
+    group: "film",
+    adjust: { smooth: 45, warmth: 22, tint: 14, fade: 12, highlights: -10, saturation: -5 },
+  },
+  {
+    id: "porcelain",
+    label: "Porcelain",
+    group: "film",
+    adjust: { smooth: 65, exposure: 10, contrast: -12, warmth: -6, saturation: -12, vignette: -15 },
+  },
   // Film
   { id: "vivid", label: "Vivid", group: "film", adjust: { saturation: 35, vibrance: 25, contrast: 15 } },
   {
@@ -310,7 +333,7 @@ uniform float uFlip;      // 1 or -1
 
 // color (all roughly -1..1)
 uniform float uExposure, uContrast, uHighlights, uShadows, uWarmth, uTint;
-uniform float uSaturation, uVibrance, uFade, uSharpen, uVignette, uGrain;
+uniform float uSaturation, uVibrance, uFade, uSharpen, uVignette, uGrain, uSmooth;
 // looks
 uniform float uMono, uSplit, uRgbShift, uScan, uGlitch;
 uniform vec3 uShadowTint, uHighlightTint;
@@ -346,6 +369,35 @@ void main() {
     c = vec3(tex(uv + vec2(uRgbShift, 0.0)).r, tex(uv).g, tex(uv - vec2(uRgbShift, 0.0)).b);
   } else {
     c = tex(uv);
+  }
+
+  // Smooth (beauty): edge-preserving blur weighted toward skin tones, so pores
+  // and blemishes soften while eyes, brows, lips and hair stay crisp.
+  if (uSmooth > 0.0) {
+    // Radius ~0.45% of the long edge, in output uv.
+    vec2 r = vec2(0.0045) * max(uOut.x, uOut.y) / uOut;
+    vec3 acc = c;
+    float wsum = 1.0;
+    for (int i = 0; i < 16; i++) {
+      float a = float(i) * 2.39996;            // golden angle spiral
+      float rad = sqrt((float(i) + 0.5) / 16.0);
+      vec3 s = tex(uv + vec2(cos(a), sin(a)) * rad * r);
+      vec3 dc = s - c;
+      float w = exp(-dot(dc, dc) * 22.0);      // range kernel: skin texture blends, real edges don't
+      acc += s * w;
+      wsum += w;
+    }
+    vec3 smoothC = acc / wsum;
+    // Soft skin mask in YCbCr.
+    float cb = 0.5 - 0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
+    float cr = 0.5 + 0.5 * c.r - 0.418688 * c.g - 0.081312 * c.b;
+    float skin = smoothstep(0.30, 0.34, cb) * (1.0 - smoothstep(0.50, 0.54, cb)) *
+                 smoothstep(0.51, 0.55, cr) * (1.0 - smoothstep(0.68, 0.72, cr));
+    float amt = uSmooth * mix(0.25, 1.0, skin);
+    c = mix(c, smoothC, clamp(amt * 0.9, 0.0, 1.0));
+    // A little lift and glow on skin.
+    c += uSmooth * skin * 0.035;
+    c = mix(c, vec3(1.0) - (vec3(1.0) - c) * (vec3(1.0) - smoothC * 0.25), uSmooth * 0.25);
   }
 
   // Sharpen: unsharp mask against a 4-tap blur (~1 output px).
@@ -451,6 +503,7 @@ export function effective(p: EditParams) {
     saturation: a("saturation"),
     vibrance: a("vibrance"),
     fade: Math.max(0, a("fade")),
+    smooth: Math.min(1, Math.max(0, a("smooth"))),
     sharpen: Math.max(0, a("sharpen")),
     vignette: Math.max(-1, Math.min(1, a("vignette"))),
     grain: Math.max(0, a("grain")),
@@ -529,7 +582,7 @@ export class PhotoGL {
     for (const n of [
       "uTex", "uSrc", "uCenter", "uCropSize", "uOut", "uRot", "uFlip",
       "uExposure", "uContrast", "uHighlights", "uShadows", "uWarmth", "uTint",
-      "uSaturation", "uVibrance", "uFade", "uSharpen", "uVignette", "uGrain",
+      "uSaturation", "uVibrance", "uFade", "uSharpen", "uVignette", "uGrain", "uSmooth",
       "uMono", "uSplit", "uRgbShift", "uScan", "uGlitch", "uShadowTint", "uHighlightTint",
     ]) {
       this.u[n] = gl.getUniformLocation(prog, n);
@@ -540,13 +593,14 @@ export class PhotoGL {
     return this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number;
   }
 
-  setSource(src: HTMLCanvasElement) {
+  /** Upload a frame: a canvas, or a playing <video> for the live camera. */
+  setSource(src: HTMLCanvasElement | HTMLVideoElement) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-    this.srcW = src.width;
-    this.srcH = src.height;
+    this.srcW = src instanceof HTMLVideoElement ? src.videoWidth : src.width;
+    this.srcH = src instanceof HTMLVideoElement ? src.videoHeight : src.height;
   }
 
   /**
@@ -584,6 +638,7 @@ export class PhotoGL {
     gl.uniform1f(u.uSharpen, e.sharpen);
     gl.uniform1f(u.uVignette, e.vignette);
     gl.uniform1f(u.uGrain, e.grain);
+    gl.uniform1f(u.uSmooth, e.smooth);
     gl.uniform1f(u.uMono, e.mono);
     gl.uniform1f(u.uSplit, e.split);
     gl.uniform1f(u.uRgbShift, e.rgbShift);
