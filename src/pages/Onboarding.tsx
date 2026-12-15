@@ -23,7 +23,8 @@ import { Link } from "react-router-dom";
 
 type View = "welcome" | "peek" | "create" | "backup" | "import-mnemonic" | "import-keys";
 
-export default function Onboarding() {
+/** `adding`: opened from the account switcher while signed in (no guest peek). */
+export default function Onboarding({ adding = false }: { adding?: boolean } = {}) {
   const {
     createWallet,
     finalizeOnboarding,
@@ -227,12 +228,14 @@ export default function Onboarding() {
                 >
                   {t("onboarding.importRawKeys")}
                 </button>
-                <button
-                  className="w-full text-center text-sm font-medium text-rouge-400 hover:text-rouge-300"
-                  onClick={() => setView("peek")}
-                >
-                  {t("onboarding.peekCta")}
-                </button>
+                {!adding && (
+                  <button
+                    className="w-full text-center text-sm font-medium text-rouge-400 hover:text-rouge-300"
+                    onClick={() => setView("peek")}
+                  >
+                    {t("onboarding.peekCta")}
+                  </button>
+                )}
                 <div className="flex items-start gap-2 rounded-xl bg-ink-soft px-3 py-2.5 text-xs text-ink-muted">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rouge-400" />
                   <span>{t("onboarding.clearedNote")}</span>

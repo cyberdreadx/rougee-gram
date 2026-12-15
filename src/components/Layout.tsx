@@ -22,6 +22,8 @@ import { useToast } from "@/components/Toast";
 import { startNostrNotifications } from "@/lib/nostrNotifications";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
+import AccountSwitcherHost from "@/components/AccountSwitcher";
+import { openAccountSwitcher } from "@/lib/accountSwitcher";
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { address, publicKey, wallet, isExtensionWallet } = useAuth();
@@ -52,6 +54,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const fullBleed = useLocation().pathname === "/reels";
   return (
     <CreatePostProvider>
+      <AccountSwitcherHost />
       <div className="min-h-screen bg-ink">
         <div className="mx-auto flex max-w-6xl">
           <DesktopSidebar />
@@ -389,6 +392,7 @@ function MobileBottomNav() {
               }
               aria-label={t("nav.profile")}
               data-tip="profile"
+              {...longPress(openAccountSwitcher)}
             >
               <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={28} />
             </NavLink>
@@ -486,4 +490,38 @@ function BottomLink({
       )}
     </NavLink>
   );
+}
+
+/**
+ * Long-press handlers (Instagram: hold the profile tab to switch accounts).
+ * A completed long-press swallows the tap that follows, and the iOS link
+ * preview callout is turned off.
+ */
+function longPress(onLong: () => void, ms = 450) {
+  let timer = 0;
+  let fired = false;
+  const cancel = () => window.clearTimeout(timer);
+  return {
+    onPointerDown: () => {
+      fired = false;
+      cancel();
+      timer = window.setTimeout(() => {
+        fired = true;
+        if ("vibrate" in navigator) navigator.vibrate?.(10);
+        onLong();
+      }, ms);
+    },
+    onPointerUp: cancel,
+    onPointerLeave: cancel,
+    onPointerCancel: cancel,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onClickCapture: (e: React.MouseEvent) => {
+      if (fired) {
+        e.preventDefault();
+        e.stopPropagation();
+        fired = false;
+      }
+    },
+    style: { WebkitTouchCallout: "none" } as React.CSSProperties,
+  };
 }

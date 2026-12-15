@@ -8,6 +8,7 @@ import Avatar from "@/components/Avatar";
 import { shortAddress } from "@/lib/format";
 import Onboarding from "./Onboarding";
 import { unlockWallet } from "@/lib/keystore";
+import { MAX_ACCOUNTS } from "@/lib/accountSwitcher";
 import {
   BiometricResetError,
   biometricEnabled,
@@ -240,12 +241,18 @@ export default function Unlock() {
           )}
         </div>
 
-        <button
-          className="btn-ghost mt-4 w-full"
-          onClick={() => setAddNew(true)}
-        >
-          <Plus className="h-4 w-4" /> {t("unlock.createOther")}
-        </button>
+        {wallets.length < MAX_ACCOUNTS ? (
+          <button
+            className="btn-ghost mt-4 w-full"
+            onClick={() => setAddNew(true)}
+          >
+            <Plus className="h-4 w-4" /> {t("unlock.createOther")}
+          </button>
+        ) : (
+          <p className="mt-4 text-center text-xs text-ink-muted">
+            {t("unlock.maxAccounts", "This phone has {{n}} accounts, the most it can hold. Remove one in Settings to add another.", { n: MAX_ACCOUNTS })}
+          </p>
+        )}
       </div>
     </div>
   );
