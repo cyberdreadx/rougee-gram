@@ -377,7 +377,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const importMnemonic = useCallback(
     async (mnemonic: string, password: string) => {
-      const w = Wallet.fromMnemonic(mnemonic.trim());
+      // Same normalization as Qwalla: pasted phrases often carry capitals,
+      // newlines or double spaces, which the SDK otherwise rejects.
+      const phrase = mnemonic.trim().toLowerCase().split(/\s+/).join(" ");
+      const w = Wallet.fromMnemonic(phrase);
       return persistAndActivate(w, password, true);
     },
     [persistAndActivate],
