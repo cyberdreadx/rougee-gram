@@ -17,6 +17,7 @@ import {
   Rocket,
   Sparkles,
   Lock,
+  Camera,
 } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
@@ -71,6 +72,10 @@ import PhotoEditor from "./PhotoEditor";
 import LocationAutocomplete from "./LocationAutocomplete";
 import { promoteEnabled } from "@/lib/promote";
 import { cn } from "@/lib/utils";
+import { isNative } from "@/lib/native";
+import { hasNativeGallery } from "@/lib/gallery";
+import GalleryPicker from "./GalleryPicker";
+import CameraCapture from "./CameraCapture";
 
 export type CreateMode = "post" | "text" | "story" | "reel";
 
@@ -101,6 +106,8 @@ export default function CreatePostDialog({
   const { toast } = useToast();
   const client = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
+  // Stories open straight into the camera in the app, like Instagram.
+  const [cameraOpen, setCameraOpen] = useState(isNative && initialMode === "story");
 
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
@@ -337,6 +344,7 @@ export default function CreatePostDialog({
     if (m === mode) return;
     reset();
     setMode(m);
+    setCameraOpen(isNative && m === "story");
   }
 
   function uploadStage() {
@@ -864,7 +872,28 @@ export default function CreatePostDialog({
         />
       ) : !file && !gifPick ? (
         <div className="space-y-3">
-          <DropZone onFiles={pickFiles} onBrowse={() => fileInput.current?.click()} mode={mode} />
+          {hasNativeGallery ? (
+            <GalleryPicker
+              key={mode}
+              kind={isReelMode ? "videos" : "all"}
+              max={mode === "post" ? CAROUSEL_MAX : 1}
+              onPick={pickFiles}
+              onBrowse={() => fileInput.current?.click()}
+              onCamera={isReelMode ? undefined : () => setCameraOpen(true)}
+            />
+          ) : (
+            <DropZone onFiles={pickFiles} onBrowse={() => fileInput.current?.click()} mode={mode} />
+          )}
+          {!hasNativeGallery && isStory && (
+            <button
+              type="button"
+              onClick={() => setCameraOpen(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink-soft py-3 text-sm font-medium text-white hover:bg-white/5"
+            >
+              <Camera className="h-4 w-4 text-rouge-400" />
+              {t("create.openCamera")}
+            </button>
+          )}
           {mode === "post" && (
             <button
               type="button"
@@ -1373,6 +1402,21 @@ export default function CreatePostDialog({
         </div>
       )}
 
+      {cameraOpen && !file && !isTextMode && (
+        <CameraCapture
+          onCapture={(f) => {
+            setCameraOpen(false);
+            void pickFiles([f]);
+          }}
+          onGallery={() => {
+            setCameraOpen(false);
+            // The in-app grid is already behind the camera on iOS.
+            if (!hasNativeGallery) fileInput.current?.click();
+          }}
+          onClose={() => setCameraOpen(false)}
+        />
+      )}
+
       <input
         ref={fileInput}
         type="file"
@@ -1624,8 +1668,9 @@ function DropZone({
         ? { icon: Film, title: t("create.dropReelTitle"), sub: t("create.dropReelSub") }
         : {
             icon: ImagePlus,
-            title: t("create.dropDefaultTitle"),
-            sub: t("create.dropDefaultSub"),
+            // No drag and drop on a phone.
+            title: isNative ? t("create.dropTapTitle") : t("create.dropDefaultTitle"),
+            sub: isNative ? t("create.dropTapSub") : t("create.dropDefaultSub"),
           };
   const Icon = copy.icon;
   return (

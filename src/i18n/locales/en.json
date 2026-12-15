@@ -510,7 +510,10 @@
     "dropReelTitle": "Add a reel",
     "dropReelSub": "a vertical video works best",
     "dropDefaultTitle": "Drag photos or a video here",
-    "dropDefaultSub": "click to browse · up to 10 photos · reels"
+    "dropDefaultSub": "click to browse · up to 10 photos · reels",
+    "dropTapTitle": "Choose photos or a video",
+    "dropTapSub": "tap to open your library · up to 10 photos",
+    "openCamera": "Open camera"
   },
   "cta": {
     "learn_more": "Learn more",
