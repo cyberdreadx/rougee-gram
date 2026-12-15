@@ -10,6 +10,8 @@ interface Props {
   children: ReactNode;
   maxWidth?: string;
   hideClose?: boolean;
+  /** Stacking class, for modals opened on top of sheets (default z-50). */
+  layer?: string;
 }
 
 export default function Modal({
@@ -18,6 +20,7 @@ export default function Modal({
   children,
   maxWidth = "max-w-md",
   hideClose,
+  layer = "z-50",
 }: Props) {
   const { t } = useTranslation();
   useEffect(() => {
@@ -34,7 +37,12 @@ export default function Modal({
   // backdrop-blur/transform would otherwise trap `position: fixed`) still covers
   // the full viewport instead of being confined to the parent's box.
   return createPortal(
-    <div className="fixed inset-x-0 top-0 bottom-[var(--kb)] z-50 flex items-end justify-center transition-[bottom] duration-200 sm:items-center">
+    <div
+      className={cn(
+        "fixed inset-x-0 top-0 bottom-[var(--kb)] flex items-end justify-center transition-[bottom] duration-200 sm:items-center",
+        layer,
+      )}
+    >
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm animate-fade-in"
         onClick={onClose}
