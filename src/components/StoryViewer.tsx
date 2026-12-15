@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { X, Volume2, VolumeX, Send, Eye, Loader2, ArrowUpRight, PlusCircle } from "lucide-react";
-import { decodeBody, type StoryEnvelope } from "@/lib/envelope";
+import { decodeBody, isVideoMime, type StoryEnvelope } from "@/lib/envelope";
 import { markStoriesSeen, type StoryGroup } from "@/hooks/useStories";
 import { useProfile } from "@/hooks/useProfile";
 import { useAuth } from "@/store/auth";
@@ -62,7 +62,7 @@ export default function StoryViewer({
   const story = group?.stories[si];
   const decoded = story ? decodeBody(story.body) : null;
   const data = decoded?.kind === "story" ? (decoded.data as StoryEnvelope) : null;
-  const isVideo = (data?.mime || "").startsWith("video/");
+  const isVideo = isVideoMime(data?.mime);
   const storyTags = (data?.tags ?? [])
     .map((h) => String(h).replace(/^@/, "").toLowerCase())
     .filter((h) => /^[a-z0-9_]{3,20}$/.test(h))

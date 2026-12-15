@@ -23,7 +23,7 @@ import {
   Ban,
 } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
-import { decodeBody, postOptions, postCta, isMediaBody, type PostOptions, type RepostEnvelope, type SoundRef } from "@/lib/envelope";
+import { decodeBody, isVideoMime, postOptions, postCta, isMediaBody, type PostOptions, type RepostEnvelope, type SoundRef } from "@/lib/envelope";
 import { useProfile, usePinPost, useExploreVisibility } from "@/hooks/useProfile";
 import {
   usePost,
@@ -166,7 +166,7 @@ export default function PostCard({
     mx?: 1;
   };
   const isVideo =
-    !isCarousel && ((media.mime ?? "").startsWith("video/") || decoded.kind === "video");
+    !isCarousel && (isVideoMime(media.mime) || decoded.kind === "video");
   const isReel = decoded.kind === "video" && media.t === "reel";
   // A reel's track artist — a share of a creator tip routes to them (royalty).
   // Photos and carousels can carry a track too (played over the media).
