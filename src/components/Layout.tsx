@@ -9,6 +9,7 @@ import { useAuth } from "@/store/auth";
 import { CreatePostProvider, useCreatePost } from "./CreatePostContext";
 import Logo from "./Logo";
 import ReelViewerHost from "./ReelViewerHost";
+import { useBskyNotifications } from "@/hooks/useBskyNotifications";
 import Avatar from "./Avatar";
 import WhoToFollow from "./WhoToFollow";
 import { cn } from "@/lib/utils";
@@ -120,6 +121,7 @@ function DesktopSidebar() {
   const unread = useUnreadCount();
   const { unread: notifUnread } = useNostrNotifications();
   const { unread: mentionUnread } = useMentions();
+  const { unread: bskyUnread } = useBskyNotifications();
   const followUnread = useFollowUnread();
 
   return (
@@ -146,7 +148,7 @@ function DesktopSidebar() {
         <PlusSquare className="h-6 w-6" />
         {t("nav.create")}
       </button>
-      <SideLink to="/activity" label={t("nav.activity")} icon={Heart} end={false} badge={notifUnread + mentionUnread + followUnread} />
+      <SideLink to="/activity" label={t("nav.activity")} icon={Heart} end={false} badge={notifUnread + mentionUnread + followUnread + bskyUnread} />
       {dmsEnabled && (
         <SideLink to="/messages" label={t("nav.messages")} icon={Send} end={false} badge={unread} />
       )}
@@ -282,6 +284,7 @@ function MobileTopBar() {
   const unread = useUnreadCount();
   const { unread: notifUnread } = useNostrNotifications();
   const { unread: mentionUnread } = useMentions();
+  const { unread: bskyUnread } = useBskyNotifications();
   const followUnread = useFollowUnread();
   return (
     // iOS 26: no hard bar edge — the header fades into the content beneath it,
@@ -296,7 +299,7 @@ function MobileTopBar() {
           aria-label={t("nav.activity")}
         >
           <Heart className="h-5 w-5" />
-          {notifUnread + mentionUnread + followUnread > 0 && (
+          {notifUnread + mentionUnread + followUnread + bskyUnread > 0 && (
             <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-black" />
           )}
         </button>

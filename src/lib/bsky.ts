@@ -550,3 +550,34 @@ export function postUrl(post: { uri: string; author: { handle: string } } | { ur
   const handle = "handle" in post ? post.handle : post.author.handle;
   return `https://bsky.app/profile/${handle}/post/${rkeyOf(post.uri)}`;
 }
+
+/* ---------------- notifications ---------------- */
+
+export interface BskyNotification {
+  uri: string;
+  cid: string;
+  author: BskyAuthor;
+  /** like | repost | follow | mention | reply | quote | … */
+  reason: string;
+  /** The post of yours that was liked / reposted / replied to. */
+  reasonSubject?: string;
+  record?: { text?: string };
+  isRead: boolean;
+  indexedAt: string;
+}
+
+/** Likes, reposts, follows, replies, mentions and quotes on your Bluesky account. */
+export function listNotifications(owner: string, limit = 40) {
+  return xrpc<{ notifications: BskyNotification[]; seenAt?: string }>(
+    owner,
+    "app.bsky.notification.listNotifications",
+    { params: { limit } },
+  );
+}
+
+/** Mark everything up to now as seen (clears the unread badge everywhere). */
+export function markNotificationsSeen(owner: string) {
+  return xrpc<void>(owner, "app.bsky.notification.updateSeen", {
+    body: { seenAt: new Date().toISOString() },
+  }).catch(() => {});
+}

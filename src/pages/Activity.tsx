@@ -14,6 +14,8 @@ import {
 } from "@/hooks/useSocial";
 import { useProfile } from "@/hooks/useProfile";
 import { useNostrNotifications } from "@/hooks/useNostrFeed";
+import { useBskyNotifications } from "@/hooks/useBskyNotifications";
+import { bskyPostRoute, bskyProfileRoute, type BskyNotification } from "@/lib/bsky";
 import { useMentions, useMyHandle } from "@/hooks/useMentions";
 import ClaimUsernameNudge from "@/components/ClaimUsername";
 import { markNotificationsRead, type NostrNotification } from "@/lib/nostrNotifications";
@@ -37,6 +39,14 @@ export default function Activity() {
   const spamNotifs = allNotifs.filter((n) => n.spam);
   const { items: mentions, markRead: markMentionsRead } = useMentions();
   const client = useQueryClient();
+  const { items: bskyNotifs, unread: bskyUnread, markRead: markBskyRead } = useBskyNotifications();
+  // Rows that were unread when you opened the page keep their dot for this visit.
+  const [bskyNew, setBskyNew] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!bskyUnread) return;
+    setBskyNew((prev) => new Set([...prev, ...bskyNotifs.filter((n) => !n.isRead).map((n) => n.uri)]));
+    markBskyRead();
+  }, [bskyUnread, bskyNotifs, markBskyRead]);
 
   // useActivity advances the "followers seen" snapshot as it loads; once it has,
   // refresh the follow-unread badge so it clears.
@@ -103,6 +113,19 @@ export default function Activity() {
         </>
       )}
 
+
+      {bskyNotifs.length > 0 && (
+        <>
+          <h2 className="flex items-center gap-1.5 px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <Globe className="h-3.5 w-3.5" /> Bluesky
+          </h2>
+          <div className="divide-y divide-ink-border/60" data-testid="bsky-notifs">
+            {bskyNotifs.slice(0, 30).map((n) => (
+              <BskyNotifRow key={n.uri} item={n} fresh={bskyNew.has(n.uri)} />
+            ))}
+          </div>
+        </>
+      )}
 
       {isLoading && (
         <div className="flex justify-center py-16">
@@ -264,6 +287,55 @@ function NostrNotifRow({ item }: { item: NostrNotification }) {
         </p>
         <span className="text-xs text-ink-muted">{timeAgo(item.created_at)}</span>
       </div>
+    </Link>
+  );
+}
+
+function BskyNotifRow({ item, fresh }: { item: BskyNotification; fresh: boolean }) {
+  const a = item.author;
+  const name = a.displayName?.trim() || `@${a.handle}`;
+  const r = item.reason;
+  const verb =
+    r === "like"
+      ? "liked your post"
+      : r === "repost"
+        ? "reposted your post"
+        : r === "follow"
+          ? "followed you"
+          : r === "mention"
+            ? "mentioned you:"
+            : r === "quote"
+              ? "quoted your post:"
+              : "replied to you:";
+  const Icon = r === "like" ? Heart : r === "repost" ? Repeat2 : r === "follow" ? Users : r === "mention" ? AtSign : MessageCircle;
+  const tone =
+    r === "like" ? "text-rose-400" : r === "repost" ? "text-emerald-400" : r === "follow" ? "text-rouge-400" : "text-sky-400";
+  // Replies, mentions and quotes open their post; likes and reposts open yours.
+  const to =
+    r === "follow"
+      ? bskyProfileRoute(a)
+      : r === "like" || r === "repost"
+        ? item.reasonSubject
+          ? bskyPostRoute(item.reasonSubject)
+          : bskyProfileRoute(a)
+        : bskyPostRoute(item.uri);
+  const text = r === "mention" || r === "quote" || r === "reply" ? item.record?.text : undefined;
+  return (
+    <Link to={to} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5">
+      <div className="relative shrink-0">
+        <Avatar refUri={a.avatar} seed={a.did} name={name} size={38} />
+        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-ink p-0.5">
+          <Icon className={`h-3.5 w-3.5 ${tone}`} />
+        </span>
+      </div>
+      <div className="min-w-0 flex-1 leading-snug">
+        <p className="truncate text-sm">
+          <span className="font-semibold">{name}</span> <span className="text-ink-muted">{verb}</span>
+          {text ? <span className="text-ink-muted"> {text}</span> : null}
+        </p>
+        <span className="text-xs text-ink-muted">{timeAgo(Math.floor(new Date(item.indexedAt).getTime() / 1000))}</span>
+      </div>
+      {fresh && <span className="h-2 w-2 shrink-0 rounded-full bg-rouge-500" />}
     </Link>
   );
 }
