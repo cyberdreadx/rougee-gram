@@ -1,4 +1,5 @@
 import { signRequest, type WalletKeys } from "@rougechain/sdk";
+import { disableBiometric } from "./biometric";
 import type { Event } from "nostr-tools";
 import { rc } from "./rouge";
 import { getConfig } from "./config";
@@ -153,6 +154,7 @@ export async function deleteAccount(owner: string, w: Writer, onStep: OnStep): P
 
 /** Remove everything this device stored for the account (call after the remote steps). */
 export function wipeLocalData(address: string, publicKey: string, nostrPubkey?: string): void {
+  void disableBiometric(address); // the Keychain copy of the password
   const marks = [address, publicKey.slice(0, 64), nostrPubkey].filter((m): m is string => !!m && m.length > 8);
   try {
     for (const store of [localStorage, sessionStorage]) {

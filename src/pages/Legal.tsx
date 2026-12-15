@@ -12,7 +12,7 @@ const COMPANY = "RougeChain Technologies LLC";
 /** Where people reach a human. Keep in sync with App Store Connect's support info. */
 export const SUPPORT_EMAIL = "support@rougee.app";
 const UPDATED = "December 10, 2026";
-const PRIVACY_UPDATED = "December 14, 2026";
+const PRIVACY_UPDATED = "December 15, 2026";
 
 function Page({ title, updated = UPDATED, children }: { title: string; updated?: string; children: ReactNode }) {
   const navigate = useNavigate();
@@ -164,6 +164,12 @@ export function Privacy() {
         settings and drafts are stored on your device too. If you use Nostr, an encrypted copy of
         your settings (blocks, hidden accounts, message requests) is saved to Nostr relays so it
         can follow you to a new device. Only your key can read it.
+      </p>
+      <p>
+        If you turn on Face ID, Touch ID or fingerprint unlock, your password is saved in your
+        phone's secure keychain and only released after your phone confirms it's you. Your phone
+        does the face or fingerprint check; RouGee never receives or stores any biometric data,
+        and the saved password never leaves the device.
       </p>
 
       <h2>Services we run</h2>

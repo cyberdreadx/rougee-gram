@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { disableBiometric } from "@/lib/biometric";
 import { Wallet, type WalletKeys, pubkeyToAddress } from "@rougechain/sdk";
 import {
   saveWallet,
@@ -415,6 +416,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSession();
       clearExtSession();
       if (addr) await deleteWallet(addr);
+      if (addr) await disableBiometric(addr);
       if (wallet) invalidateProfile(wallet.publicKey);
       const list = await listWallets();
       setWallets(list);
