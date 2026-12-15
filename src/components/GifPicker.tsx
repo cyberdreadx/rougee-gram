@@ -91,7 +91,7 @@ export default function GifPicker({
   }, [q, t]);
 
   return (
-    <Modal onClose={onClose} title={t("gif.title")}>
+    <Modal onClose={onClose} title={t("gif.title")} layer="z-[90]">
       <div className="mb-3 flex items-center gap-2 rounded-xl bg-ink-soft px-3">
         <Search className="h-4 w-4 shrink-0 text-ink-muted" />
         <input

@@ -18,10 +18,12 @@ import { Link2,
   ImageOff,
 } from "lucide-react";
 import { shareLink } from "@/lib/internalLinks";
-import type { FeedPost } from "@/lib/nostrFeed";
+import { imagesOf, type FeedPost } from "@/lib/nostrFeed";
 import { timeAgo, shortAddress } from "@/lib/format";
 import { useAuth } from "@/store/auth";
 import { useToast } from "./Toast";
+import { ReplyImages, ReplyMediaButtons, ReplyMediaPreview } from "./ReplyMediaTools";
+import { textWithout, withNostrMedia, type ReplyAttachment } from "@/lib/replyMedia";
 import { useActed, useNoteThread, useNostrSocial } from "@/hooks/useNostrFeed";
 import { setFollow, setBookmark, setBlock } from "@/lib/nostrSocial";
 import { useMyProfile } from "@/hooks/useProfile";
@@ -93,8 +95,9 @@ export default function NostrPostCard({
   const adultMode = useAdultMode();
   const { toast } = useToast();
   const [optimistic, setOptimistic] = useState<
-    { id: string; pubkey: string; content: string; created_at: number; realId?: string }[]
+    { id: string; pubkey: string; content: string; created_at: number; realId?: string; images?: string[] }[]
   >([]);
+  const [att, setAtt] = useState<ReplyAttachment | null>(null);
 
   const { t } = useTranslation();
   const n = post.nostr;
@@ -111,8 +114,11 @@ export default function NostrPostCard({
       ...replies
         // hide scam/spam-bot replies (on-device heuristic, see lib/spam)
         .filter((r) => !isLikelySpam({ content: r.content, name: replyProfiles.get(r.pubkey)?.name }))
-        .map((r) => ({ id: r.id, pubkey: r.pubkey, content: r.content, created_at: r.created_at })),
-      ...opt,
+        .map((r) => {
+          const images = imagesOf(r);
+          return { id: r.id, pubkey: r.pubkey, content: textWithout(r.content, images), created_at: r.created_at, images };
+        }),
+      ...opt.map((o) => ({ ...o, images: o.images ?? [] })),
     ].sort((a, b) => a.created_at - b.created_at);
   }, [replies, optimistic, replyProfiles]);
 
@@ -173,20 +179,27 @@ export default function NostrPostCard({
 
   const sendComment = async () => {
     const text = commentText.trim();
-    if (!n || !text || sending) return;
+    if (!n || (!text && !att) || sending) return;
     setSending(true);
     const tempId = `temp-${Date.now()}-${Math.random()}`;
+    const media = att;
+    const shown = media ? [media.kind === "image" ? media.preview : media.url] : [];
     // Optimistic: show it immediately as "You".
     setOptimistic((prev) => [
       ...prev,
-      { id: tempId, pubkey: "", content: text, created_at: Math.floor(Date.now() / 1000) },
+      { id: tempId, pubkey: "", content: text, created_at: Math.floor(Date.now() / 1000), images: shown },
     ]);
     setCommentText("");
+    setAtt(null);
     try {
-      const ev = await publishEvent(owner, buildReply({ id: eventId, pubkey: n.pubkey }, text), await buildMeta());
+      const tpl = await withNostrMedia(buildReply({ id: eventId, pubkey: n.pubkey }, text), media);
+      const ev = await publishEvent(owner, tpl, await buildMeta());
       setOptimistic((prev) => prev.map((o) => (o.id === tempId ? { ...o, realId: ev.id } : o)));
-    } catch {
+    } catch (e) {
       setOptimistic((prev) => prev.filter((o) => o.id !== tempId)); // failed → drop it
+      setCommentText(text);
+      setAtt(media);
+      if (media) toast(e instanceof Error ? e.message : "Couldn't send", "error");
     } finally {
       setSending(false);
     }
@@ -523,6 +536,7 @@ export default function NostrPostCard({
                       <span className="whitespace-pre-wrap break-words">
                         <RichText text={rep.content} />
                       </span>
+                      <ReplyImages urls={rep.images} onOpen={setLightbox} />
                       <div className="text-[10px] text-ink-muted">{timeAgo(rep.created_at)}</div>
                     </div>
                   </div>
@@ -530,9 +544,10 @@ export default function NostrPostCard({
               })}
             </div>
           )}
-          <div className="mt-3 flex items-center gap-2">
+          <ReplyMediaPreview value={att} onRemove={() => setAtt(null)} className="mt-3" />
+          <div className="mt-3 flex items-center gap-1">
             <input
-              className="flex-1 rounded-full border border-ink-border bg-transparent px-3 py-1.5 text-sm outline-none focus:border-rouge-500"
+              className="min-w-0 flex-1 rounded-full border border-ink-border bg-transparent px-3 py-1.5 text-sm outline-none focus:border-rouge-500"
               placeholder="Add a comment…"
               value={commentText}
               maxLength={500}
@@ -541,9 +556,10 @@ export default function NostrPostCard({
                 if (e.key === "Enter") sendComment();
               }}
             />
+            <ReplyMediaButtons value={att} onChange={setAtt} disabled={sending} className="text-ink-muted hover:text-white" />
             <button
               onClick={sendComment}
-              disabled={sending || !commentText.trim()}
+              disabled={sending || (!commentText.trim() && !att)}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rouge-600 text-white transition hover:bg-rouge-500 disabled:opacity-50"
               aria-label="Send comment"
             >

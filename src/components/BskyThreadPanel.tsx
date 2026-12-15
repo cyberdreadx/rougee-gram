@@ -10,6 +10,8 @@ import { isLikelySpam } from "@/lib/spam";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import Avatar from "./Avatar";
+import { ReplyImages, ReplyMediaButtons, ReplyMediaPreview } from "./ReplyMediaTools";
+import { bskyReplyImages, bskyReplyMedia, textWithout, type ReplyAttachment } from "@/lib/replyMedia";
 import RichText from "./RichText";
 
 interface Row {
@@ -22,6 +24,7 @@ interface Row {
   at: number; // seconds
   likes?: number;
   depth: number;
+  images: string[];
 }
 
 function flatten(node: ThreadNode | undefined): BskyPostView[][] {
@@ -53,7 +56,8 @@ export default function BskyThreadPanel({
   const session = bsky.useBskySession(owner);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [mine, setMine] = useState<{ key: string; text: string; at: number }[]>([]);
+  const [mine, setMine] = useState<{ key: string; text: string; at: number; images: string[] }[]>([]);
+  const [att, setAtt] = useState<ReplyAttachment | null>(null);
 
   const q = useQuery({
     queryKey: ["bsky-thread", post.uri, session?.did ?? ""],
@@ -69,7 +73,8 @@ export default function BskyThreadPanel({
     for (const g of groups) {
       g.forEach((p, i) => {
         if (bsky.classify(p) === "hidden") return;
-        const text = p.record.text ?? "";
+        const images = bskyReplyImages(p.embed);
+        const text = textWithout(p.record.text ?? "", images);
         if (isLikelySpam({ content: text, name: p.author.displayName })) return;
         out.push({
           key: p.uri,
@@ -81,6 +86,7 @@ export default function BskyThreadPanel({
           at: Math.floor(new Date(p.record.createdAt || p.indexedAt).getTime() / 1000),
           likes: p.likeCount,
           depth: i === 0 ? 0 : 1,
+          images,
         });
       });
     }
@@ -94,27 +100,36 @@ export default function BskyThreadPanel({
         text: m.text,
         at: m.at,
         depth: 0,
+        images: m.images,
       });
     return out;
   }, [q.data, mine, session, t]);
 
   async function send() {
     const body = text.trim();
-    if (!body || sending) return;
+    if ((!body && !att) || sending) return;
     if (!session) {
       onNeedConnect();
       return;
     }
     setSending(true);
     const key = `temp-${Date.now()}`;
-    setMine((p) => [...p, { key, text: body, at: Math.floor(Date.now() / 1000) }]);
+    const media = att;
+    const shown = media ? [media.kind === "image" ? media.preview : media.url] : [];
+    setMine((p) => [...p, { key, text: body, at: Math.floor(Date.now() / 1000), images: shown }]);
     setText("");
+    setAtt(null);
     try {
-      await bsky.createPost(owner, { text: bsky.fitText(body), reply: { root: post, parent: post } });
+      await bsky.createPost(owner, {
+        text: bsky.fitText(body),
+        reply: { root: post, parent: post },
+        ...bskyReplyMedia(media),
+      });
       onReplied?.();
     } catch {
       setMine((p) => p.filter((m) => m.key !== key));
       setText(body);
+      setAtt(media);
     } finally {
       setSending(false);
     }
@@ -142,6 +157,7 @@ export default function BskyThreadPanel({
                   <div className="whitespace-pre-wrap break-words">
                     <RichText text={r.text} />
                   </div>
+                  <ReplyImages urls={r.images} />
                 </div>
               </div>
             ))}
@@ -149,10 +165,11 @@ export default function BskyThreadPanel({
         )}
       </div>
       <div className="shrink-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-2">
-        <div className="liquid-lens flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5">
+        <ReplyMediaPreview value={att} onRemove={() => setAtt(null)} className="mb-2 ml-3" />
+        <div className="liquid-lens flex items-center gap-1 rounded-full py-1.5 pl-4 pr-1.5">
           <input
             className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] text-white placeholder:text-white/50 focus:outline-none"
-            placeholder={session ? `Reply as @${session.handle}` : "Connect Bluesky to reply"}
+            placeholder={session ? (session.handle ? `Reply as @${session.handle}` : "Reply on Bluesky") : "Connect Bluesky to reply"}
             value={text}
             maxLength={300}
             onFocus={() => !session && onNeedConnect()}
@@ -160,12 +177,13 @@ export default function BskyThreadPanel({
             onKeyDown={(e) => e.key === "Enter" && send()}
             autoCapitalize="sentences"
           />
+          {session && <ReplyMediaButtons value={att} onChange={setAtt} disabled={sending} />}
           <button
             onClick={send}
-            disabled={sending || !text.trim()}
+            disabled={sending || (!text.trim() && !att)}
             className={cn(
               "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-all active:scale-90",
-              text.trim() ? "bg-rouge-600" : "bg-white/[0.1] text-white/40",
+              text.trim() || att ? "bg-rouge-600" : "bg-white/[0.1] text-white/40",
             )}
             aria-label={t("post.postComment")}
           >

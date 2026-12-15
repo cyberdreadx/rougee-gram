@@ -12,6 +12,10 @@ import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { timeAgo, shortAddress } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import Avatar from "./Avatar";
+import { ReplyImages, ReplyMediaButtons, ReplyMediaPreview } from "./ReplyMediaTools";
+import { textWithout, withNostrMedia, type ReplyAttachment } from "@/lib/replyMedia";
+import { imagesOf } from "@/lib/nostrFeed";
+import { useToast } from "./Toast";
 import RichText from "./RichText";
 
 /**
@@ -25,25 +29,37 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
   const { replies, profiles } = useNoteThread(eventId, true);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const [mine, setMine] = useState<{ id: string; content: string; created_at: number; realId?: string }[]>([]);
+  const [mine, setMine] = useState<
+    { id: string; content: string; created_at: number; realId?: string; images?: string[] }[]
+  >([]);
+  const [att, setAtt] = useState<ReplyAttachment | null>(null);
+  const { toast } = useToast();
 
   const rows = useMemo(() => {
     const real = new Set(replies.map((r) => r.id));
     return [
       ...replies
         .filter((r) => !isLikelySpam({ content: r.content, name: profiles.get(r.pubkey)?.name }))
-        .map((r) => ({ id: r.id, pubkey: r.pubkey, content: r.content, created_at: r.created_at })),
-      ...mine.filter((m) => !m.realId || !real.has(m.realId)).map((m) => ({ ...m, pubkey: "" })),
+        .map((r) => {
+          const images = imagesOf(r);
+          return { id: r.id, pubkey: r.pubkey, content: textWithout(r.content, images), created_at: r.created_at, images };
+        }),
+      ...mine
+        .filter((m) => !m.realId || !real.has(m.realId))
+        .map((m) => ({ ...m, pubkey: "", images: m.images ?? [] })),
     ].sort((a, b) => a.created_at - b.created_at);
   }, [replies, profiles, mine]);
 
   async function send() {
     const body = text.trim();
-    if (!body || sending) return;
+    if ((!body && !att) || sending) return;
     setSending(true);
     const tempId = `temp-${Date.now()}`;
-    setMine((p) => [...p, { id: tempId, content: body, created_at: Math.floor(Date.now() / 1000) }]);
+    const media = att;
+    const shown = media ? [media.kind === "image" ? media.preview : media.url] : [];
+    setMine((p) => [...p, { id: tempId, content: body, created_at: Math.floor(Date.now() / 1000), images: shown }]);
     setText("");
+    setAtt(null);
     try {
       let picture: string | undefined;
       try {
@@ -51,13 +67,17 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
       } catch {
         /* optional */
       }
-      const ev = await publishEvent(address || "anon", buildReply({ id: eventId, pubkey: authorPubkey }, body), {
+      const tpl = await withNostrMedia(buildReply({ id: eventId, pubkey: authorPubkey }, body), media);
+      const ev = await publishEvent(address || "anon", tpl, {
         name: myProfile?.name?.trim() || (address ? shortAddress(address) : undefined),
         picture,
       });
       setMine((p) => p.map((m) => (m.id === tempId ? { ...m, realId: ev.id } : m)));
-    } catch {
+    } catch (e) {
       setMine((p) => p.filter((m) => m.id !== tempId));
+      setText(body);
+      setAtt(media);
+      if (media) toast(e instanceof Error ? e.message : "Couldn't send", "error");
     } finally {
       setSending(false);
     }
@@ -95,6 +115,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
                     <div className="whitespace-pre-wrap break-words">
                       <RichText text={r.content} />
                     </div>
+                    <ReplyImages urls={r.images} />
                   </div>
                 </div>
               );
@@ -103,7 +124,8 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
         )}
       </div>
       <div className="shrink-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-2">
-        <div className="liquid-lens flex items-center gap-2 rounded-full py-1.5 pl-4 pr-1.5">
+        <ReplyMediaPreview value={att} onRemove={() => setAtt(null)} className="mb-2 ml-3" />
+        <div className="liquid-lens flex items-center gap-1 rounded-full py-1.5 pl-4 pr-1.5">
           <input
             className="min-w-0 flex-1 bg-transparent py-1.5 text-[15px] text-white placeholder:text-white/50 focus:outline-none"
             placeholder={t("post.postReply", "Post your reply")}
@@ -113,12 +135,13 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
             onKeyDown={(e) => e.key === "Enter" && send()}
             autoCapitalize="sentences"
           />
+          <ReplyMediaButtons value={att} onChange={setAtt} disabled={sending} />
           <button
             onClick={send}
-            disabled={sending || !text.trim()}
+            disabled={sending || (!text.trim() && !att)}
             className={cn(
               "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-all active:scale-90",
-              text.trim() ? "bg-rouge-600" : "bg-white/[0.1] text-white/40",
+              text.trim() || att ? "bg-rouge-600" : "bg-white/[0.1] text-white/40",
             )}
             aria-label={t("post.postComment")}
           >
