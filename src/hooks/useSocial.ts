@@ -384,6 +384,8 @@ export function usePostStoryBody() {
     if (!wallet) throw new Error("Unlock your wallet first.");
     const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
     if (!res.success) throw new Error(res.error || "Couldn't add to your story.");
+    const id = write.newPostId(res);
+    if (id) recordMentions(id, extractMentions(body));
     invalidateFeeds(client, publicKey);
   };
 }

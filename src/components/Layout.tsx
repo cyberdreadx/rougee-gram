@@ -23,6 +23,7 @@ import { startNostrNotifications } from "@/lib/nostrNotifications";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 import AccountSwitcherHost from "@/components/AccountSwitcher";
+import StoryStudioHost from "@/components/StoryStudioHost";
 import { openAccountSwitcher } from "@/lib/accountSwitcher";
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -55,6 +56,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <CreatePostProvider>
       <AccountSwitcherHost />
+      <StoryStudioHost />
       <div className="min-h-screen bg-ink">
         <div className="mx-auto flex max-w-6xl">
           <DesktopSidebar />

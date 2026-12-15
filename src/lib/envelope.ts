@@ -207,6 +207,28 @@ export interface StoryEnvelope {
   /** Sticker positions for `tags`, flat [x0, y0, x1, y1, …] as 0–100 % of the
    *  image. Absent → stickers sit in a row above the caption. */
   tagPos?: number[];
+  /** Story editor: text overlays, drawn live by the viewer (not burned in, so
+   *  they work on videos and on re-shared media too). */
+  txts?: StoryText[];
+  /** Story editor: filter id (see storyLooks.ts). */
+  flt?: string;
+  /** Story editor: animated effect id (see StoryEffect.tsx). */
+  fx?: string;
+}
+
+/** A text overlay on a story. Positions are % of the 9:16 story frame. */
+export interface StoryText {
+  /** Text (may contain @mentions). */
+  t: string;
+  /** Center, 0–100 % of the frame. */
+  x: number;
+  y: number;
+  /** Font size, % of the frame width (default 7). */
+  s?: number;
+  /** Text color (#rrggbb). */
+  c?: string;
+  /** Style: "classic" | "neon" | "box" | "type" | "glitch". */
+  st?: string;
 }
 
 /** A single "link in bio" — an external URL with an optional display label. */

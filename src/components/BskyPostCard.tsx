@@ -504,7 +504,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
               <div className="glass absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl" role="menu">
-                <AddToStoryItem build={() => storyBodyFromBsky(p)} onClose={() => setMenuOpen(false)} />
+                <AddToStoryItem build={() => storyBodyFromBsky(p)} onClose={() => setMenuOpen(false)} label={`Sharing @${a.handle}'s post`} />
                 <button
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
                   onClick={() => {

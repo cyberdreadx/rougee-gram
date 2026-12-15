@@ -4,7 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { X, Volume2, VolumeX, Send, Eye, Loader2, ArrowUpRight, PlusCircle } from "lucide-react";
-import { decodeBody, isVideoMime, type StoryEnvelope } from "@/lib/envelope";
+import { decodeBody, encodeStory, isVideoMime, type StoryEnvelope } from "@/lib/envelope";
+import { openStoryStudio } from "@/lib/storyStudioStore";
 import { markStoriesSeen, type StoryGroup } from "@/hooks/useStories";
 import { useProfile } from "@/hooks/useProfile";
 import { useAuth } from "@/store/auth";
@@ -27,8 +28,9 @@ import { bskyPostRoute } from "@/lib/bsky";
 import MediaVideo from "./MediaVideo";
 import RichText from "./RichText";
 import TagStickers from "./TagStickers";
+import StoryOverlay, { StoryFrame, cleanStoryTexts } from "./StoryOverlay";
+import { storyLookById } from "@/lib/storyLooks";
 import { useMyUsername, useUsername } from "@/hooks/useUsername";
-import { useReshareStory } from "@/hooks/useSocial";
 
 const IMAGE_MS = 5000;
 const REACTIONS = ["❤️", "🔥", "😂", "😮", "😢", "👏"];
@@ -77,21 +79,27 @@ export default function StoryViewer({
   // "Add this to your story" — offered to people tagged in someone else's story.
   const { data: myHandle } = useMyUsername();
   const { data: authorHandle } = useUsername(group?.pubkey);
-  const reshare = useReshareStory();
-  const [resharing, setResharing] = useState(false);
   const iAmTagged =
     !!myHandle && storyTags.includes(String(myHandle).toLowerCase()) && group?.pubkey !== publicKey;
-  const doReshare = async () => {
-    if (!story || resharing) return;
-    setResharing(true);
-    try {
-      await reshare(story, authorHandle);
-      toast("Added to your story", "success");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't add to your story", "error");
-    } finally {
-      setResharing(false);
-    }
+  // Opens the story editor on their media, crediting them with an @ tag.
+  const doReshare = () => {
+    if (!story || !data?.cid) return;
+    setPaused(true);
+    const s = data;
+    const ok = openStoryStudio(
+      encodeStory({
+        cid: s.cid,
+        mime: s.mime,
+        w: s.w,
+        h: s.h,
+        dur: s.dur,
+        poster: s.poster,
+        tags: authorHandle ? [`@${authorHandle}`] : undefined,
+        tagPos: authorHandle && !isVideoMime(s.mime) ? [50, 82] : undefined,
+      }),
+      authorHandle ? `Sharing @${authorHandle}'s story` : undefined,
+    );
+    if (!ok) toast("This story can't be shared.", "error");
   };
   const isMine = !!group && group.pubkey === publicKey;
   const myReaction = story ? reactions[story.id] : undefined;
@@ -285,6 +293,7 @@ export default function StoryViewer({
           onPointerCancel={() => setPaused(false)}
           onPointerLeave={() => setPaused(false)}
         >
+          <EditedFrame data={data} onTag={openTag}>
           {data.cid ? (
             isVideo ? (
               <MediaVideo
@@ -331,6 +340,7 @@ export default function StoryViewer({
               </p>
             </div>
           )}
+          </EditedFrame>
         </div>
 
         {/* caption + engagement (higher z than the tap layer; own handlers) */}
@@ -340,7 +350,7 @@ export default function StoryViewer({
           onPointerUp={(e) => e.stopPropagation()}
         >
           {/* Tagged people — tappable @handle stickers (Instagram-style). */}
-          {storyTags.length > 0 && !placedTags && (
+          {storyTags.length > 0 && !placedTags && !data.txts?.length && (
             <div className="flex flex-wrap justify-center gap-1.5">
               {storyTags.map((h) => (
                 <button
@@ -369,10 +379,9 @@ export default function StoryViewer({
           {iAmTagged && data.cid && (
             <button
               onClick={doReshare}
-              disabled={resharing}
               className="mx-auto flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black shadow-lg disabled:opacity-60"
             >
-              {resharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlusCircle className="h-4 w-4" />}
+              <PlusCircle className="h-4 w-4" />
               Add this to your story
             </button>
           )}
@@ -516,5 +525,31 @@ function SeenByRow({ viewer, at, emoji }: { viewer: string; at: number; emoji?: 
       </div>
       {emoji && <span className="shrink-0 text-lg">{emoji}</span>}
     </li>
+  );
+}
+
+/**
+ * A story made in the story editor: media in the 9:16 frame it was composed in,
+ * with its filter, animated effect and texts drawn live. Plain stories render
+ * as before. Texts with an @mention open that profile.
+ */
+function EditedFrame({ data, onTag, children }: { data: StoryEnvelope; onTag: (h: string) => void; children: React.ReactNode }) {
+  const edited = !!((Array.isArray(data.txts) && data.txts.length) || data.flt || data.fx);
+  if (!edited) return <>{children}</>;
+  return (
+    <StoryFrame className="relative overflow-hidden">
+      <div className="absolute inset-0 flex items-center justify-center" style={{ filter: storyLookById(data.flt)?.filter }}>
+        {children}
+      </div>
+      <StoryOverlay
+        flt={data.flt}
+        fx={data.fx}
+        txts={cleanStoryTexts(data.txts)}
+        onTextTap={(tx) => {
+          const m = /@([a-z0-9_]{3,20})/i.exec(tx.t);
+          if (m) onTag(m[1].toLowerCase());
+        }}
+      />
+    </StoryFrame>
   );
 }
