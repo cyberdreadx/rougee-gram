@@ -8,12 +8,15 @@ android {
 }
 
 dependencies {
+    implementation project(':capacitor-community-media')
     implementation project(':capacitor-app')
     implementation project(':capacitor-haptics')
     implementation project(':capacitor-keyboard')
+    implementation project(':capacitor-push-notifications')
     implementation project(':capacitor-share')
     implementation project(':capacitor-splash-screen')
     implementation project(':capacitor-status-bar')
+    implementation project(':capgo-capacitor-native-biometric')
 
 }
 
