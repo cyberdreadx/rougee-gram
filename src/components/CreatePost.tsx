@@ -107,7 +107,7 @@ export default function CreatePostDialog({
   const client = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   // Stories open straight into the camera in the app, like Instagram.
-  const [cameraOpen, setCameraOpen] = useState(isNative && initialMode === "story");
+  const [cameraOpen, setCameraOpen] = useState(isNative && (initialMode === "story" || initialMode === "reel"));
 
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
@@ -344,7 +344,7 @@ export default function CreatePostDialog({
     if (m === mode) return;
     reset();
     setMode(m);
-    setCameraOpen(isNative && m === "story");
+    setCameraOpen(isNative && (m === "story" || m === "reel"));
   }
 
   function uploadStage() {
@@ -879,12 +879,12 @@ export default function CreatePostDialog({
               max={mode === "post" ? CAROUSEL_MAX : 1}
               onPick={pickFiles}
               onBrowse={() => fileInput.current?.click()}
-              onCamera={isReelMode ? undefined : () => setCameraOpen(true)}
+              onCamera={() => setCameraOpen(true)}
             />
           ) : (
             <DropZone onFiles={pickFiles} onBrowse={() => fileInput.current?.click()} mode={mode} />
           )}
-          {!hasNativeGallery && isStory && (
+          {!hasNativeGallery && (
             <button
               type="button"
               onClick={() => setCameraOpen(true)}
@@ -1414,6 +1414,8 @@ export default function CreatePostDialog({
             if (!hasNativeGallery) fileInput.current?.click();
           }}
           onClose={() => setCameraOpen(false)}
+          modes={isReelMode ? "video" : mode === "post" ? "both" : "photo"}
+          maxSeconds={isReelMode ? REEL_MAX_SECONDS : isStory ? 60 : REEL_MAX_SECONDS}
         />
       )}
 
