@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useSwipeDownClose } from "@/hooks/useSwipeDownClose";
 import SmartLink from "./SmartLink";
 import { Link, useNavigate } from "react-router-dom";
 import { bskyConvoRoute, convoForMember } from "@/lib/bskyChat";
@@ -283,6 +284,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
   const [comments, setComments] = useState(false);
   const [connect, setConnect] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ images: ImageView[]; i: number } | null>(null);
+  const zoomSwipe = useSwipeDownClose(() => setLightbox(null));
   const [following, setFollowing] = useState<string | undefined>(p.author.viewer?.following);
   const videoBox = useRef<HTMLDivElement | null>(null);
 
@@ -628,15 +630,18 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
 
       {lightbox && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+          className="fixed inset-0 z-[60] flex touch-none items-center justify-center bg-black p-4"
+          style={{ backgroundColor: `rgba(0,0,0,${0.9 * zoomSwipe.fade})` }}
           onClick={() => setLightbox(null)}
           role="dialog"
           aria-modal="true"
+          {...zoomSwipe.handlers}
         >
           <img
             src={lightbox.images[lightbox.i].fullsize}
             alt={lightbox.images[lightbox.i].alt ?? ""}
             className="max-h-[92vh] max-w-full rounded-lg object-contain"
+            style={zoomSwipe.style}
             onClick={(e) => e.stopPropagation()}
           />
           <button

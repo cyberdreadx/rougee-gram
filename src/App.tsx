@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import PullToRefresh from "@/components/PullToRefresh";
 import { useAutoIdentity } from "@/hooks/useAutoIdentity";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -107,6 +108,7 @@ export default function App() {
   return (
     <Layout>
       <TermsGate />
+      <PullToRefresh />
       <CoachMarks />
       <PushPrompt />
       {/* Home stays mounted while you visit other screens (Instagram-style):

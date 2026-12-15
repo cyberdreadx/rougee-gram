@@ -237,17 +237,53 @@ export default function StoryViewer({
     downAt.current = performance.now();
     downPos.current = { x: e.clientX, y: e.clientY };
     moved.current = false;
+    pressed.current = true;
     setPaused(true);
   }
+  // Swipes: down closes (the story follows your finger), left / right jump
+  // to the next / previous person, up opens the reply box.
+  const [dragY, setDragY] = useState(0);
+  const replyInput = useRef<HTMLInputElement>(null);
+  const pressed = useRef(false);
   function onPointerMove(e: React.PointerEvent) {
-    if (moved.current) return;
+    if (!pressed.current) return;
     const dx = e.clientX - downPos.current.x;
     const dy = e.clientY - downPos.current.y;
-    if (Math.hypot(dx, dy) > 12) moved.current = true;
+    if (!moved.current && Math.hypot(dx, dy) > 12) moved.current = true;
+    if (moved.current) setDragY(dy > 0 && dy > Math.abs(dx) ? dy : 0);
+  }
+  function nextPerson() {
+    setProgress(0);
+    if (gi < groups.length - 1) {
+      setGi(gi + 1);
+      setSi(0);
+    } else onClose();
+  }
+  function prevPerson() {
+    if (gi === 0) return;
+    setProgress(0);
+    setGi(gi - 1);
+    setSi(0);
   }
   function onPointerUp(e: React.PointerEvent) {
     const held = performance.now() - downAt.current;
+    const wasPressed = pressed.current;
+    pressed.current = false;
     setPaused(false);
+    setDragY(0);
+    if (wasPressed && moved.current) {
+      const dx = e.clientX - downPos.current.x;
+      const dy = e.clientY - downPos.current.y;
+      const fast = held < 600;
+      if (Math.abs(dy) > Math.abs(dx) * 1.2) {
+        if (dy > 110 || (dy > 60 && fast)) onClose();
+        else if (dy < -70 && fast) replyInput.current?.focus();
+      } else if (Math.abs(dx) > Math.abs(dy) * 1.2 && (Math.abs(dx) > 90 || (Math.abs(dx) > 50 && fast))) {
+        if (dx < 0) nextPerson();
+        else prevPerson();
+      }
+      return;
+    }
     if (held < 250 && !moved.current) {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -259,8 +295,20 @@ export default function StoryViewer({
   if (!group || !story || !data) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black">
-      <div className="relative h-full w-full max-w-[440px] bg-black">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black"
+      data-testid="story-viewer"
+      style={dragY ? { backgroundColor: `rgba(0,0,0,${Math.max(0.3, 1 - dragY / 500)})` } : undefined}
+    >
+      <div
+        className="relative h-full w-full max-w-[440px] bg-black"
+        style={{
+          transform: dragY ? `translate3d(0,${dragY}px,0) scale(${Math.max(0.82, 1 - dragY / 1600)})` : undefined,
+          borderRadius: dragY ? 24 : undefined,
+          overflow: dragY ? "hidden" : undefined,
+          transition: dragY ? "none" : "transform 200ms ease",
+        }}
+      >
         {/* progress bars */}
         <div className="absolute inset-x-0 top-0 z-20 flex gap-1 p-2 pt-[calc(var(--safe-top)+0.5rem)]">
           {group.stories.map((s, idx) => (
@@ -306,8 +354,15 @@ export default function StoryViewer({
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerCancel={() => setPaused(false)}
-          onPointerLeave={() => setPaused(false)}
+          onPointerCancel={() => {
+            pressed.current = false;
+            setPaused(false);
+            setDragY(0);
+          }}
+          onPointerLeave={() => {
+            if (pressed.current) return; // a drag that leaves the frame still counts
+            setPaused(false);
+          }}
         >
           <EditedFrame data={data} onTag={openTag}>
           {data.cid ? (
@@ -458,6 +513,7 @@ export default function StoryViewer({
               {dmsEnabled && dmCapable && (
                 <div className="flex items-center gap-2">
                   <input
+                    ref={replyInput}
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
                     onFocus={() => setPaused(true)}
