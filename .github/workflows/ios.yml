@@ -35,18 +35,16 @@ concurrency:
 jobs:
   verify:
     if: github.event_name == 'pull_request'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Use newest Xcode
         run: |
           # Newest RELEASE Xcode on the runner (App Store Connect rejects
-          # beta builds). macos-15 carries Xcode 26.x (iOS 26 SDK), which
-          # App Store Connect accepts today, and its runner pool is larger
-          # than macos-26's, whose jobs kept timing out in the queue.
-          # Apple requires the iOS 27 SDK (Xcode 27+) for uploads from
-          # April 2027 (ITMS-90725): move to an image that has it by then.
+          # beta builds). Apple requires the iOS 27 SDK (Xcode 27+) for
+          # uploads from April 2027 (ITMS-90725), hence the macos-26 image.
+          # (macos-15 was tried for shorter queues; it queued just as long.)
           XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc' | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
@@ -75,7 +73,7 @@ jobs:
 
   testflight:
     if: github.event_name != 'pull_request'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -99,11 +97,9 @@ jobs:
       - name: Use newest Xcode
         run: |
           # Newest RELEASE Xcode on the runner (App Store Connect rejects
-          # beta builds). macos-15 carries Xcode 26.x (iOS 26 SDK), which
-          # App Store Connect accepts today, and its runner pool is larger
-          # than macos-26's, whose jobs kept timing out in the queue.
-          # Apple requires the iOS 27 SDK (Xcode 27+) for uploads from
-          # April 2027 (ITMS-90725): move to an image that has it by then.
+          # beta builds). Apple requires the iOS 27 SDK (Xcode 27+) for
+          # uploads from April 2027 (ITMS-90725), hence the macos-26 image.
+          # (macos-15 was tried for shorter queues; it queued just as long.)
           XC=$(ls -d /Applications/Xcode_*.app | grep -viE 'beta|_rc' | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
