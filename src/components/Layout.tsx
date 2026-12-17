@@ -3,7 +3,7 @@ import { restoreNostrKey } from "@/lib/nostrVault";
 import { startPrefsBackup } from "@/lib/prefsBackup";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { Home, Compass, Search, PlusSquare, Plus, Settings, LogOut, Film, Heart, Send } from "lucide-react";
+import { Home, Compass, Search, PlusSquare, CirclePlus, Settings, LogOut, Film, Heart, Send } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { CreatePostProvider, useCreatePost } from "./CreatePostContext";
@@ -330,45 +330,34 @@ function MobileBottomNav() {
   const { address } = useAuth();
   const { open } = useCreatePost();
   const profile = useMyProfile();
-  const { pathname } = useLocation();
-  const [collapsed, setCollapsed] = useHideOnScroll();
-  // Bars that sit above the nav (comment / message composers) slide down beside
-  // the collapsed bubble — see .above-nav in index.css.
+  const [collapsed] = useHideOnScroll();
+  // Bars that sit above the nav (comment / message composers) drop to the
+  // bottom edge while the nav is away — see .above-nav in index.css.
   useEffect(() => {
     document.documentElement.toggleAttribute("data-nav-collapsed", collapsed);
     return () => document.documentElement.removeAttribute("data-nav-collapsed");
   }, [collapsed]);
 
-  // Screens with their own bottom composer don't get the floating "+".
-  const hasComposer = /^\/(p|n|messages)\//.test(pathname);
-  const onProfile = !!address && pathname.startsWith(`/u/${address}`);
-  const BubbleIcon =
-    pathname.startsWith("/explore") ? Search : pathname.startsWith("/reels") ? Film : Home;
-
   return (
-    // X / iOS 26 floating Liquid Glass tab bar. Scrolling down shrinks it into
-    // one glass bubble (bottom-left) plus a floating "+"; scrolling up or
-    // tapping the bubble opens it again.
+    // Floating clear-glass tab bar. Scrolling down slides it away so the
+    // content gets the whole screen; scrolling up brings it back.
     <nav className="mobile-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] transition-[transform,opacity] duration-300 ease-spring md:hidden">
-      <div className="relative mx-auto h-[3.75rem] max-w-md">
+      <div
+        className={cn(
+          "relative mx-auto h-[3.75rem] max-w-md transition-[transform,opacity] duration-300 ease-spring",
+          collapsed ? "translate-y-[160%] opacity-0" : "translate-y-0 opacity-100",
+        )}
+        data-testid="tabbar"
+        data-hidden={collapsed ? "1" : "0"}
+      >
         <div
           className={cn(
-            "liquid-lens absolute inset-0 flex items-center justify-between rounded-full px-1.5 transition-[clip-path] duration-500 ease-spring",
+            "liquid-lens absolute inset-0 flex items-center justify-between rounded-full px-1.5",
             collapsed ? "pointer-events-none" : "pointer-events-auto",
           )}
-          style={{
-            clipPath: collapsed
-              ? "inset(0 calc(100% - 3.75rem) 0 0 round 999px)"
-              : "inset(0 0 0 0 round 999px)",
-          }}
           aria-hidden={collapsed || undefined}
         >
-          <div
-            className={cn(
-              "flex w-full items-center justify-between transition-opacity duration-200",
-              collapsed ? "opacity-0" : "opacity-100 delay-100",
-            )}
-          >
+          <div className="flex w-full items-center justify-between">
             {/* Home fills solid when active — Instagram's signature tab behavior. */}
             <BottomLink
               to="/"
@@ -386,9 +375,7 @@ function MobileBottomNav() {
               className="flex h-12 flex-1 items-center justify-center text-white transition-transform duration-200 ease-spring active:scale-90"
               aria-label={t("nav.create")}
             >
-              <span className="flex h-10 w-12 items-center justify-center rounded-full bg-rouge-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(168,85,247,0.7)]">
-                <Plus className="h-6 w-6" strokeWidth={2.5} />
-              </span>
+              <CirclePlus className="h-7 w-7" strokeWidth={1.75} />
             </button>
             <BottomLink to="/reels" icon={Film} label={t("nav.reels")} />
             <NavLink
@@ -407,46 +394,6 @@ function MobileBottomNav() {
             </NavLink>
           </div>
         </div>
-
-        {/* Collapsed: one glass bubble showing where you are. Tap = open the bar. */}
-        <button
-          type="button"
-          onClick={() => setCollapsed(false)}
-          className={cn(
-            "liquid-lens absolute left-0 top-0 flex h-[3.75rem] w-[3.75rem] items-center justify-center rounded-full text-white transition-[opacity,transform] duration-300 ease-spring active:scale-90",
-            collapsed ? "pointer-events-auto opacity-100" : "pointer-events-none scale-90 opacity-0",
-          )}
-          aria-label={t("nav.showMenu", "Show menu")}
-          tabIndex={collapsed ? 0 : -1}
-        >
-          {onProfile ? (
-            <Avatar refUri={profile?.avatarRef} seed={address} name={profile?.name} size={30} />
-          ) : (
-            <span className="relative">
-              <BubbleIcon className="h-6 w-6" strokeWidth={2.25} fill={BubbleIcon === Home ? "currentColor" : "none"} />
-              {newPosts && BubbleIcon === Home ? (
-                <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-rouge-500 ring-2 ring-black" />
-              ) : null}
-            </span>
-          )}
-        </button>
-
-        {/* Collapsed: floating create button (X-style FAB). */}
-        {!hasComposer && (
-          <button
-            type="button"
-            onClick={() => open()}
-            className={cn(
-              "absolute right-0 top-0.5 flex h-14 w-14 items-center justify-center rounded-full bg-rouge-600 text-white transition-[opacity,transform] duration-300 ease-spring active:scale-90",
-              "shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-2px_6px_rgba(0,0,0,0.25),0_10px_24px_-6px_rgba(168,85,247,0.75)]",
-              collapsed ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-50 opacity-0",
-            )}
-            aria-label={t("nav.create")}
-            tabIndex={collapsed ? 0 : -1}
-          >
-            <Plus className="h-7 w-7" strokeWidth={2.5} />
-          </button>
-        )}
       </div>
     </nav>
   );
@@ -486,7 +433,7 @@ function BottomLink({
       {({ isActive }) => (
         <span className="relative">
           <Icon
-            className={cn("h-6 w-6", isActive ? "text-white" : "text-white/60")}
+            className={cn("h-6 w-6", isActive ? "text-white" : "text-white/85")}
             strokeWidth={isActive ? 2.25 : 1.75}
             fill={fillOnActive && isActive ? "currentColor" : "none"}
           />

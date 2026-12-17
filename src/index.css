@@ -113,20 +113,34 @@
      content shows through, with a lensing rim: a bright specular edge on top,
      a soft inner glow around the border and a sheen that fades downwards. */
   .liquid-lens {
+    /* Clear glass: what is behind stays readable through it, only softened,
+       and the rim catches the light. Icons carry their own shadow so they
+       stay legible over bright photos. */
     background:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(255, 255, 255, 0) 100%),
-      rgba(22, 22, 26, 0.42);
-    -webkit-backdrop-filter: blur(22px) saturate(2) brightness(1.05);
-    backdrop-filter: blur(22px) saturate(2) brightness(1.05);
-    border: 0.5px solid rgba(255, 255, 255, 0.16);
+      linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(255, 255, 255, 0.05) 100%),
+      rgba(24, 24, 28, 0.24);
+    -webkit-backdrop-filter: blur(9px) saturate(1.9) brightness(1.08);
+    backdrop-filter: blur(9px) saturate(1.9) brightness(1.08);
+    border: 0.5px solid rgba(255, 255, 255, 0.22);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
-      inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
-      inset -1px 0 0 0 rgba(255, 255, 255, 0.08),
-      inset 0 -1px 0 0 rgba(255, 255, 255, 0.05),
-      inset 0 0 14px 2px rgba(255, 255, 255, 0.05),
-      0 12px 32px -10px rgba(0, 0, 0, 0.7),
-      0 2px 6px -2px rgba(0, 0, 0, 0.4);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.42),
+      inset 0 -1px 0 0 rgba(255, 255, 255, 0.16),
+      inset 1.5px 0 1px -0.5px rgba(255, 255, 255, 0.2),
+      inset -1.5px 0 1px -0.5px rgba(255, 255, 255, 0.2),
+      inset 0 0 10px 1px rgba(255, 255, 255, 0.07),
+      0 10px 28px -10px rgba(0, 0, 0, 0.65),
+      0 2px 6px -2px rgba(0, 0, 0, 0.35);
+  }
+  .liquid-lens svg {
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+  }
+  /* The selected tab inside the clear bar: a brighter pane of glass. */
+  .liquid-lens .liquid-thumb {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.16));
+    box-shadow:
+      inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.5),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+      0 2px 8px -2px rgba(0, 0, 0, 0.35);
   }
   /* Selected "lens" inside a liquid control (active tab / segment). */
   .liquid-thumb {
@@ -267,12 +281,10 @@
       bottom 450ms cubic-bezier(0.32, 0.72, 0, 1),
       left 450ms cubic-bezier(0.32, 0.72, 0, 1);
   }
-  /* Nav collapsed to its bubble: the composer drops to the bottom row, to the
-     right of the bubble (X-style). */
+  /* Nav slid away (scrolling down): the composer drops to the bottom row. */
   @media (max-width: 767.98px) {
     :root[data-nav-collapsed] .above-nav {
       bottom: max(var(--safe-bottom), 0.5rem);
-      left: calc(3.75rem + 0.5rem);
     }
   }
 }
