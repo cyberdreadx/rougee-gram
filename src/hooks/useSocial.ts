@@ -462,6 +462,10 @@ export function useToggleFollow(pubkey: string) {
     onSettled: () => {
       client.invalidateQueries({ queryKey: key });
       client.invalidateQueries({ queryKey: qk.feed(publicKey) });
+      // The people lists show it next time they open. Not in place: a row
+      // shouldn't vanish from an open list the moment you tap Unfollow.
+      client.invalidateQueries({ queryKey: ["combined-follows", pubkey, "followers"], refetchType: "none" });
+      client.invalidateQueries({ queryKey: ["combined-follows", publicKey, "following"], refetchType: "none" });
     },
   });
 }

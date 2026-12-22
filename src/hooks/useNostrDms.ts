@@ -11,7 +11,8 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { SubCloser } from "nostr-tools/abstract-pool";
 import { useAuth } from "@/store/auth";
-import { getPool, cachedProfile, parseProfile, NOSTR_RELAYS, type NostrProfile } from "@/lib/nostrFeed";
+import { getPool, cachedProfile, type NostrProfile } from "@/lib/nostrFeed";
+import { loadNostrProfile } from "@/lib/nostrProfiles";
 import { getExtension } from "@/lib/nostrAuth";
 import {
   ensureDmInbox,
@@ -263,14 +264,6 @@ export function useNostrProfile(pubkey: string | undefined) {
     enabled: !!pubkey,
     staleTime: 10 * 60_000,
     initialData: pubkey ? cachedProfile(pubkey) : undefined,
-    queryFn: async () => {
-      const evs = await getPool().querySync(
-        NOSTR_RELAYS,
-        { kinds: [0], authors: [pubkey!] },
-        { maxWait: 4000 },
-      );
-      const newest = evs.sort((a, b) => b.created_at - a.created_at)[0];
-      return newest ? parseProfile(newest.content) : null;
-    },
+    queryFn: () => loadNostrProfile(pubkey!),
   });
 }

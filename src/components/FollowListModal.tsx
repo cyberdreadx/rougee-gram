@@ -102,7 +102,7 @@ function CombinedFollowList({ pubkey, dir, emptyText }: { pubkey: string; dir: F
       </div>
     );
   }
-  if (q.isError || !q.data) {
+  if (!q.data) {
     return <p className="py-12 text-center text-sm text-ink-muted">{t("follows.loadError")}</p>;
   }
   const d = q.data;
@@ -117,7 +117,7 @@ function CombinedFollowList({ pubkey, dir, emptyText }: { pubkey: string; dir: F
   if (tab === "all" || tab === "bsky")
     d.bsky.forEach((p) => rows.push(<BskyPersonRow key={`b${p.did}`} person={p} />));
   if (tab === "all" || tab === "nostr") d.nostr.forEach((pk) => rows.push(<NostrPersonRow key={`n${pk}`} pubkey={pk} />));
-  const moreOnBsky = (tab === "all" || tab === "bsky") && d.bskyHandle && d.bskyCount > d.bsky.length;
+  const moreOnBsky = !d.partial && (tab === "all" || tab === "bsky") && d.bskyHandle && d.bskyCount > d.bsky.length;
 
   return (
     <div>
@@ -144,7 +144,11 @@ function CombinedFollowList({ pubkey, dir, emptyText }: { pubkey: string; dir: F
           Nostr has no central server, so this is what relays report and may be incomplete.
         </p>
       )}
-      {rows.length === 0 ? (
+      {rows.length === 0 && d.partial && q.isFetching ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
+        </div>
+      ) : rows.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-12 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-ink-border text-ink-muted">
             <Users className="h-7 w-7" />
@@ -166,6 +170,11 @@ function CombinedFollowList({ pubkey, dir, emptyText }: { pubkey: string; dir: F
               have={d.bsky.map((p) => p.did)}
               remaining={d.bskyCount - d.bsky.length}
             />
+          )}
+          {d.partial && q.isFetching && (
+            <div className="flex justify-center py-3" role="status" aria-label="Loading more people">
+              <Loader2 className="h-4 w-4 animate-spin text-ink-muted" />
+            </div>
           )}
         </div>
       )}
