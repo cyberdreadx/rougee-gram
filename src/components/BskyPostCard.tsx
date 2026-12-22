@@ -31,6 +31,7 @@ import { formatCount, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useToast } from "./Toast";
 import Avatar from "./Avatar";
+import DoubleTapLike from "./DoubleTapLike";
 import AddToStoryItem from "./AddToStoryItem";
 import { storyBodyFromBsky } from "@/lib/shareToStory";
 import MediaVideo from "./MediaVideo";
@@ -155,13 +156,26 @@ function parts(embed: BskyPostView["embed"]) {
 const ratioOf = (r?: { width: number; height: number }) =>
   r && r.width > 0 && r.height > 0 ? Math.min(1.91, Math.max(0.8, r.width / r.height)) : undefined;
 
-function Images({ images, onOpen }: { images: ImageView[]; onOpen: (i: number) => void }) {
+function Images({
+  images,
+  liked,
+  onLike,
+  onOpen,
+}: {
+  images: ImageView[];
+  liked: boolean;
+  onLike: () => boolean | void;
+  onOpen: (i: number) => void;
+}) {
   const [idx, setIdx] = useState(0);
   if (images.length === 1) {
     const im = images[0];
     return (
-      <div
-        className="-mx-4 mt-3 overflow-hidden bg-white/5 sm:mx-0 sm:rounded-xl"
+      <DoubleTapLike
+        liked={liked}
+        onLike={onLike}
+        onTap={() => onOpen(0)}
+        className="-mx-4 mt-3 select-none overflow-hidden bg-white/5 sm:mx-0 sm:rounded-xl"
         style={{ aspectRatio: `${ratioOf(im.aspectRatio) ?? 4 / 5}` }}
       >
         <img
@@ -169,14 +183,19 @@ function Images({ images, onOpen }: { images: ImageView[]; onOpen: (i: number) =
           alt={im.alt ?? ""}
           loading="lazy"
           decoding="async"
-          onClick={() => onOpen(0)}
           className="h-full w-full cursor-zoom-in object-cover"
         />
-      </div>
+      </DoubleTapLike>
     );
   }
   return (
-    <div className="relative -mx-4 mt-3 overflow-hidden bg-black sm:mx-0 sm:rounded-xl" style={{ aspectRatio: "4 / 5" }}>
+    <DoubleTapLike
+      liked={liked}
+      onLike={onLike}
+      onTap={() => onOpen(idx)}
+      className="-mx-4 mt-3 select-none overflow-hidden bg-black sm:mx-0 sm:rounded-xl"
+      style={{ aspectRatio: "4 / 5" }}
+    >
       <div
         className="hide-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto"
         onScroll={(e) => {
@@ -191,7 +210,6 @@ function Images({ images, onOpen }: { images: ImageView[]; onOpen: (i: number) =
               alt={im.alt ?? ""}
               loading={i === 0 ? "eager" : "lazy"}
               decoding="async"
-              onClick={() => onOpen(i)}
               className="h-full w-full cursor-zoom-in object-cover"
             />
           </div>
@@ -200,7 +218,7 @@ function Images({ images, onOpen }: { images: ImageView[]; onOpen: (i: number) =
       <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white backdrop-blur">
         {idx + 1}/{images.length}
       </span>
-    </div>
+    </DoubleTapLike>
   );
 }
 
@@ -344,6 +362,13 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
     }
   };
 
+  // Double tap only ever likes; without a Bluesky account it asks to connect one.
+  const liked = !!stats?.like;
+  const doubleTapLike = () => {
+    void toggleLike();
+    return !!session;
+  };
+
   const toggleRepost = async () => {
     if (need("repost on Bluesky") || !stats || stats.repost === "pending") return;
     if (stats.repost) {
@@ -422,7 +447,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
     );
 
   const textBlock = text.trim() ? (
-    <>
+    <DoubleTapLike liked={liked} onLike={doubleTapLike} touchOnly>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
         {long && !expanded ? (
           <>
@@ -436,20 +461,22 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
         )}
       </p>
       <TranslateText text={text} className="mt-1" />
-    </>
+    </DoubleTapLike>
   ) : null;
 
   const media = (
     <>
       {embed.images && embed.images.length > 0 && (
-        <Images images={embed.images.slice(0, 10)} onOpen={(i) => setLightbox({ images: embed.images!, i })} />
+        <Images images={embed.images.slice(0, 10)} liked={liked} onLike={doubleTapLike} onOpen={(i) => setLightbox({ images: embed.images!, i })} />
       )}
       {embed.video?.playlist && (
-        <div
-          ref={videoBox}
-          className="relative -mx-4 mt-3 overflow-hidden bg-black sm:mx-0 sm:rounded-xl"
+        <DoubleTapLike
+          boxRef={videoBox}
+          liked={liked}
+          onLike={doubleTapLike}
+          onTap={openVideo}
+          className="-mx-4 select-none mt-3 overflow-hidden bg-black sm:mx-0 sm:rounded-xl"
           style={{ aspectRatio: `${ratioOf(embed.video.aspectRatio) ?? 16 / 9}`, maxHeight: "85vh" }}
-          onClick={openVideo}
         >
           <MediaVideo
             refUri={embed.video.playlist}
@@ -461,7 +488,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
           <span className="pointer-events-none absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white">
             <Play className="h-4 w-4 fill-current" />
           </span>
-        </div>
+        </DoubleTapLike>
       )}
     </>
   );

@@ -41,6 +41,7 @@ import { useIsSaved, useToggleSave } from "@/hooks/useSaved";
 import { resolveMediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import Avatar from "./Avatar";
+import DoubleTapLike from "./DoubleTapLike";
 import AddToStoryItem from "./AddToStoryItem";
 import { storyBodyFromNostr } from "@/lib/shareToStory";
 import FeedVideo from "./FeedVideo";
@@ -235,7 +236,7 @@ export default function NostrPostCard({
   const textBlock = (
     <>
       {post.body.trim() && (
-        <>
+        <DoubleTapLike liked={!!acted?.liked} onLike={() => void like()} touchOnly>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
             {hasMedia && <span className="mr-1.5 font-semibold">{n.name}</span>}
             <RichText text={bodyLong && !expanded ? post.body.slice(0, NOSTR_CLAMP).trimEnd() : post.body} />
@@ -257,7 +258,7 @@ export default function NostrPostCard({
               ))}
           </p>
           <TranslateText text={post.body} className="mt-1" />
-        </>
+        </DoubleTapLike>
       )}
     </>
   );
@@ -439,6 +440,8 @@ export default function NostrPostCard({
         <IgPhoto
           url={images[0]}
           priority={priority}
+          liked={!!acted?.liked}
+          onLike={() => void like()}
           onOpen={() => setLightbox(images[0])}
           onBroken={() => setBrokenImgs((prev) => new Set(prev).add(images[0]))}
         />
@@ -446,6 +449,8 @@ export default function NostrPostCard({
       {!blurred && images.length > 1 && (
         <NostrCarousel
           urls={images}
+          liked={!!acted?.liked}
+          onLike={() => void like()}
           onOpen={setLightbox}
           onBroken={(u) => setBrokenImgs((prev) => new Set(prev).add(u))}
         />
@@ -702,11 +707,15 @@ const clampRatio = (r: number) => Math.min(1.91, Math.max(0.8, r));
 /** A single Nostr photo, full width, framed like an Instagram post. */
 function IgPhoto({
   url,
+  liked,
+  onLike,
   onOpen,
   onBroken,
   priority,
 }: {
   url: string;
+  liked: boolean;
+  onLike: () => void;
   onOpen: () => void;
   onBroken: () => void;
   priority?: boolean;
@@ -715,8 +724,11 @@ function IgPhoto({
   // own ratio within Instagram's range; anything beyond is cropped (cover).
   const [ratio, setRatio] = useState<number | null>(null);
   return (
-    <div
-      className="-mx-4 mt-3 overflow-hidden bg-white/5 sm:mx-0 sm:rounded-xl"
+    <DoubleTapLike
+      liked={liked}
+      onLike={onLike}
+      onTap={onOpen}
+      className="-mx-4 mt-3 select-none overflow-hidden bg-white/5 sm:mx-0 sm:rounded-xl"
       style={{ aspectRatio: ratio ? `${clampRatio(ratio)}` : "4 / 5" }}
     >
       <img
@@ -727,7 +739,6 @@ function IgPhoto({
         // @ts-expect-error -- fetchpriority is valid HTML; React 18 types lag behind
         fetchpriority={priority ? "high" : undefined}
         decoding="async"
-        onClick={onOpen}
         onLoad={(e) => {
           const im = e.currentTarget;
           if (im.naturalWidth && im.naturalHeight) setRatio(im.naturalWidth / im.naturalHeight);
@@ -735,23 +746,33 @@ function IgPhoto({
         onError={(e) => onProxyError(e.currentTarget, url) || onBroken()}
         className="h-full w-full cursor-zoom-in object-cover"
       />
-    </div>
+    </DoubleTapLike>
   );
 }
 
 /** Several Nostr photos as a swipeable 4:5 carousel with a 1/N counter and dots. */
 function NostrCarousel({
   urls,
+  liked,
+  onLike,
   onOpen,
   onBroken,
 }: {
   urls: string[];
+  liked: boolean;
+  onLike: () => void;
   onOpen: (url: string) => void;
   onBroken: (url: string) => void;
 }) {
   const [idx, setIdx] = useState(0);
   return (
-    <div className="relative -mx-4 mt-3 overflow-hidden bg-black sm:mx-0 sm:rounded-xl" style={{ aspectRatio: "4 / 5" }}>
+    <DoubleTapLike
+      liked={liked}
+      onLike={onLike}
+      onTap={() => urls[idx] && onOpen(urls[idx])}
+      className="-mx-4 mt-3 select-none overflow-hidden bg-black sm:mx-0 sm:rounded-xl"
+      style={{ aspectRatio: "4 / 5" }}
+    >
       <div
         className="hide-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto"
         onScroll={(e) => {
@@ -767,7 +788,6 @@ function NostrCarousel({
               alt=""
               loading={i === 0 ? "eager" : "lazy"}
               decoding="async"
-              onClick={() => onOpen(url)}
               onError={(e) => onProxyError(e.currentTarget, url) || onBroken(url)}
               className="h-full w-full cursor-zoom-in object-cover"
             />
@@ -782,6 +802,6 @@ function NostrCarousel({
           <span key={u} className={cn("h-1.5 w-1.5 rounded-full", i === idx ? "bg-white" : "bg-white/40")} />
         ))}
       </div>
-    </div>
+    </DoubleTapLike>
   );
 }

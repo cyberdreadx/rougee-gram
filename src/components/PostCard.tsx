@@ -1,4 +1,4 @@
-import { useRef, useState, lazy, Suspense } from "react";
+import { useState, lazy, Suspense, type CSSProperties, type ReactNode } from "react";
 import { shareOrigin, shareLink } from "@/lib/native";
 import { feedImageWidth } from "@/lib/media";
 import LikesSheet from "./LikesSheet";
@@ -50,6 +50,7 @@ import { useDmGate } from "@/hooks/useMessenger";
 import { useToast } from "./Toast";
 import { shortAddress, timeAgo, formatCount } from "@/lib/format";
 import Avatar from "./Avatar";
+import DoubleTapLike from "./DoubleTapLike";
 import MediaImage from "./MediaImage";
 import Carousel from "./Carousel";
 import { VerifiedName } from "./UserLink";
@@ -113,8 +114,6 @@ export default function PostCard({
   );
   const like = useToggleLike(post.id, post.author_pubkey);
   const navigate = useNavigate();
-  const [burst, setBurst] = useState(false);
-  const lastTap = useRef(0);
 
   // photo / video / carousel render as media cards; plain text as text.
   // profile-metadata, story, and note posts are never shown as feed cards.
@@ -189,8 +188,6 @@ export default function PostCard({
 
   function triggerLike() {
     if (!liked) {
-      setBurst(true);
-      setTimeout(() => setBurst(false), 700);
       // Liking is a strong taste signal — feeds the personalized Discover re-rank.
       recordTaste(publicKey, {
         author: post.author_pubkey,
@@ -200,14 +197,6 @@ export default function PostCard({
       });
     }
     like.mutate();
-  }
-
-  function onImageTap() {
-    const now = Date.now();
-    if (now - lastTap.current < 300) {
-      if (!liked) triggerLike();
-    }
-    lastTap.current = now;
   }
 
   return (
@@ -266,11 +255,13 @@ export default function PostCard({
       </header>
 
       {/* media */}
-      <div
+      <MediaBox
         className="relative mt-3 max-h-[85vh] w-full select-none overflow-hidden bg-black sm:rounded-2xl"
         style={{ aspectRatio }}
-        onClick={isVideo || isCarousel ? undefined : onImageTap}
-        onDoubleClick={isVideo || isCarousel ? undefined : () => !liked && triggerLike()}
+        liked={liked}
+        onLike={triggerLike}
+        // FeedVideo has its own tap gestures (open, double-tap like, hold to pause).
+        plain={isVideo}
       >
         {isCarousel ? (
           <Carousel items={carouselItems!} />
@@ -318,12 +309,7 @@ export default function PostCard({
             <Film className="h-3 w-3" /> Reel
           </span>
         )}
-        {burst && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <Heart className="h-24 w-24 animate-pop fill-white text-white drop-shadow-lg" />
-          </div>
-        )}
-      </div>
+      </MediaBox>
 
       {/* Ad call-to-action bar (Instagram-style "Learn more" / "Shop now" …) */}
       {cta && (
@@ -424,6 +410,35 @@ export default function PostCard({
   );
 }
 
+/** A post's media frame: double tap likes, except where the media handles taps itself. */
+function MediaBox({
+  plain,
+  liked,
+  onLike,
+  className,
+  style,
+  children,
+}: {
+  plain: boolean;
+  liked: boolean;
+  onLike: () => void;
+  className: string;
+  style: CSSProperties;
+  children: ReactNode;
+}) {
+  if (plain)
+    return (
+      <div className={className} style={style}>
+        {children}
+      </div>
+    );
+  return (
+    <DoubleTapLike liked={liked} onLike={onLike} className={className} style={style}>
+      {children}
+    </DoubleTapLike>
+  );
+}
+
 /**
  * A plain-text post (X/Threads-style) rendered as a first-class feed card:
  * full action row (like / comment / repost / tip / share / save) and a body that
@@ -508,9 +523,12 @@ function TextPostCard({
         <PostMenu post={post} />
       </header>
 
-      <div
+      <DoubleTapLike
         className="mt-2 cursor-pointer"
-        onClick={() => navigate(`/p/${post.id}`)}
+        liked={liked}
+        onLike={() => like.mutate()}
+        onTap={() => navigate(`/p/${post.id}`)}
+        touchOnly
       >
         <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
           <RichText text={shown} />
@@ -543,7 +561,7 @@ function TextPostCard({
               </>
             ))}
         </p>
-      </div>
+      </DoubleTapLike>
       <TranslateText text={post.body} className="mt-1" />
 
       {/* actions */}
