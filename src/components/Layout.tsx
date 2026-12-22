@@ -27,6 +27,8 @@ import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 import AccountSwitcherHost from "@/components/AccountSwitcher";
 import StoryStudioHost from "@/components/StoryStudioHost";
 import { openAccountSwitcher } from "@/lib/accountSwitcher";
+import { hasNativeTabBar, NativeTabBar, type NativeTab, type NativeTabBarState } from "@/lib/nativeTabBar";
+import { resolveMediaUrl, displayWidth } from "@/lib/media";
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { address, publicKey, wallet, isExtensionWallet } = useAuth();
@@ -325,6 +327,182 @@ function MobileTopBar() {
 }
 
 function MobileBottomNav() {
+  return hasNativeTabBar ? <NativeBottomNav /> : <WebBottomNav />;
+}
+
+/**
+ * iOS 26+: the bar itself is drawn natively (real Liquid Glass). This renders
+ * only an invisible slot where the web bar would be, tells the native bar to
+ * sit exactly there, and hides it whenever the slot is hidden or covered (a
+ * sheet, the story viewer, the keyboard), since the native bar floats above
+ * everything the web view draws.
+ */
+function NativeBottomNav() {
+  const { t } = useTranslation();
+  const { newPosts, onHomeTap } = useHomeTab();
+  const { address } = useAuth();
+  const { open } = useCreatePost();
+  const profile = useMyProfile();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [collapsed] = useHideOnScroll();
+  const slot = useRef<HTMLDivElement>(null);
+  const [avatarUrl, setAvatarUrl] = useState("");
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-nav-collapsed", collapsed);
+    return () => document.documentElement.removeAttribute("data-nav-collapsed");
+  }, [collapsed]);
+
+  const avatarRef = profile?.avatarRef;
+  useEffect(() => {
+    let on = true;
+    if (avatarRef) {
+      resolveMediaUrl(avatarRef, displayWidth(28)).then((u) => on && setAvatarUrl(u ?? ""));
+    } else {
+      setAvatarUrl("");
+    }
+    return () => {
+      on = false;
+    };
+  }, [avatarRef]);
+
+  const active: NativeTab | "" =
+    pathname === "/"
+      ? "home"
+      : pathname.startsWith("/explore")
+        ? "explore"
+        : pathname.startsWith("/reels")
+          ? "reels"
+          : address && pathname.startsWith(`/u/${address}`)
+            ? "profile"
+            : "";
+
+  // Taps come back from the native bar; always run the latest handlers.
+  const actions = useRef<Record<NativeTab, () => void>>();
+  actions.current = {
+    home: () => {
+      onHomeTap();
+      if (pathname !== "/") navigate("/");
+    },
+    explore: () => navigate("/explore"),
+    create: () => open(),
+    reels: () => navigate("/reels"),
+    profile: () => navigate(`/u/${address}`),
+  };
+  useEffect(() => {
+    const subs = [
+      NativeTabBar.addListener("tap", (e) => actions.current?.[e.tab]?.()),
+      NativeTabBar.addListener("longPress", (e) => {
+        if (e.tab === "profile") openAccountSwitcher();
+      }),
+    ];
+    return () => {
+      for (const sub of subs) sub.then((h) => h.remove()).catch(() => {});
+    };
+  }, []);
+
+  const latest = useRef({ collapsed, active, newPosts, avatarUrl, labels: {} as NativeTabBarState["labels"] });
+  latest.current = {
+    collapsed,
+    active,
+    newPosts,
+    avatarUrl,
+    labels: {
+      home: t("nav.home"),
+      explore: t("nav.explore"),
+      create: t("nav.create"),
+      reels: t("nav.reels"),
+      profile: t("nav.profile"),
+    },
+  };
+  const resync = useRef<() => void>();
+  useEffect(() => {
+    let sent = "";
+    let frame = 0;
+    const sync = () => {
+      frame = 0;
+      const el = slot.current;
+      const now = latest.current;
+      const r = el?.getBoundingClientRect();
+      let visible = false;
+      let animated = true;
+      if (!el || !r || r.width === 0 || r.height === 0) {
+        animated = false; // not laid out (e.g. the tablet layout has no bottom bar)
+      } else if (document.documentElement.hasAttribute("data-kb-open")) {
+        animated = false;
+      } else if (!now.collapsed) {
+        // Whatever the web view draws over the slot would sit under the native
+        // bar, so step aside for it.
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (top && el.contains(top)) visible = true;
+        else animated = false;
+      }
+      const state: NativeTabBarState = {
+        visible,
+        animated,
+        x: r?.left ?? 0,
+        y: r?.top ?? 0,
+        width: r?.width ?? 0,
+        height: r?.height ?? 0,
+        active: now.active,
+        badge: now.newPosts || 0,
+        avatarUrl: now.avatarUrl,
+        labels: now.labels,
+      };
+      const key = JSON.stringify(state);
+      if (key === sent) return;
+      sent = key;
+      NativeTabBar.update(state).catch(() => {});
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(sync);
+    };
+    resync.current = schedule;
+    const mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-kb-open"] });
+    // Overlays that only toggle a class are caught by the timer.
+    const timer = window.setInterval(schedule, 300);
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      mo.disconnect();
+      window.clearInterval(timer);
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(frame);
+      NativeTabBar.update({ visible: false, animated: false }).catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
+    resync.current?.();
+  }, [collapsed, active, newPosts, avatarUrl]);
+
+  return (
+    <nav
+      className="mobile-tabbar pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(env(safe-area-inset-bottom),0.5rem)] md:hidden"
+      aria-hidden
+    >
+      <div
+        ref={slot}
+        data-testid="native-tab-slot"
+        className={cn(
+          "mx-auto flex h-[3.75rem] max-w-md px-1.5",
+          collapsed ? "pointer-events-none" : "pointer-events-auto",
+        )}
+      >
+        {/* Anchors for the first-run tips that point at tabs. */}
+        <span className="flex-1" />
+        <span className="flex-1" />
+        <span className="flex-1" data-tip="create" />
+        <span className="flex-1" />
+        <span className="flex-1" data-tip="profile" />
+      </div>
+    </nav>
+  );
+}
+
+function WebBottomNav() {
   const { t } = useTranslation();
   const { newPosts, onHomeTap } = useHomeTab();
   const { address } = useAuth();
