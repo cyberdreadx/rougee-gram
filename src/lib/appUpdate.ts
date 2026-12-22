@@ -9,6 +9,7 @@
  * new version doesn't start, the plugin returns to the previous one by itself
  * and that version is never tried again.
  */
+import { useSyncExternalStore } from "react";
 import { Capacitor } from "@capacitor/core";
 import { isNative, nativePlatform, PUBLIC_ORIGIN } from "./native";
 
@@ -67,10 +68,27 @@ function readPending(): Pending | null {
   }
 }
 
+const CHANGED = "rougee:update-changed";
+function setPending(p: Pending | null) {
+  store.set(PENDING, p && JSON.stringify(p));
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+/** Whether an update is downloaded and waiting to be switched to. */
+export function useUpdateReady(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener(CHANGED, onChange);
+      return () => window.removeEventListener(CHANGED, onChange);
+    },
+    () => enabled && readPending() !== null,
+  );
+}
+
 /** Switch to the waiting update, if any. The page reloads when it works. */
-async function applyPending(): Promise<void> {
+export async function applyPending(): Promise<void> {
   const pending = readPending();
-  store.set(PENDING, null);
+  setPending(null);
   if (!pending) return;
   store.set(TRYING, String(pending.time));
   try {
@@ -116,7 +134,7 @@ async function check(): Promise<void> {
       version: `1.0.${m.time}`,
       manifest: m.files,
     });
-    store.set(PENDING, JSON.stringify({ id: bundle.id, time: m.time, native } satisfies Pending));
+    setPending({ id: bundle.id, time: m.time, native });
     if (old) await plugin.delete({ id: old.id }).catch(() => {});
   } catch {
     /* offline, or the site was mid-deploy: next check */

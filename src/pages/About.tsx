@@ -18,7 +18,7 @@ import { Fragment, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { useAuth } from "@/store/auth";
 import { DMS_FEATURE } from "@/lib/features";
-import { BUILD } from "@/lib/appUpdate";
+import { applyPending, BUILD, useUpdateReady } from "@/lib/appUpdate";
 import { resetTips } from "@/components/CoachMarks";
 import { replayTutorial } from "@/components/Tutorial";
 
@@ -80,6 +80,7 @@ function Flow() {
 export default function About() {
   const navigate = useNavigate();
   const signedIn = useAuth().status === "ready";
+  const updateReady = useUpdateReady();
   return (
     <div className="min-h-screen bg-black text-white">
       <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-white/[0.06] bg-black/70 px-3 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur backdrop-saturate-[1.8]">
@@ -271,6 +272,14 @@ export default function About() {
             Show tips again
           </button>
         </div>
+        )}
+        {updateReady && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.06] p-4" data-testid="update-ready">
+            <p className="text-sm text-white/80">A new version is ready.</p>
+            <button className="btn-primary shrink-0 px-4 py-2 text-sm" onClick={() => void applyPending()}>
+              Update now
+            </button>
+          </div>
         )}
         {BUILD.time > 0 && (
           <p className="pt-2 text-center text-xs text-ink-muted" data-testid="app-version">
