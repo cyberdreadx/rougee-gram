@@ -123,11 +123,9 @@ export default function FeedVideo({
       else scrub.reveal();
     },
     onDoubleTap: () => {
-      if (!liked) {
-        setBurst(true);
-        window.setTimeout(() => setBurst(false), 700);
-        onLike();
-      }
+      setBurst(true);
+      window.setTimeout(() => setBurst(false), 700);
+      if (!liked) onLike();
     },
     onHoldStart: () => {
       videoRef.current?.pause(); // the track follows via the video's pause event
