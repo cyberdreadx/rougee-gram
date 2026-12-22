@@ -371,8 +371,9 @@ const TOPICS: Topic[] = [
         keys: "verification check mark",
         a: (
           <p>
-            Settings → Verification. Follow the steps there; a code is sent to confirm, and the badge appears once
-            you're verified.
+            Settings → Verification has the steps. You need to hold 50,000 XRGE and have this account in Qwalla, the
+            RougeChain wallet app: your code arrives in its Mail. Enter the code in RouGee within 15 minutes and the
+            check appears next to your name.
           </p>
         ),
       },
