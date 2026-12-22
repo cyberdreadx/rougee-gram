@@ -96,3 +96,16 @@ Native:
 After:
 
 - [ ] Watch the moderation admin page (`/admin` on the moderation Worker) for reports.
+
+## Over-the-air app updates
+
+Merging to `main` also updates the installed iPhone and Android apps, as long as only web code changed. The Netlify deploy publishes `app-update.json` (every file with its hash); the app reads it on launch and when it comes back to the front, downloads the files it doesn't have, and switches over at the next cold start or after ten minutes away.
+
+- **Needs a store build instead:** anything native. That means `ios/App/App/*.swift`, `Info.plist`, entitlements, the Android source or manifest, `capacitor.config.ts`, or adding or upgrading a Capacitor plugin. These change the build's native fingerprint, and apps ignore updates whose fingerprint isn't theirs. Until people install the new store build, older installs stop getting over-the-air updates.
+- **A bad update:** an update that doesn't start within 20 seconds is rolled back on the phone and not tried again. For one that starts but misbehaves, revert the commit on `main`. Republishing an older deploy in Netlify does not roll phones back, because they only move to newer commits.
+- **Which version is running:** the bottom of How RouGee works (`/about`) shows the commit.
+- **Apple's rules:** use it for fixes and improvements. Don't use it to change what the app is for or to turn on something App Review hasn't seen.
+
+Whoever can deploy rougee.app can change the code in the installed apps, so protect Netlify and `main` accordingly (two-factor sign-in, no direct pushes).
+
+Code: `src/lib/appUpdate.ts` (app side), `scripts/app-update.mjs` (build side).
