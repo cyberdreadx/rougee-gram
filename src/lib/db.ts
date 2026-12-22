@@ -29,7 +29,7 @@ interface RougeeDB extends DBSchema {
 
 let dbPromise: Promise<IDBPDatabase<RougeeDB>> | null = null;
 
-export function db(): Promise<IDBPDatabase<RougeeDB>> {
+function connect(): Promise<IDBPDatabase<RougeeDB>> {
   if (!dbPromise) {
     dbPromise = openDB<RougeeDB>("rougee-gram", 1, {
       upgrade(database) {
@@ -46,7 +46,29 @@ export function db(): Promise<IDBPDatabase<RougeeDB>> {
           database.createObjectStore("kv");
         }
       },
+      terminated() {
+        dbPromise = null;
+      },
     });
   }
   return dbPromise;
+}
+
+/**
+ * Run a database operation, reconnecting once if it fails. iOS can close the
+ * connection behind our back (app in the background, storage process
+ * restarted), often without a `close` event, and every later call on it throws
+ * "The database connection is closing". `run` may be called twice, so it must
+ * be safe to repeat.
+ */
+export async function withDb<T>(run: (database: IDBPDatabase<RougeeDB>) => Promise<T>): Promise<T> {
+  const used = connect();
+  try {
+    return await run(await used);
+  } catch (e) {
+    console.warn("[db] reconnecting after", e);
+    if (dbPromise === used) dbPromise = null;
+    used.then((d) => d.close()).catch(() => {});
+    return run(await connect());
+  }
 }
