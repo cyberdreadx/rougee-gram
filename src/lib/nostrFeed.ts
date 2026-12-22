@@ -42,7 +42,7 @@ export interface NostrMeta {
   images: string[]; // image urls pulled from the note
   videos: string[]; // video urls pulled from the note (played inline)
   noteUrl: string; // link out to a Nostr web client
-  likeCount?: number; // live interaction counts (kind-7/1/6 referencing this note)
+  likeCount?: number; // live interaction counts (kind-7/1/6 referencing this note); likes exclude your own
   replyCount?: number;
   repostCount?: number;
 }
@@ -65,7 +65,31 @@ const NOTE_CACHE_MAX = 2000;
 const noteCache = new Map<string, Event>();
 const profileCache = new Map<string, { at: number; profile: NostrProfile }>();
 
+// The viewer's own likes, noticed as they go by in any feed. Like counts leave
+// them out (count = other people + you, if you like it), so unliking is right
+// at once even while relays still report the old like.
+let me = "";
+const myLikes = new Map<string, Set<string>>(); // note id → my reaction ids
+
+export const isMe = (pubkey: string) => !!me && pubkey === me;
+export function setNostrMe(pubkey: string) {
+  if (pubkey === me) return;
+  me = pubkey;
+  myLikes.clear();
+}
+export const myLikesOn = (noteId: string): string[] => [...(myLikes.get(noteId) ?? [])];
+
+/** NIP-25: the liked note is the last `e` tag; "-" is a downvote, not a like. */
+export const likedNoteOf = (e: Event): string | undefined =>
+  e.kind === 7 && e.content.trim() !== "-" ? e.tags.filter((t) => t[0] === "e" && t[1]).pop()?.[1] : undefined;
+
+export function rememberMyLike(e: Event) {
+  const noteId = isMe(e.pubkey) ? likedNoteOf(e) : undefined;
+  if (noteId) myLikes.set(noteId, new Set(myLikes.get(noteId)).add(e.id));
+}
+
 function remember(e: Event) {
+  rememberMyLike(e);
   if (e.kind === 0) {
     const prev = profileCache.get(e.pubkey);
     if (prev && prev.at >= e.created_at) return;

@@ -105,6 +105,7 @@ export default function FeedVideo({
   useTrackSync({ videoRef, audioRef: audioElRef, enabled: hasSound, soundStart, clipStart });
 
   const gestures = useTapGestures({
+    doubleMs: 350,
     onSingleTap: () => {
       const v = videoRef.current;
       if (onOpen && reelViewerEnabled() && containerRef.current) {

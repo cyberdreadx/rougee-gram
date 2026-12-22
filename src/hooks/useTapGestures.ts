@@ -47,6 +47,7 @@ export function useTapGestures(opts: Options): Handlers {
 
   const holdTimer = useRef<number | null>(null);
   const singleTimer = useRef<number | null>(null);
+  const second = useRef(false); // this press follows a tap closely
   const holding = useRef(false);
   const moved = useRef(false);
   const start = useRef({ x: 0, y: 0 });
@@ -82,9 +83,7 @@ export function useTapGestures(opts: Options): Handlers {
       return;
     }
     if (cancelled || moved.current) return;
-    // A completed tap. If a prior tap is still pending, this is a double tap.
-    if (singleTimer.current != null) {
-      clearSingle();
+    if (second.current) {
       cb.current.onDoubleTap?.();
     } else {
       singleTimer.current = window.setTimeout(() => {
@@ -98,12 +97,13 @@ export function useTapGestures(opts: Options): Handlers {
     onPointerDown(e) {
       moved.current = false;
       holding.current = false;
+      // Decided as the finger lands, so the first tap can't act while it's down.
+      second.current = singleTimer.current != null;
+      clearSingle();
       start.current = { x: e.clientX, y: e.clientY };
       clearHold();
       holdTimer.current = window.setTimeout(() => {
         holding.current = true;
-        // A hold supersedes any pending single tap from a previous press.
-        clearSingle();
         cb.current.onHoldStart?.();
       }, holdMs);
     },
