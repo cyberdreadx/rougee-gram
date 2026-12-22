@@ -10,6 +10,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { saveCount, savedCount } from "@/lib/savedCounts";
 import type { SocialPost, PostStats, ArtistStats } from "@rougechain/sdk";
 import { rc, resolveTxId } from "@/lib/rouge";
 import { getConfig } from "@/lib/config";
@@ -204,9 +205,15 @@ export function findCachedPost(client: QueryClient, postId: string): SocialPost 
 
 export function usePostStats(postId: string) {
   const { publicKey } = useAuth();
+  const savedId = `${postId}:${publicKey.slice(0, 16)}`; // "liked" is per account
   return useQuery({
     queryKey: qk.postStats(postId, publicKey),
-    queryFn: () => rc().social.getPostStats(postId, publicKey),
+    queryFn: async () => {
+      const stats = await rc().social.getPostStats(postId, publicKey);
+      if (stats) saveCount(savedId, stats);
+      return stats;
+    },
+    placeholderData: () => savedCount<PostStats>(savedId),
     staleTime: 30_000,
   });
 }
