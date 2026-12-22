@@ -292,13 +292,13 @@ export default function PostCard({
             authorPubkey={post.author_pubkey}
             cid={media.cid}
             alt={media.alt || media.cap || "photo"}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
           />
         ) : (
           <MediaImage
             refUri={media.cid}
             alt={media.alt || media.cap || "photo"}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
             priority={priority}
             width={feedImageWidth()}
           />

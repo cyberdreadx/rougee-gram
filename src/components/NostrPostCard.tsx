@@ -40,7 +40,7 @@ import {
 } from "@/lib/nostrAuth";
 import { useIsSaved, useToggleSave } from "@/hooks/useSaved";
 import { resolveMediaUrl } from "@/lib/media";
-import { cn } from "@/lib/utils";
+import { cn, photoFrame } from "@/lib/utils";
 import Avatar from "./Avatar";
 import DoubleTapLike from "./DoubleTapLike";
 import AddToStoryItem from "./AddToStoryItem";
@@ -628,7 +628,7 @@ export default function NostrPostCard({
           />
           <button
             onClick={() => setLightbox(null)}
-            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white"
+            className="absolute right-4 top-[max(var(--safe-top),1rem)] flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white"
             aria-label="Close"
           >
             <X className="h-5 w-5" />
@@ -697,10 +697,7 @@ function MediaUnavailable({ label }: { href?: string; label: string }) {
   );
 }
 
-/** Clamp a photo's ratio to Instagram's feed range: 4:5 portrait … 1.91:1 landscape. */
-const clampRatio = (r: number) => Math.min(1.91, Math.max(0.8, r));
-
-/** A single Nostr photo, full width, framed like an Instagram post. */
+/** A single Nostr photo, full width and uncropped. */
 function IgPhoto({
   url,
   liked,
@@ -717,7 +714,7 @@ function IgPhoto({
   priority?: boolean;
 }) {
   // 4:5 until the photo loads (holds space so the feed doesn't jump), then its
-  // own ratio within Instagram's range; anything beyond is cropped (cover).
+  // own shape (see photoFrame).
   const [ratio, setRatio] = useState<number | null>(null);
   return (
     <DoubleTapLike
@@ -725,7 +722,7 @@ function IgPhoto({
       onLike={onLike}
       onTap={onOpen}
       className="-mx-4 mt-3 select-none overflow-hidden bg-white/5 sm:mx-0 sm:rounded-xl"
-      style={{ aspectRatio: ratio ? `${clampRatio(ratio)}` : "4 / 5" }}
+      style={{ aspectRatio: ratio ? `${photoFrame(ratio)}` : "4 / 5" }}
     >
       <img
         src={proxiedImage(url, 600)}
@@ -740,7 +737,7 @@ function IgPhoto({
           if (im.naturalWidth && im.naturalHeight) setRatio(im.naturalWidth / im.naturalHeight);
         }}
         onError={(e) => onProxyError(e.currentTarget, url) || onBroken()}
-        className="h-full w-full cursor-zoom-in object-cover"
+        className="h-full w-full cursor-zoom-in object-contain"
       />
     </DoubleTapLike>
   );
@@ -785,7 +782,7 @@ function NostrCarousel({
               loading={i === 0 ? "eager" : "lazy"}
               decoding="async"
               onError={(e) => onProxyError(e.currentTarget, url) || onBroken(url)}
-              className="h-full w-full cursor-zoom-in object-cover"
+              className="h-full w-full cursor-zoom-in object-contain"
             />
           </div>
         ))}
