@@ -34,7 +34,9 @@ const CHECK_EVERY = 15 * 60_000;
 const AWAY_FOR = 10 * 60_000;
 
 const enabled = isNative && BUILD.time > 0 && Capacitor.isPluginAvailable("CapacitorUpdater");
-const updater = async () => (await import("@capgo/capacitor-updater")).CapacitorUpdater;
+// Resolves to the module, never to the plugin itself: a Capacitor plugin answers
+// to any method name, `then` included, so a promise of one never resolves.
+const updater = () => import("@capgo/capacitor-updater");
 
 const store = {
   get(key: string): string | null {
@@ -92,7 +94,7 @@ export async function applyPending(): Promise<void> {
   if (!pending) return;
   store.set(TRYING, String(pending.time));
   try {
-    await (await updater()).set({ id: pending.id });
+    await (await updater()).CapacitorUpdater.set({ id: pending.id });
     // Reloading. Give it a moment, then carry on with this version regardless.
     await new Promise((r) => setTimeout(r, 4000));
   } catch {
@@ -127,7 +129,7 @@ async function check(): Promise<void> {
     if (!Array.isArray(m.files) || !m.files.length || !usable(m.time, native)) return;
     const old = readPending();
     if (old && old.time >= m.time) return;
-    const plugin = await updater();
+    const { CapacitorUpdater: plugin } = await updater();
     // Files already in the app are reused; every file is checked against its hash.
     const bundle = await plugin.download({
       url: `${PUBLIC_ORIGIN}/app-update.json`,
@@ -155,7 +157,7 @@ function busy(): boolean {
 export async function afterStart(): Promise<void> {
   if (!enabled) return;
   try {
-    await (await updater()).notifyAppReady();
+    await (await updater()).CapacitorUpdater.notifyAppReady();
     store.set(TRYING, null);
   } catch {
     /* the plugin rolls back on its own if this never gets through */
