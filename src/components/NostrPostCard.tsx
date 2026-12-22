@@ -29,11 +29,12 @@ import { useActed, useNoteThread, useNoteReactions, useNostrSocial } from "@/hoo
 import { setFollow, setBookmark, setBlock } from "@/lib/nostrSocial";
 import { useMyProfile } from "@/hooks/useProfile";
 import {
-  buildReaction,
+  likesNote,
   buildRepost,
   buildReply,
   publishEvent,
   markActed,
+  setNoteLiked,
   eventIdOf,
   shortNpub,
 } from "@/lib/nostrAuth";
@@ -81,12 +82,13 @@ export default function NostrPostCard({
   const { address, publicKey } = useAuth();
   const myProfile = useMyProfile();
   const acted = useActed()[post.id];
+  const liked = likesNote(post.id, acted);
   const isSaved = useIsSaved(post.id);
   const toggleSave = useToggleSave();
   const { follows } = useNostrSocial();
   const [followBusy, setFollowBusy] = useState(false);
   const [brokenAvatar, setBrokenAvatar] = useState(false);
-  const [busy, setBusy] = useState<null | "like" | "repost">(null);
+  const [busy, setBusy] = useState<null | "repost">(null);
   const [showComments, setShowComments] = useState(defaultShowComments);
   const [commentText, setCommentText] = useState("");
   const [sending, setSending] = useState(false);
@@ -144,31 +146,29 @@ export default function NostrPostCard({
     };
   };
 
-  // Counts as they were when you tapped, so your own like/repost shows as +1
+  // The count as it was when you tapped, so your own repost shows as +1
   // right away instead of waiting for the relays to report it back.
-  const [likeBase, setLikeBase] = useState<number | null>(null);
   const [repostBase, setRepostBase] = useState<number | null>(null);
 
-  const like = async () => {
-    if (!n || acted?.liked || busy) return;
-    setLikeBase(n.likeCount ?? 0);
-    setBusy("like");
-    markActed(post.id, "liked"); // optimistic — the heart fills instantly
-    // Taste signal for the personalized Discover re-rank (author keyed by nostr pubkey).
-    recordTaste(publicKey, {
-      author: n.pubkey,
-      tags: tagsFromText(post.body),
-      weight: TASTE_WEIGHTS.like,
-      dedupeKey: `nlike:${post.id}`,
-    });
+  const setLiked = async (on: boolean) => {
+    if (!n || liked === on) return;
+    if (on) {
+      // Taste signal for the personalized Discover re-rank (author keyed by nostr pubkey).
+      recordTaste(publicKey, {
+        author: n.pubkey,
+        tags: tagsFromText(post.body),
+        weight: TASTE_WEIGHTS.like,
+        dedupeKey: `nlike:${post.id}`,
+      });
+    }
     try {
-      await publishEvent(owner, buildReaction({ id: eventId, pubkey: n.pubkey }), await buildMeta());
+      await setNoteLiked(owner, post.id, { pubkey: n.pubkey }, on, buildMeta);
     } catch (e) {
       console.warn("[nostr] like failed", e);
-    } finally {
-      setBusy(null);
+      toast(on ? "Couldn't like" : "Couldn't unlike", "error");
     }
   };
+  const like = () => setLiked(true);
 
   const repost = async () => {
     if (!n || acted?.reposted || busy) return;
@@ -236,7 +236,7 @@ export default function NostrPostCard({
   const textBlock = (
     <>
       {post.body.trim() && (
-        <DoubleTapLike liked={!!acted?.liked} onLike={() => void like()} touchOnly>
+        <DoubleTapLike liked={liked} onLike={() => void like()} touchOnly>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
             {hasMedia && <span className="mr-1.5 font-semibold">{n.name}</span>}
             <RichText text={bodyLong && !expanded ? post.body.slice(0, NOSTR_CLAMP).trimEnd() : post.body} />
@@ -263,11 +263,7 @@ export default function NostrPostCard({
     </>
   );
 
-  const likeCount = Math.max(
-    n.likeCount ?? 0,
-    reactions.total,
-    acted?.liked ? (likeBase !== null ? likeBase + 1 : 1) : 0,
-  );
+  const likeCount = Math.max(n.likeCount ?? 0, reactions.others) + (liked ? 1 : 0);
   const replyCount = Math.max(n.replyCount ?? 0, threadReplies.length);
   const repostCount = Math.max(
     n.repostCount ?? 0,
@@ -406,9 +402,9 @@ export default function NostrPostCard({
           url={url}
           noteUrl={n.noteUrl}
           postId={post.id}
-          liked={!!acted?.liked}
+          liked={liked}
           onLike={() => {
-            if (!acted?.liked && busy === null) like();
+            void like();
           }}
           onOpen={(rect, time, resume, snapshot) =>
             openReelViewer({
@@ -440,7 +436,7 @@ export default function NostrPostCard({
         <IgPhoto
           url={images[0]}
           priority={priority}
-          liked={!!acted?.liked}
+          liked={liked}
           onLike={() => void like()}
           onOpen={() => setLightbox(images[0])}
           onBroken={() => setBrokenImgs((prev) => new Set(prev).add(images[0]))}
@@ -449,7 +445,7 @@ export default function NostrPostCard({
       {!blurred && images.length > 1 && (
         <NostrCarousel
           urls={images}
-          liked={!!acted?.liked}
+          liked={liked}
           onLike={() => void like()}
           onOpen={setLightbox}
           onBroken={(u) => setBrokenImgs((prev) => new Set(prev).add(u))}
@@ -474,15 +470,15 @@ export default function NostrPostCard({
       {/* actions — published to Nostr with the viewer's own key */}
       <div className="mt-3 flex items-center gap-5 text-ink-muted">
         <button
-          onClick={like}
-          disabled={busy !== null || acted?.liked}
+          onClick={() => void setLiked(!liked)}
           className={cn(
             "flex items-center gap-1.5 text-sm transition-colors hover:text-rose-400 disabled:opacity-70",
-            acted?.liked && "text-rose-500",
+            liked && "text-rose-500",
           )}
-          aria-label="Like on Nostr"
+          aria-label={liked ? "Unlike on Nostr" : "Like on Nostr"}
+          aria-pressed={liked}
         >
-          <Heart className={cn("h-5 w-5", acted?.liked && "fill-current")} />
+          <Heart className={cn("h-5 w-5", liked && "fill-current")} />
           {likeCount > 0 && <span className="text-xs">{likeCount}</span>}
         </button>
         <button

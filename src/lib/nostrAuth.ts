@@ -16,7 +16,15 @@ import {
   type EventTemplate,
 } from "nostr-tools";
 import { bytesToHex, hexToBytes } from "nostr-tools/utils";
-import { NOSTR_RELAYS, getPool, NOSTR_ID_PREFIX } from "./nostrFeed";
+import {
+  NOSTR_RELAYS,
+  getPool,
+  NOSTR_ID_PREFIX,
+  likedNoteOf,
+  myLikesOn,
+  rememberMyLike,
+  setNostrMe,
+} from "./nostrFeed";
 
 interface Nip07 {
   getPublicKey(): Promise<string>;
@@ -87,6 +95,12 @@ export interface NostrSigner {
 }
 
 export async function getSigner(owner: string): Promise<NostrSigner> {
+  const signer = await findSigner(owner);
+  setNostrMe(signer.pubkey);
+  return signer;
+}
+
+async function findSigner(owner: string): Promise<NostrSigner> {
   const ext = getExtension();
   if (ext) {
     try {
@@ -296,7 +310,8 @@ export async function publishEvent(
 }
 
 // ── "acted" store: what this device has liked/reposted, so the UI reflects it ──
-type Acted = Record<string, { liked?: true; reposted?: true }>;
+/** `liked: false` = unliked here, which wins over an old like relays still report. */
+type Acted = Record<string, { liked?: boolean; reposted?: boolean }>;
 const ACTED_KEY = "rougee_nostr_acted";
 const listeners = new Set<() => void>();
 
@@ -319,12 +334,84 @@ export function subscribeActed(cb: () => void): () => void {
   };
 }
 
-export function markActed(id: string, kind: "liked" | "reposted"): void {
-  acted = { ...acted, [id]: { ...acted[id], [kind]: true } };
+export function markActed(id: string, kind: "liked" | "reposted", on = true): void {
+  acted = { ...acted, [id]: { ...acted[id], [kind]: on } };
   try {
     localStorage.setItem(ACTED_KEY, JSON.stringify(acted));
   } catch {
     /* ignore quota */
   }
   listeners.forEach((l) => l());
+}
+
+// ── likes ──
+
+/** Whether the viewer likes a Nostr post: what they did here, else a like of
+ *  theirs seen on relays (made on another device or in another app). */
+export const likesNote = (postId: string, state = acted[postId]): boolean =>
+  state?.liked ?? myLikesOn(eventIdOf(postId)).length > 0;
+
+/** Take back your likes on a note (NIP-09 deletion request). */
+async function withdrawLike(owner: string, noteId: string): Promise<void> {
+  const signer = await getSigner(owner);
+  const found = await getPool().querySync(
+    NOSTR_RELAYS,
+    { kinds: [7], authors: [signer.pubkey], "#e": [noteId] },
+    { maxWait: 3000 },
+  );
+  const ids = new Set([
+    ...myLikesOn(noteId),
+    ...found.filter((e) => e.pubkey === signer.pubkey && likedNoteOf(e) === noteId).map((e) => e.id),
+  ]);
+  if (!ids.size) return;
+  await publishEvent(owner, {
+    kind: 5,
+    created_at: Math.floor(Date.now() / 1000),
+    content: "",
+    tags: [...[...ids].map((id) => ["e", id]), ["k", "7"]],
+  });
+}
+
+const wantLiked = new Map<string, boolean>();
+const syncing = new Set<string>();
+const likedAt = new Map<string, number>();
+
+/**
+ * Like or unlike a Nostr post. The heart changes at once; relays are told in
+ * order, so quick taps end on the last one. If they can't be told, the heart
+ * goes back and this throws.
+ */
+export async function setNoteLiked(
+  owner: string,
+  postId: string,
+  note: { pubkey: string; kind?: number },
+  liked: boolean,
+  profileMeta: () => Promise<{ name?: string; picture?: string }>,
+): Promise<void> {
+  const id = eventIdOf(postId);
+  let published = likesNote(postId);
+  markActed(postId, "liked", liked);
+  wantLiked.set(postId, liked);
+  if (syncing.has(postId)) return; // the loop below picks up the change
+  syncing.add(postId);
+  try {
+    while (wantLiked.get(postId) !== published) {
+      const next = !published;
+      if (next) {
+        // Never the same second twice: the event would be identical to the like
+        // just deleted, and relays refuse those.
+        const like = buildReaction({ ...note, id });
+        like.created_at = Math.max(like.created_at, (likedAt.get(postId) ?? 0) + 1);
+        likedAt.set(postId, like.created_at);
+        rememberMyLike(await publishEvent(owner, like, await profileMeta()));
+      } else await withdrawLike(owner, id);
+      published = next;
+    }
+  } catch (e) {
+    markActed(postId, "liked", published);
+    throw e;
+  } finally {
+    syncing.delete(postId);
+    wantLiked.delete(postId);
+  }
 }

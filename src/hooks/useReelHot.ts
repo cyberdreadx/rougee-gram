@@ -4,7 +4,7 @@ import type { SocialPost } from "@rougechain/sdk";
 import { rc } from "@/lib/rouge";
 import { qk } from "@/hooks/useSocial";
 import { useAuth } from "@/store/auth";
-import { NOSTR_RELAYS, getPool, toMs } from "@/lib/nostrFeed";
+import { NOSTR_RELAYS, getPool, isMe, toMs } from "@/lib/nostrFeed";
 import { getViewCount, hasViewed } from "@/lib/views";
 import { getTasteProfile } from "@/lib/taste";
 import type { NostrReel } from "@/lib/nostrReels";
@@ -100,7 +100,7 @@ export type NostrCounts = Pick<Engagement, "likes" | "replies" | "reposts">;
 export const nostrStatsKey = (reelId: string) => ["nostr-reel-stats", reelId] as const;
 
 /** Count likes (kind 7, not "-"), comments (kind 1) and reposts (kind 6) per
- *  reel — one of each per person. `byEvent` maps event id → reel id. */
+ *  reel — one of each per person, leaving out your own like. `byEvent` maps event id → reel id. */
 export function countNostrEngagement(events: Event[], byEvent: Map<string, string>): Map<string, NostrCounts> {
   const out = new Map<string, NostrCounts>();
   const seen = new Set<string>();
@@ -115,7 +115,7 @@ export function countNostrEngagement(events: Event[], byEvent: Map<string, strin
       let c = out.get(id);
       if (!c) out.set(id, (c = { likes: 0, replies: 0, reposts: 0 }));
       if (ev.kind === 7) {
-        if (ev.content !== "-") c.likes++;
+        if (ev.content !== "-" && !isMe(ev.pubkey)) c.likes++;
       } else if (ev.kind === 6) c.reposts++;
       else c.replies++;
     }

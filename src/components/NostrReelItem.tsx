@@ -6,7 +6,7 @@ import { setBlock } from "@/lib/nostrSocial";
 import { useToast } from "./Toast";
 import type { NostrReel } from "@/lib/nostrReels";
 import type { NostrProfile } from "@/lib/nostrFeed";
-import { buildReaction, buildRepost, publishEvent, markActed } from "@/lib/nostrAuth";
+import { buildRepost, likesNote, markActed, publishEvent, setNoteLiked } from "@/lib/nostrAuth";
 import { useActed } from "@/hooks/useNostrFeed";
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
@@ -44,13 +44,12 @@ export default function NostrReelItem({
   const { address, publicKey } = useAuth();
   const myProfile = useMyProfile();
   const acted = useActed()[reel.id];
+  const liked = likesNote(reel.id, acted);
   const { data: stats } = useNostrReelStats(reel);
   const qc = useQueryClient();
-  // Your own like / repost shows right away; a later refetch includes it.
-  const bump = (field: "likes" | "reposts") =>
-    qc.setQueryData<NostrCounts>(nostrStatsKey(reel.id), (c) =>
-      c ? { ...c, [field]: c[field] + 1 } : c,
-    );
+  // Your own repost shows right away; a later refetch includes it.
+  const bumpReposts = () =>
+    qc.setQueryData<NostrCounts>(nostrStatsKey(reel.id), (c) => (c ? { ...c, reposts: c.reposts + 1 } : c));
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useTrackView(videoRef, reel.id);
@@ -100,27 +99,28 @@ export default function NostrReelItem({
     return { name: myProfile?.name?.trim() || (address ? shortAddress(address) : undefined), picture };
   };
 
-  const like = async () => {
-    if (acted?.liked) return;
-    markActed(reel.id, "liked");
-    bump("likes");
-    recordTaste(publicKey, {
-      author: reel.pubkey,
-      tags: [...reel.hashtags, ...tagsFromText(reel.caption)],
-      weight: TASTE_WEIGHTS.like,
-      dedupeKey: `nlike:${reel.id}`,
-    });
+  const setLiked = async (on: boolean) => {
+    if (liked === on) return;
+    if (on) {
+      recordTaste(publicKey, {
+        author: reel.pubkey,
+        tags: [...reel.hashtags, ...tagsFromText(reel.caption)],
+        weight: TASTE_WEIGHTS.like,
+        dedupeKey: `nlike:${reel.id}`,
+      });
+    }
     try {
-      await publishEvent(owner, buildReaction(note), await meta());
+      await setNoteLiked(owner, reel.id, note, on, meta);
     } catch (e) {
       console.warn("[nostr] reel like failed", e);
+      toast(on ? "Couldn't like" : "Couldn't unlike", "error");
     }
   };
 
   const repost = async () => {
     if (acted?.reposted) return;
     markActed(reel.id, "reposted");
-    bump("reposts");
+    bumpReposts();
     try {
       await publishEvent(owner, buildRepost(note), await meta());
     } catch (e) {
@@ -146,10 +146,10 @@ export default function NostrReelItem({
       else scrub.reveal();
     },
     onDoubleTap: () => {
-      if (!acted?.liked) {
+      if (!liked) {
         setBurst(true);
         window.setTimeout(() => setBurst(false), 700);
-        void like();
+        void setLiked(true);
       }
     },
     onHoldStart: () => {
@@ -246,9 +246,14 @@ export default function NostrReelItem({
           scrubbing && "pointer-events-none opacity-0",
         )}
       >
-        <button onClick={() => void like()} className="flex flex-col items-center gap-1" aria-label="Like">
-          <Heart className={cn("h-8 w-8 drop-shadow", acted?.liked && "fill-rouge-500 text-rouge-500")} />
-          <span className="text-xs font-semibold">{formatCount(stats?.likes ?? 0)}</span>
+        <button
+          onClick={() => void setLiked(!liked)}
+          className="flex flex-col items-center gap-1"
+          aria-label={liked ? "Unlike" : "Like"}
+          aria-pressed={liked}
+        >
+          <Heart className={cn("h-8 w-8 drop-shadow", liked && "fill-rouge-500 text-rouge-500")} />
+          <span className="text-xs font-semibold">{formatCount((stats?.likes ?? 0) + (liked ? 1 : 0))}</span>
         </button>
         <button
           onClick={() => setComments(true)}

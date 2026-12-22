@@ -21,6 +21,7 @@ import {
   videosOf,
   eventToFeedPost,
   parseProfile,
+  isMe,
   hashtagsOf,
   toMs,
   type FeedPost,
@@ -211,6 +212,7 @@ export function useNostrStream(enabled: boolean, topic: string | null = null) {
             if (target && idSet.has(target)) addTo(setReplies, target, e.id);
           } else if (e.kind === 7) {
             if (e.content.trim() === "-") return; // NIP-25 downvote — not a like
+            if (isMe(e.pubkey)) return; // counted on the card (see likesNote)
             const target = [...es].reverse().find((id) => idSet.has(id));
             if (target) addTo(setReactions, target, e.pubkey);
           } else if (e.kind === 6) {
@@ -927,12 +929,19 @@ export function useNoteReactions(eventId: string, enabled: boolean) {
     return () => sub.close();
   }, [eventId, enabled]);
 
+  const unliked = useActed()[NOSTR_ID_PREFIX + eventId]?.liked === false;
   return useMemo(() => {
     const counts = new Map<string, number>();
-    for (const { emoji } of byUser.values()) counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+    let others = 0;
+    for (const [pubkey, { emoji }] of byUser) {
+      if (!isMe(pubkey)) others++;
+      else if (unliked) continue;
+      counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+    }
     return {
-      total: byUser.size,
+      /** People other than you. */
+      others,
       emojis: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([emoji, count]) => ({ emoji, count })),
     };
-  }, [byUser]);
+  }, [byUser, unliked]);
 }
