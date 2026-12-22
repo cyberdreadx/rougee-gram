@@ -1,4 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
+import { safeDecode } from "@/lib/uri";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Hash } from "lucide-react";
 import { useHashtagFeed } from "@/hooks/useNostrFeed";
@@ -18,7 +19,7 @@ export default function TagPage() {
   const { t } = useTranslation();
   const { tag = "" } = useParams<{ tag: string }>();
   const navigate = useNavigate();
-  const slug = decodeURIComponent(tag).toLowerCase();
+  const slug = safeDecode(tag).toLowerCase();
   const nostr = useHashtagFeed(slug);
   const bskyTag = useBskyTag(slug, !!slug);
   const posts = useMemo(

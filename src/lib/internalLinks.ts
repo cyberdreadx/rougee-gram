@@ -4,6 +4,7 @@
  * which then opens normally.
  */
 import { shareOrigin } from "./native";
+import { safeDecode } from "./uri";
 const NOSTR_WEB = new Set([
   "njump.me",
   "primal.net",
@@ -31,7 +32,7 @@ export function internalRoute(href: string): string | null {
     return null;
   }
   const host = u.hostname.replace(/^www\./, "").toLowerCase();
-  const seg = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const seg = u.pathname.split("/").filter(Boolean).map(safeDecode);
 
   if (OWN.has(u.hostname.toLowerCase())) return u.pathname + u.search + u.hash || "/";
 

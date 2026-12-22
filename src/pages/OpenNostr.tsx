@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { safeDecode } from "@/lib/uri";
 import { useNavigate, useParams } from "react-router-dom";
 import { nip19 } from "nostr-tools";
 import { Loader2 } from "lucide-react";
@@ -13,7 +14,7 @@ export default function OpenNostr() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const raw = decodeURIComponent(entity).replace(/^nostr:/i, "").trim();
+    const raw = safeDecode(entity).replace(/^nostr:/i, "").trim();
     let to: string | null = null;
     try {
       if (/^[0-9a-f]{64}$/i.test(raw)) to = `/n/${raw.toLowerCase()}`;
