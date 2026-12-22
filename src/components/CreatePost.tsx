@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { enqueuePost, type JobHandle } from "@/lib/postQueue";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -163,7 +164,16 @@ export default function CreatePostDialog({
   const [busy, setBusy] = useState(false);
   // Text/filter/effect edits from the full-screen story editor.
   const storyEditsRef = useRef<StoryEdits | null>(null);
-  const [stage, setStage] = useState("");
+  const [stage, setStageText] = useState("");
+  // The post once it's handed to the background queue. The share functions below
+  // keep running after this dialog is gone, on the values from that moment.
+  const job = useRef<JobHandle | null>(null);
+  const setStage = (text: string) => (job.current ? job.current.stage(text) : setStageText(text));
+  /** Upload a file; it moves the progress bar from `from` to `to`. */
+  const upload = (blob: Blob, name: string, from = 0.05, to = 0.9) =>
+    putImage(blob, name, (f) => job.current?.progress(from + (to - from) * f));
+  // Parts of a thread already posted, so "Try again" goes on from there.
+  const thread = useRef<{ next: number; rootId?: string }>({ next: 0 });
   // Text/thread composer: one string per thread segment (X-style). First entry
   // is the top-level post; the rest are chained self-replies.
   const [segments, setSegments] = useState<string[]>([""]);
@@ -361,7 +371,7 @@ export default function CreatePostDialog({
     setStage(uploadStage());
     // Subscribers-only: upload to the gated store (served only to subscribers).
     const gate = gated && !isAd && !!publicKey;
-    const cid = gate ? await putGated(img.blob, publicKey) : (await putImage(img.blob, "photo")).ref;
+    const cid = gate ? await putGated(img.blob, publicKey) : (await upload(img.blob, "photo")).ref;
     setStage(t("create.signingPosting"));
     const body = encodePhoto({
       cid,
@@ -397,7 +407,7 @@ export default function CreatePostDialog({
       h = gifPick.h;
     } else if (file) {
       setStage(uploadStage());
-      const media = await putImage(file, "gif");
+      const media = await upload(file, "gif");
       cid = media.ref;
       w = gifDims?.w;
       h = gifDims?.h;
@@ -443,7 +453,7 @@ export default function CreatePostDialog({
         let posterRef: string | undefined;
         if (vinfo.poster) {
           setStage(t("create.uploadingThumbnail"));
-          posterRef = (await putImage(vinfo.poster, "poster")).ref;
+          posterRef = (await upload(vinfo.poster, "poster", 0, 0.05)).ref;
         }
         const dur = trimEnd > trimStart ? trimEnd - trimStart : vinfo.duration || 0;
         setStage(t("create.signingPosting"));
@@ -483,14 +493,16 @@ export default function CreatePostDialog({
       const s =
         vinfo.blob.size > STREAM_WORKER_MAX_BYTES
           ? await putStreamDirect(vinfo.blob, {
-              onProgress: (f) =>
-                setStage(`${t("create.uploadingVideo")} ${Math.round(f * 100)}%`),
+              onProgress: (f) => {
+                setStage(`${t("create.uploadingVideo")} ${Math.round(f * 100)}%`);
+                job.current?.progress(0.8 * f);
+              },
             })
-          : await putStream(vinfo.blob);
+          : await putStream(vinfo.blob, (f) => job.current?.progress(0.8 * f));
       let poster = s.thumbnail;
       if (!poster && vinfo.poster) {
         setStage(t("create.uploadingThumbnail"));
-        poster = (await putImage(vinfo.poster, "poster")).ref;
+        poster = (await upload(vinfo.poster, "poster", 0, 0.05)).ref;
       }
       setStage(t("create.signingPosting"));
       await submit(
@@ -533,10 +545,10 @@ export default function CreatePostDialog({
     let posterRef: string | undefined;
     if (vinfo.poster) {
       setStage(t("create.uploadingThumbnail"));
-      posterRef = (await putImage(vinfo.poster, "poster")).ref;
+      posterRef = (await upload(vinfo.poster, "poster", 0, 0.05)).ref;
     }
     setStage(uploadStage());
-    const media = await putImage(vinfo.blob, "video");
+    const media = await upload(vinfo.blob, "video");
     setStage(t("create.signingPosting"));
     const body = encodeVideo({
       t: isReel && reelAllowed ? "reel" : "video",
@@ -573,10 +585,10 @@ export default function CreatePostDialog({
       let posterRef: string | undefined;
       if (vinfo.poster) {
         setStage(t("create.uploadingThumbnail"));
-        posterRef = (await putImage(vinfo.poster, "poster")).ref;
+        posterRef = (await upload(vinfo.poster, "poster", 0, 0.05)).ref;
       }
       setStage(uploadStage());
-      const media = await putImage(vinfo.blob, "story");
+      const media = await upload(vinfo.blob, "story");
       setStage(t("create.signingPosting"));
       await submit(
         encodeStory({
@@ -595,7 +607,7 @@ export default function CreatePostDialog({
       setStage(t("create.processingImage"));
       const img = await processImage(file, { maxSize: 1440, quality: 0.85 });
       setStage(uploadStage());
-      const media = await putImage(img.blob, "story");
+      const media = await upload(img.blob, "story");
       setStage(t("create.signingPosting"));
       await submit(
         encodeStory({
@@ -645,7 +657,7 @@ export default function CreatePostDialog({
       setStage(t("create.processingN", { current: i + 1, total: all.length }));
       const img = await processImage(all[i], { maxSize: 1440, quality: 0.82 });
       setStage(t("create.uploadingN", { current: i + 1, total: all.length }));
-      const media = await putImage(img.blob, "photo");
+      const media = await upload(img.blob, "photo", (i / all.length) * 0.9, ((i + 1) / all.length) * 0.9);
       items.push({ cid: media.ref, mime: img.mime, w: img.width, h: img.height });
     }
     setStage(t("create.signingPosting"));
@@ -683,7 +695,7 @@ export default function CreatePostDialog({
       photo: card.photo,
     });
     setStage(uploadStage());
-    const media = await putImage(img.blob, "photo");
+    const media = await upload(img.blob, "photo");
     setStage(t("create.signingPosting"));
     await submit(
       encodePhoto({
@@ -708,8 +720,9 @@ export default function CreatePostDialog({
       await shareCard(parts[0]);
       return;
     }
-    let rootId: string | undefined;
-    for (let i = 0; i < parts.length; i++) {
+    job.current?.commit();
+    let rootId = thread.current.rootId;
+    for (let i = thread.current.next; i < parts.length; i++) {
       setStage(
         parts.length > 1
           ? t("create.postingN", { current: i + 1, total: parts.length })
@@ -740,6 +753,7 @@ export default function CreatePostDialog({
           throw new Error(t("create.threadLinkFailed"));
         }
       }
+      thread.current = { next: i + 1, rootId };
     }
     invalidateFeeds(client, publicKey);
     // Notify any @mentioned users (chain-verified server-side; best-effort).
@@ -755,14 +769,14 @@ export default function CreatePostDialog({
     if (bskySession && mirrorBsky) {
       mirrorPostToBluesky(address || "anon", parts.join("\n\n"), rootId).catch(() => {});
     }
-    toast(parts.length > 1 ? t("create.threadPosted") : t("create.posted"), "success");
+    job.current?.done(parts.length > 1 ? t("create.threadPosted") : t("create.posted"), rootId);
     reset();
-    onClose();
   }
 
   async function submit(body: string) {
     if (!wallet) return;
     const writer = { wallet, publicKey, isExtensionWallet };
+    job.current?.commit();
     let res = await write.createPost(writer, body);
     if (!res.success && needsFunds(res.error) && !isExtensionWallet) {
       setStage(t("create.fundingFaucet"));
@@ -818,29 +832,46 @@ export default function CreatePostDialog({
       return;
     }
 
-    toast(
+    job.current?.done(
       isStory
         ? t("create.storyPosted")
         : isReel && kind === "video"
           ? t("create.reelPosted")
           : t("create.posted"),
-      "success",
+      isStory ? undefined : createdId,
     );
     reset();
-    onClose();
   }
 
   async function share() {
     if (!wallet || processing) return;
     if (!isTextMode && !file && !gifPick) return;
-    setBusy(true);
-    try {
+    const run = async () => {
       if (isTextMode) await shareText();
       else if (gifMode) await shareGif();
       else if (isStory) await shareStory();
       else if (kind === "video") await shareVideo();
       else if (kind === "carousel") await shareCarousel();
       else await shareImage();
+    };
+    if (!isAd) {
+      if (job.current || busy) return; // double tap
+      setBusy(true);
+      enqueuePost({
+        text: t("common.posting"),
+        thumb: kind === "video" ? (vinfo?.poster ?? undefined) : (file ?? gifPick?.url),
+        run: (handle) => {
+          job.current = handle;
+          return run();
+        },
+      });
+      onClose();
+      return;
+    }
+    // An ad goes on to its budget right after posting, so that one is waited for.
+    setBusy(true);
+    try {
+      await run();
     } catch (e) {
       toast(e instanceof Error ? e.message : t("create.couldNotPost"), "error");
     } finally {

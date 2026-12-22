@@ -1,4 +1,6 @@
 import { getConfig } from "../config";
+import { PostCancelled } from "../postQueue";
+import { sendBlob } from "./send";
 
 /**
  * Cloudflare Stream backend for adaptive HLS video. The Worker (workers/media
@@ -62,7 +64,8 @@ export async function putStreamDirect(
   while (offset < blob.size) {
     const end = Math.min(offset + CHUNK, blob.size);
     try {
-      const res = await fetch(uploadURL, {
+      const from = offset;
+      const res = await sendBlob(uploadURL, {
         method: "PATCH",
         headers: {
           "Tus-Resumable": "1.0.0",
@@ -70,14 +73,16 @@ export async function putStreamDirect(
           "Content-Type": "application/offset+octet-stream",
         },
         body: blob.slice(offset, end),
+        onProgress: (f) => opts.onProgress?.((from + (end - from) * f) / blob.size),
       });
       if (res.status !== 204 && res.status !== 200) {
         throw new Error(`HTTP ${res.status}`);
       }
-      const reported = Number(res.headers.get("Upload-Offset"));
+      const reported = Number(res.header("Upload-Offset"));
       offset = Number.isFinite(reported) && reported > offset ? reported : end;
       opts.onProgress?.(offset / blob.size);
     } catch (e) {
+      if (e instanceof PostCancelled) throw e;
       if (++fails > MAX_FAILS) {
         throw new Error(`Upload failed: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -92,6 +97,7 @@ export async function putStreamDirect(
   const start = Date.now();
   for (;;) {
     await new Promise((r) => setTimeout(r, 2500));
+    opts.onProgress?.(1); // lets a cancelled post stop here
     const sres = await fetch(`${base}/stream/status?uid=${encodeURIComponent(uid)}`);
     const s = (await sres.json().catch(() => ({}))) as {
       ready?: boolean;
@@ -119,24 +125,25 @@ async function tusOffset(uploadURL: string): Promise<number | null> {
   }
 }
 
-export async function putStream(blob: Blob): Promise<StreamResult> {
+export async function putStream(blob: Blob, onProgress?: (fraction: number) => void): Promise<StreamResult> {
   const { cfWorkerUrl, cfUploadSecret } = getConfig();
   const base = cfWorkerUrl.replace(/\/+$/, "");
   if (!base) throw new Error("No Cloudflare Worker URL configured.");
 
-  const res = await fetch(`${base}/stream`, {
+  const res = await sendBlob(`${base}/stream`, {
     method: "POST",
     headers: {
       "Content-Type": blob.type || "video/mp4",
       ...(cfUploadSecret ? { "X-Upload-Secret": cfUploadSecret } : {}),
     },
     body: blob,
+    onProgress,
   });
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
+    const text = res.text;
     throw new Error(`Stream upload failed (${res.status}): ${text.slice(0, 160)}`);
   }
-  const json = (await res.json()) as { hls?: string; thumbnail?: string; uid?: string };
+  const json = JSON.parse(res.text) as { hls?: string; thumbnail?: string; uid?: string };
   if (!json.hls) throw new Error("Stream upload returned no playback URL.");
   return { hls: json.hls, thumbnail: json.thumbnail, uid: json.uid ?? "" };
 }

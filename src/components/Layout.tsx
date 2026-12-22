@@ -10,6 +10,8 @@ import { CreatePostProvider, useCreatePost } from "./CreatePostContext";
 import Logo from "./Logo";
 import ReelViewerHost from "./ReelViewerHost";
 import SwipeBack from "./SwipeBack";
+import UploadBar from "./UploadBar";
+import { whenPostsIdle } from "@/lib/postQueue";
 import { useBskyNotifications } from "@/hooks/useBskyNotifications";
 import Avatar from "./Avatar";
 import WhoToFollow from "./WhoToFollow";
@@ -50,7 +52,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     if (!address || !publicKey || !wallet) return;
     restoreNostrKey(address, { wallet, isExtensionWallet }, publicKey)
       .then((restored) => {
-        if (restored) window.location.reload();
+        if (restored) void whenPostsIdle().then(() => window.location.reload());
         // Message accepts/blocks and hidden accounts, backed up to Nostr.
         else startPrefsBackup(address);
       })
@@ -84,6 +86,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
         <MobileBottomNav />
         <ReelViewerHost />
+        <UploadBar />
         <SwipeBack target={mainRef} />
       </div>
     </CreatePostProvider>
