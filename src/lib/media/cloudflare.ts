@@ -1,5 +1,6 @@
 import { getConfig } from "../config";
 import { sha256Hex } from "./hash";
+import { sendBlob } from "./send";
 import type { PutResult } from "./types";
 
 /**
@@ -31,9 +32,9 @@ function extFor(mime: string): string {
   return "bin";
 }
 
-export function putCloudflare(blob: Blob): Promise<PutResult> {
+export function putCloudflare(blob: Blob, onProgress?: (fraction: number) => void): Promise<PutResult> {
   const mime = blob.type || "application/octet-stream";
-  return upload(blob, mime, extFor(mime));
+  return upload(blob, mime, extFor(mime), onProgress);
 }
 
 /**
@@ -44,30 +45,36 @@ export function putEncryptedBlob(blob: Blob): Promise<PutResult> {
   return upload(blob, "application/octet-stream", "enc");
 }
 
-async function upload(blob: Blob, mime: string, ext: string): Promise<PutResult> {
+async function upload(
+  blob: Blob,
+  mime: string,
+  ext: string,
+  onProgress?: (fraction: number) => void,
+): Promise<PutResult> {
   const { cfWorkerUrl, cfUploadSecret } = getConfig();
   const base = cfWorkerUrl.replace(/\/+$/, "");
   if (!base) throw new Error("No Cloudflare Worker URL configured.");
 
   const key = await sha256Hex(blob);
 
-  const res = await fetch(`${base}/upload?key=${key}&ext=${ext}`, {
+  const res = await sendBlob(`${base}/upload?key=${key}&ext=${ext}`, {
     method: "POST",
     headers: {
       "Content-Type": mime,
       ...(cfUploadSecret ? { "X-Upload-Secret": cfUploadSecret } : {}),
     },
     body: blob,
+    onProgress,
   });
 
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
+    const text = res.text;
     if (res.status === 415 && ext === "enc")
       throw new Error("The media server needs an update before it can store encrypted files.");
     throw new Error(`Cloudflare upload failed (${res.status}): ${text.slice(0, 160)}`);
   }
 
-  const json = (await res.json()) as { url?: string; key?: string };
+  const json = JSON.parse(res.text) as { url?: string; key?: string };
   // Prefer the content-addressed object key; derive it from the URL for older
   // Workers that only return `url`. Store it domain-agnostically as `cf:<key>`.
   const objectKey =

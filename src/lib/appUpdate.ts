@@ -11,6 +11,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { Capacitor } from "@capacitor/core";
+import { hasUnsentPosts, whenPostsIdle } from "./postQueue";
 import { isNative, nativePlatform, PUBLIC_ORIGIN } from "./native";
 
 export const BUILD = __APP_BUILD__;
@@ -89,6 +90,7 @@ export function useUpdateReady(): boolean {
 
 /** Switch to the waiting update, if any. The page reloads when it works. */
 export async function applyPending(): Promise<void> {
+  await whenPostsIdle();
   const pending = readPending();
   setPending(null);
   if (!pending) return;
@@ -145,8 +147,9 @@ async function check(): Promise<void> {
   }
 }
 
-/** Something on screen a reload would lose: a draft, or an open sheet, story or camera. */
+/** Something on screen a reload would lose: a draft, an unsent post, or an open sheet, story or camera. */
 function busy(): boolean {
+  if (hasUnsentPosts()) return true;
   if (document.querySelector('[role="dialog"], [data-testid="modal-sheet"], [data-testid="story-viewer"]')) return true;
   return [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input")].some(
     (el) => !["checkbox", "radio", "range", "hidden", "file"].includes(el.type) && el.value.trim() !== "",

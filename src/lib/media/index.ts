@@ -23,8 +23,9 @@ export function activeBackend(): MediaBackend {
 export async function putImage(
   blob: Blob,
   filename = "media",
+  onProgress?: (fraction: number) => void,
 ): Promise<PutResult> {
-  if (cloudflareEnabled()) return putCloudflare(blob);
+  if (cloudflareEnabled()) return putCloudflare(blob, onProgress);
   if (ipfsEnabled()) return putIpfs(blob, filename);
   return putLocal(blob);
 }

@@ -1,5 +1,6 @@
 /** Open/close state for the account switcher sheet (any screen can open it). */
 import { useSyncExternalStore } from "react";
+import { whenPostsIdle } from "./postQueue";
 
 /** Instagram's limit: how many accounts one phone keeps signed in. */
 export const MAX_ACCOUNTS = 5;
@@ -32,5 +33,6 @@ export function useAccountSwitcherOpen(): boolean {
  * session survives the reload, so there's no second prompt.
  */
 export function restartOnAccount() {
-  window.location.replace("/");
+  // Finish what this account is posting first.
+  void whenPostsIdle().then(() => window.location.replace("/"));
 }

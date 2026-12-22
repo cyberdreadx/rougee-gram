@@ -9,6 +9,8 @@
  * (sessionStorage guard) so a genuinely broken file can't cause a reload loop;
  * past that, the normal error screen shows.
  */
+import { whenPostsIdle } from "./postQueue";
+
 const KEY = "rougee:stale-reload-at";
 const WINDOW_MS = 30_000;
 
@@ -36,7 +38,7 @@ export function reloadForNewVersion(): boolean {
   } catch {
     /* no sessionStorage — still try once */
   }
-  window.location.reload();
+  void whenPostsIdle().then(() => window.location.reload()); // don't cut off an upload
   return true;
 }
 
