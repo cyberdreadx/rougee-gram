@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Globe, Loader2 } from "lucide-react";
-import { NOSTR_RELAYS, getPool, parseProfile, type NostrProfile } from "@/lib/nostrFeed";
+import type { NostrProfile } from "@/lib/nostrFeed";
+import { nostrProfileQuery } from "@/hooks/useNostrDms";
 import { shortNpub } from "@/lib/nostrAuth";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { usePostLikers } from "@/hooks/useSocial";
@@ -10,25 +11,15 @@ import Modal from "./Modal";
 import UserRow from "./UserRow";
 import Avatar from "./Avatar";
 
-/** Kind-0 profiles for a set of Nostr pubkeys. */
+/** Kind-0 profiles for a set of Nostr pubkeys; each appears as soon as it's found. */
 export function useNostrProfiles(pubkeys: string[]) {
-  return useQuery({
-    queryKey: ["nostrProfiles", [...pubkeys].sort().join(",")],
-    enabled: pubkeys.length > 0,
-    staleTime: 10 * 60_000,
-    queryFn: async () => {
-      const evs = await getPool().querySync(
-        NOSTR_RELAYS,
-        { kinds: [0], authors: pubkeys },
-        { maxWait: 4000 },
-      );
-      const newest = new Map<string, { at: number; p: NostrProfile }>();
-      for (const e of evs) {
-        const p = parseProfile(e.content);
-        const cur = newest.get(e.pubkey);
-        if (p && (!cur || e.created_at > cur.at)) newest.set(e.pubkey, { at: e.created_at, p });
-      }
-      return new Map([...newest].map(([k, v]) => [k, v.p]));
+  const keys = [...new Set(pubkeys)];
+  return useQueries({
+    queries: keys.map((pk) => nostrProfileQuery(pk)),
+    combine: (results) => {
+      const data = new Map<string, NostrProfile>();
+      results.forEach((r, i) => r.data && data.set(keys[i], r.data));
+      return { data };
     },
   });
 }
@@ -65,7 +56,7 @@ export default function LikesSheet({
       ),
   });
   const nostrOnly = linked ? nostrLikers.filter((pk) => !linked.has(pk)) : nostrLikers;
-  const { data: profiles, isLoading } = useNostrProfiles(nostrOnly);
+  const { data: profiles } = useNostrProfiles(nostrOnly);
   return (
     <Modal onClose={onClose} title="Likes">
       {nostrOnly.length > 0 && (
@@ -75,7 +66,7 @@ export default function LikesSheet({
           </div>
           <div className="space-y-3">
             {nostrOnly.map((pk) => {
-              const p = profiles?.get(pk);
+              const p = profiles.get(pk);
               const name = p?.name?.trim() || shortNpub(pk);
               return (
                 <Link
@@ -102,11 +93,6 @@ export default function LikesSheet({
                 </Link>
               );
             })}
-            {isLoading && (
-              <div className="flex justify-center py-2">
-                <Loader2 className="h-4 w-4 animate-spin text-ink-muted" />
-              </div>
-            )}
           </div>
         </div>
       )}

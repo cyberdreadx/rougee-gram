@@ -8,7 +8,7 @@
  */
 import type { EncryptedFile } from "@/lib/dmMedia";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import type { SubCloser } from "nostr-tools/abstract-pool";
 import { useAuth } from "@/store/auth";
 import { getPool, cachedProfile, type NostrProfile } from "@/lib/nostrFeed";
@@ -257,13 +257,16 @@ export function useSendNostrDm() {
   });
 }
 
-/** A Nostr user's kind-0 profile (name, picture). */
-export function useNostrProfile(pubkey: string | undefined) {
-  return useQuery<NostrProfile | null>({
+export const nostrProfileQuery = (pubkey: string | undefined) =>
+  queryOptions<NostrProfile | null>({
     queryKey: ["nostr-profile", pubkey],
     enabled: !!pubkey,
     staleTime: 10 * 60_000,
     initialData: pubkey ? cachedProfile(pubkey) : undefined,
     queryFn: () => loadNostrProfile(pubkey!),
   });
+
+/** A Nostr user's kind-0 profile (name, picture). */
+export function useNostrProfile(pubkey: string | undefined) {
+  return useQuery(nostrProfileQuery(pubkey));
 }

@@ -1,11 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAfterFirstPaint } from "@/lib/idle";
 import { NOSTR_RELAYS, getPool } from "@/lib/nostrFeed";
 import { rougeePostUrl, rougeePostIdFromEvent } from "@/lib/nostrMirror";
 import { resolveNostrPubkey } from "@/lib/nostrLink";
 import { getSigner, replyTargetOf } from "@/lib/nostrAuth";
 import { isLikelySpam } from "@/lib/spam";
-import type { EventTemplate } from "nostr-tools";
+import { saveCount, savedCount } from "@/lib/savedCounts";
+import type { Event, EventTemplate } from "nostr-tools";
 
 /** Marks a Nostr like that Rougee sent alongside a RougeChain like. It's
  *  already in RougeChain's count, so counts skip it; the likes list still
@@ -19,8 +20,8 @@ const isRougeeLike = (tags: string[][]) =>
  * posts to Nostr with an `r` tag pointing back (rougee.app/p/<id>); people on
  * Nostr react to that copy, which RougeChain's own counts never see.
  *
- * Requests from all cards on screen are batched (~300 ms) into two relay
- * queries. Only notes by the author's linked Nostr key count, so someone else
+ * Requests from all cards on screen are batched into shared relay queries, and
+ * each card's numbers fill in as relays answer. Only notes by the author's linked Nostr key count, so someone else
  * tagging a note with the same `r` link can't inflate a post.
  */
 export interface MirrorStats {
@@ -47,7 +48,27 @@ export interface NostrReply {
   created_at: number;
 }
 
-type Req = { postId: string; author: string; resolve: (s: MirrorStats) => void };
+const EMPTY: MirrorStats = {
+  likes: 0,
+  reposts: 0,
+  likers: [],
+  reposters: [],
+  replies: [],
+  spamReplies: [],
+  threadReplies: 0,
+};
+
+type Req = {
+  postId: string;
+  author: string;
+  onUpdate: (soFar: MirrorStats) => void;
+  resolve: (s: MirrorStats) => void;
+};
+const GATHER_MS = 100; // cards that appear together share one query
+const KEYS_MS = 150; // authors whose Nostr key takes longer go in a second round
+const NOTES_MS = 120;
+const REPORT_MS = 200;
+
 let queue: Req[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -55,143 +76,201 @@ function flush() {
   timer = null;
   const batch = queue;
   queue = [];
-  run(batch).catch(() =>
-    batch.forEach((r) =>
-      r.resolve({ likes: 0, reposts: 0, likers: [], reposters: [], replies: [], spamReplies: [], threadReplies: 0 }),
-    ),
-  );
+  void run(batch);
 }
 
+/** Start every author's posts as soon as their linked key is known, so one
+ *  that has to be searched for doesn't hold up everyone else's. */
 async function run(batch: Req[]) {
-  const empty: MirrorStats = {
-    likes: 0,
-    reposts: 0,
-    likers: [],
-    reposters: [],
-    replies: [],
-    spamReplies: [],
-    threadReplies: 0,
-  };
-  // Linked Nostr key per author (cached after the first lookup).
-  const authors = [...new Set(batch.map((r) => r.author))];
   const keys = new Map<string, string | null>();
-  await Promise.all(
-    authors.map(async (a) => keys.set(a, await resolveNostrPubkey(a).catch(() => null))),
-  );
-  const wanted = batch.filter((r) => keys.get(r.author));
-  if (!wanted.length) return batch.forEach((r) => r.resolve(empty));
+  const lookups = [...new Set(batch.map((r) => r.author))].map(async (a) => {
+    keys.set(a, await resolveNostrPubkey(a).catch(() => null));
+  });
+  const everyone = Promise.all(lookups);
+  await Promise.race([everyone, new Promise((r) => setTimeout(r, KEYS_MS))]);
+  const start = (reqs: Req[]) => {
+    const linked = reqs.filter((r) => keys.get(r.author));
+    reqs.filter((r) => !keys.get(r.author)).forEach((r) => r.resolve(EMPTY));
+    if (linked.length) watch(linked, keys);
+  };
+  const ready = batch.filter((r) => keys.has(r.author));
+  start(ready);
+  const late = batch.filter((r) => !ready.includes(r));
+  if (!late.length) return;
+  await everyone;
+  start(late);
+}
 
+/** What has been heard so far about one post's Nostr copy. */
+class Tally {
+  note?: { id: string; pubkey: string; at: number };
+  private likers = new Set<string>();
+  private counted = new Set<string>(); // Nostr-native likers only
+  private reposters = new Set<string>();
+  private replies = new Map<string, NostrReply>();
+  private spam = new Map<string, NostrReply>();
+  private thread = new Set<string>(); // every reply tagging the copy
+
+  add(e: Event, isNote: (id: string | undefined) => boolean) {
+    if (e.kind === 1) {
+      const direct = isNote(replyTargetOf(e) ?? undefined);
+      const reply = { id: e.id, pubkey: e.pubkey, content: e.content, created_at: e.created_at };
+      if (isLikelySpam({ content: e.content })) {
+        // Spam bots don't count toward comments; keep direct ones to show on demand.
+        if (direct) this.spam.set(e.id, reply);
+        return;
+      }
+      // NIP-10 replies at any depth tag the thread root, so all of them land here.
+      this.thread.add(e.id);
+      // Only direct replies to the copy (not replies to those replies).
+      if (direct) this.replies.set(e.id, reply);
+      return;
+    }
+    if (e.kind === 6) this.reposters.add(e.pubkey);
+    if (e.kind !== 7 || e.content.trim() === "-") return; // "-" is a downvote
+    this.likers.add(e.pubkey); // one per person
+    if (!isRougeeLike(e.tags)) this.counted.add(e.pubkey);
+  }
+
+  stats(): MirrorStats {
+    return {
+      likes: this.counted.size,
+      reposts: this.reposters.size,
+      likers: [...this.likers],
+      reposters: [...this.reposters],
+      replies: [...this.replies.values()].sort((a, b) => a.created_at - b.created_at),
+      spamReplies: [...this.spam.values()],
+      threadReplies: this.thread.size,
+      note: this.note && { id: this.note.id, pubkey: this.note.pubkey },
+    };
+  }
+}
+
+function watch(reqs: Req[], keys: Map<string, string | null>) {
   const pool = getPool();
-  const notes = await pool.querySync(
+  const byPost = new Map(reqs.map((r) => [r.postId, r]));
+  const tallies = new Map(reqs.map((r) => [r.postId, new Tally()]));
+  const postByNote = new Map<string, string>();
+  const changed = new Set<string>();
+  let reportTimer: ReturnType<typeof setTimeout> | undefined;
+  let notesTimer: ReturnType<typeof setTimeout> | undefined;
+  let fresh: string[] = []; // copies found, reactions not asked for yet
+  let open = 1; // relay queries still running
+
+  const report = () => {
+    reportTimer = undefined;
+    changed.forEach((id) => reqs.filter((r) => r.postId === id).forEach((r) => r.onUpdate(tallies.get(id)!.stats())));
+    changed.clear();
+  };
+  const closed = () => {
+    if (--open > 0) return;
+    clearTimeout(reportTimer);
+    reqs.forEach((r) => r.resolve(tallies.get(r.postId)!.stats()));
+  };
+  const askReactions = () => {
+    clearTimeout(notesTimer);
+    notesTimer = undefined;
+    const ids = fresh;
+    fresh = [];
+    if (!ids.length) return;
+    open++;
+    pool.subscribeEose(
+      NOSTR_RELAYS,
+      { kinds: [1, 6, 7], "#e": ids },
+      {
+        maxWait: 4000,
+        onevent: (e) => {
+          const tagged = e.tags.filter((t) => t[0] === "e" && postByNote.has(t[1])).map((t) => t[1]);
+          // Reactions name their target last (NIP-25); replies name the thread root first (NIP-10).
+          const target = e.kind === 1 ? tagged[0] : tagged[tagged.length - 1];
+          const postId = target && postByNote.get(target);
+          if (!postId) return;
+          tallies.get(postId)!.add(e, (id) => !!id && postByNote.get(id) === postId);
+          changed.add(postId);
+          reportTimer ??= setTimeout(report, REPORT_MS);
+        },
+        onclose: closed,
+      },
+    );
+  };
+
+  pool.subscribeEose(
     NOSTR_RELAYS,
     {
       kinds: [1],
-      authors: [...new Set(wanted.map((r) => keys.get(r.author)!))],
-      "#r": wanted.map((r) => rougeePostUrl(r.postId)),
+      authors: [...new Set(reqs.map((r) => keys.get(r.author)!))],
+      "#r": [...byPost.keys()].map(rougeePostUrl),
     },
-    { maxWait: 4000 },
+    {
+      maxWait: 4000,
+      onevent: (n) => {
+        const postId = rougeePostIdFromEvent(n);
+        const req = postId ? byPost.get(postId) : undefined;
+        if (!postId || !req || keys.get(req.author) !== n.pubkey || postByNote.has(n.id)) return;
+        const tally = tallies.get(postId)!;
+        if (!tally.note || n.created_at < tally.note.at)
+          tally.note = { id: n.id, pubkey: n.pubkey, at: n.created_at };
+        postByNote.set(n.id, postId);
+        fresh.push(n.id);
+        notesTimer ??= setTimeout(askReactions, NOTES_MS);
+      },
+      onclose: () => {
+        askReactions();
+        closed();
+      },
+    },
   );
-  // Mirror note id(s) per post, authored by that post author's own key.
-  const notesByPost = new Map<string, string[]>();
-  const firstNote = new Map<string, { id: string; pubkey: string; at: number }>();
-  const postByNote = new Map<string, string>();
-  for (const n of notes) {
-    const pid = rougeePostIdFromEvent(n);
-    const req = pid && wanted.find((r) => r.postId === pid);
-    if (!req || keys.get(req.author) !== n.pubkey) continue;
-    notesByPost.set(pid, [...(notesByPost.get(pid) ?? []), n.id]);
-    const cur = firstNote.get(pid);
-    if (!cur || n.created_at < cur.at) firstNote.set(pid, { id: n.id, pubkey: n.pubkey, at: n.created_at });
-    postByNote.set(n.id, pid);
-  }
-  if (!postByNote.size) return batch.forEach((r) => r.resolve(empty));
-
-  const reacts = await pool.querySync(
-    NOSTR_RELAYS,
-    { kinds: [1, 6, 7], "#e": [...postByNote.keys()] },
-    { maxWait: 4000 },
-  );
-  const likers = new Map<string, Set<string>>();
-  const counted = new Map<string, Set<string>>(); // Nostr-native likers only
-  const reposters = new Map<string, Set<string>>();
-  const replies = new Map<string, Map<string, NostrReply>>();
-  const threadIds = new Map<string, Set<string>>(); // every reply tagging the copy
-  const spamByPost = new Map<string, NostrReply[]>();
-  for (const e of reacts) {
-    if (e.kind === 1) {
-      if (isLikelySpam({ content: e.content })) {
-        // Spam bots don't count toward comments; keep direct ones to show on demand.
-        const to = replyTargetOf(e);
-        const sp = to ? postByNote.get(to) : undefined;
-        if (sp) {
-          if (!spamByPost.has(sp)) spamByPost.set(sp, []);
-          spamByPost.get(sp)!.push({ id: e.id, pubkey: e.pubkey, content: e.content, created_at: e.created_at });
-        }
-        continue;
-      }
-      // NIP-10 replies at any depth tag the thread root, so all of them land here.
-      const rootPid = e.tags
-        .filter((t) => t[0] === "e" && postByNote.has(t[1]))
-        .map((t) => postByNote.get(t[1])!)[0];
-      if (rootPid) {
-        if (!threadIds.has(rootPid)) threadIds.set(rootPid, new Set());
-        threadIds.get(rootPid)!.add(e.id);
-      }
-      // Only direct replies to the copy (not replies to those replies).
-      const to = replyTargetOf(e);
-      const pid = to ? postByNote.get(to) : undefined;
-      if (!pid) continue;
-      if (!replies.has(pid)) replies.set(pid, new Map());
-      replies.get(pid)!.set(e.id, { id: e.id, pubkey: e.pubkey, content: e.content, created_at: e.created_at });
-      continue;
-    }
-    if (e.kind === 7 && e.content.trim() === "-") continue; // downvote
-    const target = [...e.tags]
-      .reverse()
-      .find((t) => t[0] === "e" && postByNote.has(t[1]))?.[1];
-    if (!target) continue;
-    const pid = postByNote.get(target)!;
-    const m = e.kind === 7 ? likers : reposters;
-    if (!m.has(pid)) m.set(pid, new Set());
-    m.get(pid)!.add(e.pubkey); // one per person
-    if (e.kind === 7 && !isRougeeLike(e.tags)) {
-      if (!counted.has(pid)) counted.set(pid, new Set());
-      counted.get(pid)!.add(e.pubkey);
-    }
-  }
-  for (const r of batch) {
-    const l = [...(likers.get(r.postId) ?? [])];
-    const rp = [...(reposters.get(r.postId) ?? [])];
-    const c = counted.get(r.postId)?.size ?? 0;
-    const rs = [...(replies.get(r.postId)?.values() ?? [])].sort((a, b) => a.created_at - b.created_at);
-    const fn = firstNote.get(r.postId);
-    r.resolve({
-      likes: c,
-      reposts: rp.length,
-      likers: l,
-      reposters: rp,
-      replies: rs,
-      spamReplies: [...new Map((spamByPost.get(r.postId) ?? []).map((x) => [x.id, x])).values()],
-      threadReplies: threadIds.get(r.postId)?.size ?? 0,
-      note: fn ? { id: fn.id, pubkey: fn.pubkey } : undefined,
-    });
-  }
 }
 
-export function fetchMirrorStats(postId: string, author: string): Promise<MirrorStats> {
+export function fetchMirrorStats(
+  postId: string,
+  author: string,
+  onUpdate: (soFar: MirrorStats) => void = () => {},
+): Promise<MirrorStats> {
   return new Promise((resolve) => {
-    queue.push({ postId, author, resolve });
-    if (!timer) timer = setTimeout(flush, 300);
+    queue.push({ postId, author, onUpdate, resolve });
+    if (!timer) timer = setTimeout(flush, GATHER_MS);
   });
 }
 
+/** Fills in as relays answer, starting from the counts this device saw last. */
 export function useMirrorStats(postId: string, author: string | undefined) {
   const idle = useAfterFirstPaint();
+  const client = useQueryClient();
+  const queryKey = ["mirrorStats", postId];
+  const savedId = `nostr:${postId}`;
   return useQuery({
-    queryKey: ["mirrorStats", postId],
+    queryKey,
     enabled: Boolean(postId && author) && idle,
     staleTime: 2 * 60_000,
-    queryFn: () => fetchMirrorStats(postId, author as string),
+    queryFn: async () => {
+      const before = client.getQueryData<MirrorStats>(queryKey) ?? savedCount<MirrorStats>(savedId);
+      const s = await fetchMirrorStats(postId, author as string, (soFar) =>
+        // Counts on screen only go up until every relay has answered.
+        client.setQueryData<MirrorStats>(
+          queryKey,
+          before
+            ? {
+                ...soFar,
+                likes: Math.max(soFar.likes, before.likes),
+                reposts: Math.max(soFar.reposts, before.reposts),
+                threadReplies: Math.max(soFar.threadReplies, before.threadReplies),
+                likers: soFar.likers.length >= before.likers.length ? soFar.likers : before.likers,
+              }
+            : soFar,
+        ),
+      );
+      if (!s.note) return before?.note ? before : s; // no relay had it this time
+      saveCount(savedId, {
+        ...s,
+        likers: s.likers.slice(0, 50),
+        reposters: [],
+        replies: [],
+        spamReplies: [],
+      } satisfies MirrorStats);
+      return s;
+    },
+    placeholderData: () => savedCount<MirrorStats>(savedId),
   });
 }
 
