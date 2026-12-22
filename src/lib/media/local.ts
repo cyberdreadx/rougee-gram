@@ -1,4 +1,4 @@
-import { db } from "../db";
+import { withDb } from "../db";
 import { sha256Hex } from "./hash";
 import type { PutResult } from "./types";
 
@@ -12,16 +12,15 @@ const objectUrlCache = new Map<string, string>();
 
 export async function putLocal(blob: Blob): Promise<PutResult> {
   const hash = await sha256Hex(blob);
-  const database = await db();
-  const existing = await database.get("media", hash);
-  if (!existing) {
+  await withDb(async (database) => {
+    if (await database.get("media", hash)) return;
     await database.put("media", {
       hash,
       mime: blob.type || "application/octet-stream",
       blob,
       createdAt: Date.now(),
     });
-  }
+  });
   return {
     ref: `local://${hash}`,
     mime: blob.type || "application/octet-stream",
@@ -33,8 +32,7 @@ export async function localRefToUrl(ref: string): Promise<string | null> {
   const hash = ref.replace(/^local:\/\//, "");
   const cached = objectUrlCache.get(hash);
   if (cached) return cached;
-  const database = await db();
-  const rec = await database.get("media", hash);
+  const rec = await withDb((database) => database.get("media", hash));
   if (!rec) return null;
   const url = URL.createObjectURL(rec.blob);
   objectUrlCache.set(hash, url);

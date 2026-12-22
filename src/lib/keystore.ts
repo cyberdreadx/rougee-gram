@@ -1,5 +1,5 @@
 import type { WalletKeys } from "@rougechain/sdk";
-import { db } from "./db";
+import { withDb } from "./db";
 import { encryptString, decryptString } from "./crypto";
 
 /**
@@ -50,11 +50,12 @@ interface WalletRecord {
 // returning user is bounced back to onboarding. Ciphertext only — same security.
 const LS_PREFIX = "rougee-gram:wallet:";
 
-function lsSave(rec: WalletRecord): void {
+function lsSave(rec: WalletRecord): boolean {
   try {
     localStorage.setItem(LS_PREFIX + rec.address, JSON.stringify(rec));
+    return true;
   } catch {
-    /* storage full/unavailable */
+    return false; // storage full/unavailable
   }
 }
 function lsGet(address: string): WalletRecord | null {
@@ -94,6 +95,10 @@ function lsDelete(address: string): void {
   }
 }
 
+/** The newer of two copies: a save may have reached only one of the stores. */
+const newer = (a: WalletRecord | null | undefined, b: WalletRecord | null | undefined) =>
+  !a ? b : !b ? a : b.createdAt > a.createdAt ? b : a;
+
 export async function saveWallet(
   address: string,
   keys: WalletKeys,
@@ -115,33 +120,36 @@ export async function saveWallet(
     salt: enc.salt,
     createdAt: Date.now(),
   };
-  const database = await db();
-  await database.put("wallets", record);
-  lsSave(record); // mirror to localStorage
+  const mirrored = lsSave(record);
+  try {
+    await withDb((database) => database.put("wallets", record));
+  } catch (e) {
+    // One copy is enough to go on; listWallets() restores the other later.
+    if (!mirrored) throw e;
+    console.warn("[keystore] saved to localStorage only", e);
+  }
 }
 
 export async function listWallets(): Promise<StoredWalletMeta[]> {
-  const database = await db();
-  const idb = (await database.getAll("wallets")) as WalletRecord[];
+  const idb = await withDb((database) => database.getAll("wallets")).catch((e): WalletRecord[] => {
+    console.warn("[keystore] IndexedDB unavailable, using localStorage", e);
+    return [];
+  });
   const ls = lsGetAll();
 
   // Self-heal: rewrite any localStorage-only wallet back into IndexedDB (and vice
-  // versa) so an eviction of one store doesn't lose the account.
-  const idbAddrs = new Set(idb.map((w) => w.address));
-  for (const rec of ls) {
-    if (!idbAddrs.has(rec.address)) {
-      try {
-        await database.put("wallets", rec);
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-  for (const rec of idb) if (!lsGet(rec.address)) lsSave(rec);
-
+  // versa) so an eviction of one store doesn't lose the account. The newer copy
+  // wins if they differ.
   const byAddr = new Map<string, WalletRecord>();
-  for (const r of ls) byAddr.set(r.address, r);
-  for (const r of idb) byAddr.set(r.address, r); // IDB wins on conflict
+  for (const r of [...idb, ...ls]) byAddr.set(r.address, newer(byAddr.get(r.address), r)!);
+  for (const rec of byAddr.values()) {
+    const inIdb = idb.find((r) => r.address === rec.address);
+    if (inIdb?.createdAt !== rec.createdAt) {
+      await withDb((database) => database.put("wallets", rec)).catch(() => {});
+    }
+    if (lsGet(rec.address)?.createdAt !== rec.createdAt) lsSave(rec);
+  }
+
   return [...byAddr.values()]
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((w) => ({ address: w.address, publicKey: w.publicKey, createdAt: w.createdAt }));
@@ -155,8 +163,8 @@ export async function unlockWallet(
   address: string,
   password: string,
 ): Promise<WalletKeys> {
-  const database = await db();
-  const rec = ((await database.get("wallets", address)) as WalletRecord | undefined) ?? lsGet(address);
+  const stored = await withDb((database) => database.get("wallets", address)).catch(() => undefined);
+  const rec = newer(stored, lsGet(address));
   if (!rec) throw new Error("Wallet not found on this device.");
   const json = await decryptString(
     { ciphertext: rec.ciphertext, iv: rec.iv, salt: rec.salt },
@@ -171,8 +179,7 @@ export async function unlockWallet(
 }
 
 export async function deleteWallet(address: string): Promise<void> {
-  const database = await db();
-  await database.delete("wallets", address);
+  await withDb((database) => database.delete("wallets", address));
   lsDelete(address);
 }
 
