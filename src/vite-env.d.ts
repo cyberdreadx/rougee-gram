@@ -21,3 +21,11 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Which build this is, set at build time (scripts/app-update.mjs). */
+declare const __APP_BUILD__: {
+  /** Commit time in seconds, 0 when unknown. */
+  time: number;
+  commit: string;
+  native: { ios: string; android: string };
+};

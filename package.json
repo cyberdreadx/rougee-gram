@@ -40,6 +40,7 @@
     "@capacitor/splash-screen": "^9.0.2",
     "@capacitor/status-bar": "^9.0.2",
     "@capgo/capacitor-native-biometric": "^9.0.1",
+    "@capgo/capacitor-updater": "^9.1.7",
     "@mediapipe/tasks-vision": "^0.10.21",
     "@noble/post-quantum": "^0.5.4",
     "@rougechain/sdk": "^1.7.0",

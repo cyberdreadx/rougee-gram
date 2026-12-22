@@ -97,6 +97,14 @@
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
 
+# What the iPhone / Android app reads to find over-the-air updates. The app's
+# pages live on capacitor://localhost, hence the CORS header.
+[[headers]]
+  for = "/app-update.json"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    Access-Control-Allow-Origin = "*"
+
 [[headers]]
   for = "/assets/*"
   [headers.values]

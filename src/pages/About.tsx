@@ -18,6 +18,7 @@ import { Fragment, type ReactNode } from "react";
 import Logo from "@/components/Logo";
 import { useAuth } from "@/store/auth";
 import { DMS_FEATURE } from "@/lib/features";
+import { BUILD } from "@/lib/appUpdate";
 import { resetTips } from "@/components/CoachMarks";
 import { replayTutorial } from "@/components/Tutorial";
 
@@ -270,6 +271,11 @@ export default function About() {
             Show tips again
           </button>
         </div>
+        )}
+        {BUILD.time > 0 && (
+          <p className="pt-2 text-center text-xs text-ink-muted" data-testid="app-version">
+            Version {new Date(BUILD.time * 1000).toLocaleDateString(undefined, { dateStyle: "medium" })} ({BUILD.commit})
+          </p>
         )}
       </div>
     </div>

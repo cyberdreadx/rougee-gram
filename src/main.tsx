@@ -11,6 +11,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import "./i18n";
 import "./index.css";
 import { installStaleChunkReload } from "./lib/staleChunk";
+import { afterStart, beforeStart } from "./lib/appUpdate";
 
 // A new deploy while this tab was open → reload onto it instead of crashing.
 installStaleChunkReload();
@@ -42,7 +43,17 @@ const queryClient = new QueryClient({
 
 initKeyboardInset();
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+/** Inside the error boundary, so an app that crashes on start never confirms itself. */
+function Started() {
+  React.useEffect(() => {
+    const timer = setTimeout(() => void afterStart(), 2000);
+    return () => clearTimeout(timer);
+  }, []);
+  return null;
+}
+
+const render = () =>
+  ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
@@ -51,6 +62,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <AuthProvider>
               <App />
               <BootIntro />
+              <Started />
             </AuthProvider>
           </ToastProvider>
         </BrowserRouter>
@@ -58,3 +70,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </ErrorBoundary>
   </React.StrictMode>,
 );
+
+// In the app, a waiting update is switched to before anything is drawn.
+const updating = beforeStart();
+if (updating) void updating.finally(render);
+else render();
