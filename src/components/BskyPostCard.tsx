@@ -28,7 +28,7 @@ import { openReelViewer } from "@/lib/reelViewer";
 import { useAuth } from "@/store/auth";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import { formatCount, timeAgo } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { cn, photoFrame } from "@/lib/utils";
 import { useToast } from "./Toast";
 import Avatar from "./Avatar";
 import DoubleTapLike from "./DoubleTapLike";
@@ -154,7 +154,7 @@ function parts(embed: BskyPostView["embed"]) {
 }
 
 const ratioOf = (r?: { width: number; height: number }) =>
-  r && r.width > 0 && r.height > 0 ? Math.min(1.91, Math.max(0.8, r.width / r.height)) : undefined;
+  r && r.width > 0 && r.height > 0 ? r.width / r.height : undefined;
 
 function Images({
   images,
@@ -176,14 +176,14 @@ function Images({
         onLike={onLike}
         onTap={() => onOpen(0)}
         className="-mx-4 mt-3 select-none overflow-hidden bg-white/5 sm:mx-0 sm:rounded-xl"
-        style={{ aspectRatio: `${ratioOf(im.aspectRatio) ?? 4 / 5}` }}
+        style={{ aspectRatio: `${photoFrame(ratioOf(im.aspectRatio) ?? 4 / 5)}` }}
       >
         <img
           src={im.fullsize}
           alt={im.alt ?? ""}
           loading="lazy"
           decoding="async"
-          className="h-full w-full cursor-zoom-in object-cover"
+          className="h-full w-full cursor-zoom-in object-contain"
         />
       </DoubleTapLike>
     );
@@ -194,7 +194,8 @@ function Images({
       onLike={onLike}
       onTap={() => onOpen(idx)}
       className="-mx-4 mt-3 select-none overflow-hidden bg-black sm:mx-0 sm:rounded-xl"
-      style={{ aspectRatio: "4 / 5" }}
+      // Tall enough for the tallest photo; the others sit whole inside it.
+      style={{ aspectRatio: `${photoFrame(Math.min(...images.map((im) => ratioOf(im.aspectRatio) ?? 4 / 5)))}` }}
     >
       <div
         className="hide-scrollbar flex h-full w-full snap-x snap-mandatory overflow-x-auto"
@@ -210,7 +211,7 @@ function Images({
               alt={im.alt ?? ""}
               loading={i === 0 ? "eager" : "lazy"}
               decoding="async"
-              className="h-full w-full cursor-zoom-in object-cover"
+              className="h-full w-full cursor-zoom-in object-contain"
             />
           </div>
         ))}
@@ -476,12 +477,12 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
           onLike={doubleTapLike}
           onTap={openVideo}
           className="-mx-4 select-none mt-3 overflow-hidden bg-black sm:mx-0 sm:rounded-xl"
-          style={{ aspectRatio: `${ratioOf(embed.video.aspectRatio) ?? 16 / 9}`, maxHeight: "85vh" }}
+          style={{ aspectRatio: `${Math.max(9 / 16, ratioOf(embed.video.aspectRatio) ?? 16 / 9)}`, maxHeight: "85vh" }}
         >
           <MediaVideo
             refUri={embed.video.playlist}
             poster={embed.video.thumbnail}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
             autoPreview
             controls={false}
           />
@@ -673,7 +674,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
           />
           <button
             onClick={() => setLightbox(null)}
-            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white"
+            className="absolute right-4 top-[max(var(--safe-top),1rem)] flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white"
             aria-label="Close"
           >
             <X className="h-5 w-5" />

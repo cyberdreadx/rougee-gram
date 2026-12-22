@@ -20,3 +20,10 @@ export function colorFromString(input: string): string {
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
+
+/**
+ * The frame for a photo in the feed: its own shape, so nothing is cut off. Only
+ * extremes are limited (very tall screenshots, thin strips); the photo is then
+ * shown whole inside the frame, so always pair this with `object-contain`.
+ */
+export const photoFrame = (ratio: number) => Math.min(4, Math.max(0.6, ratio));
