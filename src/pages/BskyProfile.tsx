@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { safeDecode } from "@/lib/uri";
 import { useNavigate, useParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link2,
@@ -49,7 +50,7 @@ const FILTER: Record<Tab, AuthorFilter> = {
  */
 export default function BskyProfile() {
   const { actor: raw = "" } = useParams<{ actor: string }>();
-  const actor = decodeURIComponent(raw);
+  const actor = safeDecode(raw);
   const navigate = useNavigate();
   const { address } = useAuth();
   const owner = address || "anon";
