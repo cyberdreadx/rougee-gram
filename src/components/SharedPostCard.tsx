@@ -16,27 +16,29 @@ import { displayName } from "@/lib/profile";
 import { openReelViewer, type ReelOpen } from "@/lib/reelViewer";
 import { bskyReplyImages } from "@/lib/replyMedia";
 import { isGatedRef } from "@/lib/subs";
+import { cn } from "@/lib/utils";
 import MediaImage from "./MediaImage";
 
-/** A RouGee post or reel sent in a chat: picture, author and text; tap to open. */
-export default function SharedPostCard({ post }: { post: SharedPost }) {
-  if (post.net === "rouge") return <RougeCard id={post.id} route={post.route} />;
-  if (post.net === "nostr") return <NostrCard id={post.id} route={post.route} />;
-  return <BskyCard uri={post.id} route={post.route} />;
+/** A post or reel sent in a chat, or saved: picture, author and text; tap to open. */
+export default function SharedPostCard({ post, className }: { post: SharedPost; className?: string }) {
+  if (post.net === "rouge") return <RougeCard id={post.id} route={post.route} className={className} />;
+  if (post.net === "nostr") return <NostrCard id={post.id} route={post.route} className={className} />;
+  return <BskyCard uri={post.id} route={post.route} className={className} />;
 }
 
-function RougeCard({ id, route }: { id: string; route: string }) {
+function RougeCard({ id, route, className }: { id: string; route: string; className?: string }) {
   const { data, isLoading } = usePost(id);
   const post = data?.post;
   const { data: author } = useProfile(post?.author_pubkey);
   const { blurred } = useMature(post);
-  if (!post) return <Card route={route} loading={isLoading} />;
+  if (!post) return <Card className={className} route={route} loading={isLoading} />;
   const d = decodeBody(post.body);
   const thumb = d.kind === "video" ? d.data.poster : d.kind === "photo" ? d.data.cid : d.kind === "carousel" ? d.data.items[0]?.cid : undefined;
   const text = d.kind === "text" ? d.text : (d as { data?: { cap?: string } }).data?.cap;
   const locked = d.kind === "video" && isGatedRef(d.data.cid);
   return (
     <Card
+      className={className}
       route={route}
       thumb={thumb && !blurred && !isGatedRef(thumb) ? thumb : undefined}
       name={author ? displayName(author) : undefined}
@@ -47,16 +49,17 @@ function RougeCard({ id, route }: { id: string; route: string }) {
   );
 }
 
-function NostrCard({ id, route }: { id: string; route: string }) {
+function NostrCard({ id, route, className }: { id: string; route: string; className?: string }) {
   const { post, loading, rougeeId } = useNostrPost(id);
   // A RouGee post's copy on Nostr: show the original.
-  if (rougeeId) return <RougeCard id={rougeeId} route={`/p/${rougeeId}`} />;
+  if (rougeeId) return <RougeCard id={rougeeId} route={`/p/${rougeeId}`} className={className} />;
   const n = post?.nostr;
-  if (!post || !n) return <Card route={route} loading={loading} />;
+  if (!post || !n) return <Card className={className} route={route} loading={loading} />;
   const video = n.videos[0];
   const adult = looksAdultText(`${post.body}\n${n.name}`);
   return (
     <Card
+      className={className}
       route={route}
       thumb={adult ? undefined : n.images[0]}
       name={n.name}
@@ -84,18 +87,19 @@ function NostrCard({ id, route }: { id: string; route: string }) {
   );
 }
 
-function BskyCard({ uri, route }: { uri: string; route: string }) {
+function BskyCard({ uri, route, className }: { uri: string; route: string; className?: string }) {
   const { address } = useAuth();
   const { data: p, isLoading } = useQuery({
     queryKey: ["bsky-shared", uri],
     staleTime: 5 * 60_000,
     queryFn: async () => (await bsky.getThread(address, uri, 0)).thread.post ?? null,
   });
-  if (!p) return <Card route={route} loading={isLoading} />;
+  if (!p) return <Card className={className} route={route} loading={isLoading} />;
   const reel = toBskyReel(p);
   const safe = bsky.classify(p) === "ok";
   return (
     <Card
+      className={className}
       route={route}
       thumb={safe ? (reel?.thumb ?? bskyReplyImages(p.embed)[0]) : undefined}
       name={p.author.displayName?.trim() || p.author.handle}
@@ -107,6 +111,7 @@ function BskyCard({ uri, route }: { uri: string; route: string }) {
 }
 
 function Card({
+  className,
   route,
   loading,
   thumb,
@@ -115,6 +120,7 @@ function Card({
   video,
   reel,
 }: {
+  className?: string;
   route: string;
   loading?: boolean;
   thumb?: string;
@@ -137,7 +143,7 @@ function Card({
       ref={box}
       type="button"
       onClick={open}
-      className="block w-52 max-w-full overflow-hidden rounded-xl bg-black/30 text-left"
+      className={cn("block w-52 max-w-full overflow-hidden rounded-xl bg-black/30 text-left", className)}
       data-testid="shared-post"
     >
       {picture && (

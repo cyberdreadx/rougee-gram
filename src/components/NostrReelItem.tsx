@@ -22,6 +22,7 @@ import VideoScrubber, { useScrubReveal } from "./VideoScrubber";
 import Avatar from "./Avatar";
 import AddToStoryItem from "./AddToStoryItem";
 import { SendToButton } from "./SendTo";
+import SaveButton from "./SaveButton";
 import { storyBodyFromNostrReel } from "@/lib/shareToStory";
 import { usePauseForStudio } from "@/lib/storyStudioStore";
 import CommentsSheet from "./CommentsSheet";
@@ -273,6 +274,7 @@ export default function NostrReelItem({
           <span className="text-xs font-semibold">{formatCount(stats?.reposts ?? 0)}</span>
         </button>
         <SendToButton route={`/n/${reel.eventId}`} />
+        <SaveButton postId={reel.id} iconClassName="h-7 w-7 drop-shadow" />
         <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center gap-1" aria-label="More">
           <MoreHorizontal className="h-8 w-8 drop-shadow" />
         </button>

@@ -1,12 +1,22 @@
+import { useSyncExternalStore } from "react";
 import { Bookmark } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useIsSaved, useToggleSave } from "@/hooks/useSaved";
-import { useToast } from "./Toast";
+import { useIsSaved, useSavedActions } from "@/hooks/useSaved";
 import { cn } from "@/lib/utils";
+import SaveSheet from "./SaveSheet";
+import { useToast } from "./Toast";
+
+let openFor: string | null = null;
+const listeners = new Set<() => void>();
+function setOpenFor(id: string | null) {
+  openFor = id;
+  listeners.forEach((l) => l());
+}
 
 /**
- * Instagram-style bookmark toggle. Saves the post to the current account's
- * private, local Saved collection (see useSaved).
+ * Bookmark button. The first tap saves right away, with a shortcut to put the
+ * post in a collection; tapping a saved post opens its collections, where it
+ * can also be removed. See useSaved for the id format.
  */
 export default function SaveButton({
   postId,
@@ -19,23 +29,33 @@ export default function SaveButton({
 }) {
   const { t } = useTranslation();
   const saved = useIsSaved(postId);
-  const toggle = useToggleSave();
+  const { setSaved } = useSavedActions();
   const { toast } = useToast();
 
   return (
     <button
       onClick={() => {
-        const nowSaved = toggle(postId);
-        toast(nowSaved ? t("save.saved") : t("save.removed"), "success");
+        if (saved) return setOpenFor(postId);
+        setSaved(postId, true);
+        toast(t("save.saved"), "success", { label: "Add to collection", run: () => setOpenFor(postId) });
       }}
-      className={cn(
-        "text-white transition-transform hover:text-ink-muted active:scale-90",
-        className,
-      )}
-      aria-label={saved ? t("save.removeFromSaved") : t("save.save")}
+      className={cn("text-white transition-transform hover:text-ink-muted active:scale-90", className)}
+      aria-label={saved ? "Saved. Choose a collection or remove" : t("save.save")}
       aria-pressed={saved}
     >
       <Bookmark className={cn(iconClassName, saved && "fill-white text-white")} />
     </button>
   );
+}
+
+/** Mounted once (Layout), so the sheet outlives the post it was opened from. */
+export function SaveSheetHost() {
+  const id = useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => openFor,
+  );
+  return id ? <SaveSheet postId={id} onClose={() => setOpenFor(null)} /> : null;
 }

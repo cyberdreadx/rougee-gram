@@ -25,9 +25,7 @@ import { useProfile } from "@/hooks/useProfile";
 import { useUserPosts, useArtistStats, useToggleFollow } from "@/hooks/useSocial";
 import { useStartConversation, useDmGate } from "@/hooks/useMessenger";
 import { useContentFilter } from "@/hooks/useModeration";
-import { useSavedPosts } from "@/hooks/useSaved";
-import { useSavedNostrPosts } from "@/hooks/useNostrFeed";
-import NostrPostCard from "@/components/NostrPostCard";
+import SavedTab from "@/components/SavedTab";
 import TipButton from "@/components/TipButton";
 import { useAuth } from "@/store/auth";
 import { useToast } from "@/components/Toast";
@@ -347,7 +345,7 @@ export default function Profile() {
           />
         )}
         {tab === "tagged" && <TaggedEmpty />}
-        {tab === "saved" && isMe && <SavedGrid />}
+        {tab === "saved" && isMe && <SavedTab />}
       </div>
       )}
 
@@ -515,36 +513,6 @@ function TextPostList({
         ),
       )}
     </div>
-  );
-}
-
-function SavedGrid() {
-  const { t } = useTranslation();
-  const saved = useSavedPosts();
-  const nostrSaved = useSavedNostrPosts();
-  const hasRouge = (saved.data?.length ?? 0) > 0;
-  const hasNostr = nostrSaved.length > 0;
-
-  if (!saved.isLoading && !hasRouge && !hasNostr) {
-    return <PhotoGrid posts={[]} isLoading={false} emptyLabel={t("profile.savedEmpty")} />;
-  }
-  return (
-    <>
-      {(saved.isLoading || hasRouge) && (
-        <PhotoGrid
-          posts={saved.data}
-          isLoading={saved.isLoading}
-          emptyLabel={t("profile.savedEmpty")}
-        />
-      )}
-      {hasNostr && (
-        <div className="border-t border-ink-border">
-          {nostrSaved.map((p) => (
-            <NostrPostCard key={p.id} post={p} />
-          ))}
-        </div>
-      )}
-    </>
   );
 }
 

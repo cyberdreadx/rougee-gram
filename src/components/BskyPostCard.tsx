@@ -34,6 +34,7 @@ import Avatar from "./Avatar";
 import DoubleTapLike from "./DoubleTapLike";
 import AddToStoryItem from "./AddToStoryItem";
 import { SendToItem } from "./SendTo";
+import SaveButton from "./SaveButton";
 import { storyBodyFromBsky } from "@/lib/shareToStory";
 import MediaVideo from "./MediaVideo";
 import CommentsSheet from "./CommentsSheet";
@@ -643,6 +644,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
           <Repeat2 className="h-5 w-5" />
           {!!stats?.reposts && <span className="text-xs">{formatCount(stats.reposts)}</span>}
         </button>
+        <SaveButton postId={`bsky:${p.uri}`} iconClassName="h-5 w-5" className="ml-auto text-ink-muted" />
       </div>
 
       {hasMedia && textBlock}

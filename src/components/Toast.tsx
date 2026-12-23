@@ -14,10 +14,17 @@ interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
+  action?: ToastAction;
+}
+
+/** A button on the message, e.g. "Add to collection". */
+export interface ToastAction {
+  label: string;
+  run: () => void;
 }
 
 interface ToastCtx {
-  toast: (message: string, kind?: ToastKind) => void;
+  toast: (message: string, kind?: ToastKind, action?: ToastAction) => void;
 }
 
 const Ctx = createContext<ToastCtx | null>(null);
@@ -33,9 +40,9 @@ let nextId = 1;
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const toast = useCallback((message: string, kind: ToastKind = "info") => {
+  const toast = useCallback((message: string, kind: ToastKind = "info", action?: ToastAction) => {
     const id = nextId++;
-    setToasts((t) => [...t, { id, kind, message }]);
+    setToasts((t) => [...t, { id, kind, message, action }]);
     setTimeout(() => {
       setToasts((t) => t.filter((x) => x.id !== id));
     }, 4200);
@@ -61,6 +68,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {t.kind === "error" && <XCircle className="h-4 w-4 shrink-0" />}
             {t.kind === "info" && <Info className="h-4 w-4 shrink-0" />}
             <span className="leading-snug">{t.message}</span>
+            {t.action && (
+              <button
+                className="shrink-0 font-semibold text-white underline underline-offset-2"
+                onClick={() => {
+                  setToasts((all) => all.filter((x) => x.id !== t.id));
+                  t.action!.run();
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
           </div>
         ))}
       </div>
