@@ -1,5 +1,5 @@
 /** Open the story editor from anywhere (e.g. "Add to your story" in a menu). */
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type RefObject } from "react";
 import type { StoryEnvelope } from "./envelope";
 
 export interface StudioRequest {
@@ -39,4 +39,17 @@ export function useStudioRequest(): StudioRequest | null {
     },
     () => current,
   );
+}
+
+/** Pause a playing video while the story editor covers it, then carry on. */
+export function usePauseForStudio(video: RefObject<HTMLVideoElement>) {
+  const open = !!useStudioRequest();
+  useEffect(() => {
+    const v = video.current;
+    if (!open || !v || v.paused) return;
+    v.pause();
+    return () => {
+      if (v.isConnected) v.play().catch(() => {});
+    };
+  }, [open, video]);
 }

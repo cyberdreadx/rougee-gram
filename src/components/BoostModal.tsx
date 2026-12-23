@@ -46,7 +46,7 @@ export default function BoostModal({ postId, onClose }: { postId: string; onClos
   }
 
   return (
-    <Modal onClose={boost.isPending ? () => {} : onClose} title={t("ads.boostTitle")}>
+    <Modal onClose={boost.isPending ? () => {} : onClose} title={t("ads.boostTitle")} layer="z-[80]">
       <p className="text-sm text-ink-muted">{t("ads.boostIntro")}</p>
 
       <label className="label mt-4">{t("ads.budget")}</label>

@@ -874,7 +874,8 @@ function LikedByRow({ postId }: { postId: string }) {
   );
 }
 
-function PostMenu({ post }: { post: SocialPost }) {
+/** A RouGee post's ••• menu. `reel`: sized and placed for the reel action rail. */
+export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
   const { t } = useTranslation();
   const { publicKey, wallet } = useAuth();
   const { toast } = useToast();
@@ -932,22 +933,28 @@ function PostMenu({ post }: { post: SocialPost }) {
   // "Add to your story" opens the story editor (text, filters, effects).
   const share = () => {
     setOpen(false);
-    if (!openStoryStudio(storyBodyFromPost(post), "Sharing a post")) toast("This post can't be added to a story.", "error");
+    if (!openStoryStudio(storyBodyFromPost(post), reel ? "Sharing a reel" : "Sharing a post")) toast("This post can't be added to a story.", "error");
   };
 
   return (
     <div className="relative">
       <button
-        className="text-ink-muted hover:text-white disabled:opacity-50"
-        data-tip="post-menu"
+        className={reel ? "block text-white" : "text-ink-muted hover:text-white disabled:opacity-50"}
+        data-tip={reel ? undefined : "post-menu"}
         onClick={() => setOpen((o) => !o)}
+        aria-label="More"
       >
-        <MoreHorizontal className="h-5 w-5" />
+        <MoreHorizontal className={reel ? "h-8 w-8 drop-shadow" : "h-5 w-5"} />
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="glass absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl">
+          <div
+            className={cn(
+              "glass absolute z-20 overflow-hidden rounded-xl",
+              reel ? "bottom-0 right-full mr-3 w-56" : "right-0 mt-1 w-48",
+            )}
+          >
             {canStory && (
               <button
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
@@ -1057,6 +1064,7 @@ function PostMenu({ post }: { post: SocialPost }) {
         <Suspense fallback={null}>
           <ReportModal
             target={{ kind: "post", id: post.id, author: post.author_pubkey }}
+            noun={reel ? "reel" : undefined}
             onClose={() => setReporting(false)}
             onBlock={publicKey ? blockAuthor : undefined}
           />
