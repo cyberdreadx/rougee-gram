@@ -1,3 +1,4 @@
+import { useScrollToSent } from "@/hooks/useFreshComments";
 import { Link } from "react-router-dom";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -66,6 +67,9 @@ export default function BskyThreadPanel({
   /** The comment being answered; null = the post itself. */
   const [replyTo, setReplyTo] = useState<{ uri: string; cid: string; name: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [sentId, setSentId] = useState<string>();
+  useScrollToSent(list, sentId);
   const liking = useRef(new Set<string>());
   const client = useQueryClient();
   const { toast } = useToast();
@@ -178,6 +182,7 @@ export default function BskyThreadPanel({
       },
     };
     change(parent.uri, (n) => ({ ...n, replies: [...(n.replies ?? []), mine] }));
+    setSentId(temp);
     setText("");
     setAtt(null);
     setReplyTo(null);
@@ -202,7 +207,7 @@ export default function BskyThreadPanel({
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
         {q.isLoading ? (
           <div className="flex justify-center py-10">
             <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
@@ -218,6 +223,7 @@ export default function BskyThreadPanel({
                 <div
                   key={r.post.uri}
                   className={cn("flex gap-2.5 text-sm", r.nested && "ml-10", !sent && "opacity-60")}
+                  data-comment={r.post.uri}
                   data-testid="bsky-comment"
                 >
                   <Link to={r.post.author.handle ? bsky.bskyProfileRoute(r.post.author) : "#"} className="shrink-0">

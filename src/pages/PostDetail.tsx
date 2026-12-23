@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUp, CornerUpLeft, Loader2, Send, Heart, ImagePlus, X, Globe } from "lucide-react";
 import {
   usePost,
@@ -45,6 +45,7 @@ import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import RichText from "@/components/RichText";
 import type { SocialPost } from "@rougechain/sdk";
 import { useContentFilter } from "@/hooks/useModeration";
+import { isSending, useSendingComment, useScrollToSent } from "@/hooks/useFreshComments";
 import { useDmGate } from "@/hooks/useMessenger";
 
 const ReportModal = lazy(() => import("@/components/ReportModal"));
@@ -245,10 +246,10 @@ export function PostComments({ postId }: { postId: string }) {
     (r) => !filter.isBlockedAccount(r.pubkey) && !filter.isHiddenPost(r.id),
   );
   const nostrSpam = (mirror?.spamReplies ?? []).filter((r) => !filter.isBlockedAccount(r.pubkey));
-  const rootAuthor = data?.post?.author_pubkey;
-  const comments = (replies.data ?? [])
-    .filter((r) => !(r.author_pubkey === rootAuthor && !isCommentEnvelope(r.body)))
-    .filter((r) => !filter.hides(r));
+  // The author's own comments belong here too: there's no thread above to show them.
+  const comments = (replies.data ?? []).filter((r) => !filter.hides(r));
+  const list = useRef<HTMLDivElement>(null);
+  useScrollToSent(list, useSendingComment(postId));
 
   if (opts?.noComments)
     return (
@@ -260,7 +261,7 @@ export function PostComments({ postId }: { postId: string }) {
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
         {replies.isLoading ? (
           <div className="py-8 text-center">
             <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
@@ -313,11 +314,21 @@ function CommentRow({
   const liked = stats?.liked ?? false;
   const content = decodeComment(comment.body);
   const [expanded, setExpanded] = useState(false);
-  const replyCount = stats?.replies ?? 0;
   const postUnder = threadId ?? comment.id;
   const name = profile?.name || shortAddress(profile?.address ?? comment.author_pubkey, 6, 4);
   // Lazy-load nested replies only when expanded (top-level comments only).
   const nested = useReplies(depth === 0 && expanded ? comment.id : undefined);
+  const replyCount = Math.max(stats?.replies ?? 0, nested.data?.length ?? 0);
+  // Answering a comment opens its replies, so yours is there to see.
+  const sentReply = useSendingComment(comment.id);
+  const [openedFor, setOpenedFor] = useState(sentReply);
+  if (sentReply && sentReply !== openedFor) {
+    setOpenedFor(sentReply);
+    setExpanded(true);
+  }
+  const row = useRef<HTMLDivElement>(null);
+  useScrollToSent(row, expanded ? sentReply : undefined);
+  const sending = isSending(comment.id);
   const filter = useContentFilter();
   const { publicKey } = useAuth();
   const [reporting, setReporting] = useState(false);
@@ -325,7 +336,7 @@ function CommentRow({
   const { toast } = useToast();
 
   return (
-    <div className="flex items-start gap-3">
+    <div ref={row} data-comment={comment.id} className={cn("flex items-start gap-3", sending && "opacity-60")}>
       <Avatar
         refUri={profile?.avatarRef}
         seed={comment.author_pubkey}
@@ -359,12 +370,11 @@ function CommentRow({
           {(stats?.likes ?? 0) > 0 && (
             <span>{t("post.likeCount", { count: stats!.likes })}</span>
           )}
-          <button
-            onClick={() => onReply({ id: postUnder, name })}
-            className="font-semibold hover:text-white"
-          >
-            {t("post.reply")}
-          </button>
+          {!sending && (
+            <button onClick={() => onReply({ id: postUnder, name })} className="font-semibold hover:text-white">
+              {t("post.reply")}
+            </button>
+          )}
           {publicKey !== comment.author_pubkey && (
             <button onClick={() => setReporting(true)} className="hover:text-white">
               Report
@@ -418,6 +428,7 @@ function CommentRow({
         )}
       </div>
       <button
+        disabled={sending}
         onClick={() => like.mutate()}
         className={cn(
           "mt-1 shrink-0 transition-transform active:scale-90",
@@ -470,11 +481,10 @@ function Composer({
   const { address } = useAuth();
   const profile = useMyProfile();
   const { toast } = useToast();
-  const client = useQueryClient();
   // When replying to a comment, the new comment attaches to THAT comment, so it
   // nests under it instead of landing as a top-level comment on the post.
   const activeId = replyTo?.id ?? postId;
-  const add = useAddComment(activeId);
+  const add = useAddComment();
   const [text, setText] = useState("");
   const [img, setImg] = useState<{ ref: string; url: string } | null>(null);
   const [gif, setGif] = useState<string | null>(null);
@@ -518,21 +528,18 @@ function Composer({
 
   function submit() {
     const body = encodeComment({ text, img: img?.ref, gif: gif ?? undefined });
-    if (!body.trim()) return;
-    const wasReply = replyTo?.id;
-    add.mutate(body, {
-      onSuccess: () => {
-        setText("");
-        setImg(null);
-        setGif(null);
-        if (wasReply) {
-          // Bump the parent comment's reply count ("View N replies") and clear
-          // the reply target so the next comment lands on the post.
-          client.invalidateQueries({ queryKey: ["postStats", wasReply] });
-          onClearReply();
-        }
-      },
-      onError: (e) => toast(e instanceof Error ? e.message : t("post.commentFailed"), "error"),
+    if (!body.trim() || add.isPending) return;
+    const draft = { text, img, gif };
+    setText("");
+    setImg(null);
+    setGif(null);
+    if (replyTo) onClearReply(); // the next comment lands on the post
+    add.mutateAsync({ parentId: activeId, text: body }).catch((e) => {
+      // Give it back, unless they've already started another.
+      setText((now) => now || draft.text);
+      setImg((now) => now ?? draft.img);
+      setGif((now) => now ?? draft.gif);
+      toast(e instanceof Error ? e.message : t("post.commentFailed"), "error");
     });
   }
 
@@ -631,7 +638,6 @@ function Composer({
                 setTimeout(mentions.clear, 150);
                 setFocused(false);
               }}
-              disabled={add.isPending}
               autoCapitalize="sentences"
               autoCorrect="on"
               spellCheck

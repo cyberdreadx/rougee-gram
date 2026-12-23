@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useAfterFirstPaint } from "@/lib/idle";
 import { mirrorLike } from "@/lib/mirrorStats";
 import { resolveNostrPubkey } from "@/lib/nostrLink";
@@ -21,6 +21,7 @@ import { myRepostId, recordRepost, clearRepost } from "@/lib/reposts";
 import { storyBodyFromPost } from "@/lib/shareToStory";
 import { haptic } from "@/lib/native";
 import * as write from "@/lib/write";
+import { addFreshComment, dropFreshComment, isSending, settleFreshComment, useFreshComments } from "./useFreshComments";
 import { recordTip, getPostTips } from "@/lib/tips";
 import { recordShare, getShareCount } from "@/lib/shares";
 import { recordMentions, extractMentions } from "@/lib/mentions";
@@ -208,6 +209,7 @@ export function usePostStats(postId: string) {
   const savedId = `${postId}:${publicKey.slice(0, 16)}`; // "liked" is per account
   return useQuery({
     queryKey: qk.postStats(postId, publicKey),
+    enabled: !isSending(postId),
     queryFn: async () => {
       const stats = await rc().social.getPostStats(postId, publicKey);
       if (stats) saveCount(savedId, stats);
@@ -219,11 +221,21 @@ export function usePostStats(postId: string) {
 }
 
 export function useReplies(postId: string | undefined) {
-  return useQuery({
+  const q = useQuery({
     queryKey: qk.replies(postId ?? ""),
     enabled: Boolean(postId),
     queryFn: () => rc().social.getPostReplies(postId as string, PAGE, 0),
   });
+  const fresh = useFreshComments(postId);
+  const data = useMemo(() => {
+    const missing = fresh.filter((c) => !q.data?.some((r) => r.id === c.id));
+    if (!missing.length) return q.data;
+    const list = q.data ?? [];
+    // Where the server will put it, so it doesn't jump once it's there.
+    const newestFirst = list.length > 1 && Date.parse(list[0].created_at) > Date.parse(list[list.length - 1].created_at);
+    return newestFirst ? [...missing.reverse(), ...list] : [...list, ...missing];
+  }, [q.data, fresh]);
+  return { data, isLoading: q.isLoading && !data };
 }
 
 export function useArtistStats(pubkey: string | undefined) {
@@ -614,24 +626,35 @@ export function useRecordShare(postId: string) {
   });
 }
 
-export function useAddComment(postId: string) {
+/** Comment on a post, or answer a comment. It shows at once, before it's sent. */
+export function useAddComment() {
   const { wallet, publicKey, isExtensionWallet } = useAuth();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (text: string) => {
+    mutationFn: async ({ parentId, text }: { parentId: string; text: string }) => {
       if (!wallet) throw new Error("Locked");
       const body = text.trim().slice(0, 2000);
       if (!body) throw new Error("Empty comment");
-      const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body, postId);
-      if (!res.success) throw new Error(res.error || "Comment failed");
-      // Notify any @mentioned users (chain-verified server-side; best-effort).
-      const newId = write.newPostId(res);
-      if (newId) recordMentions(newId, extractMentions(body));
-      return res;
+      const temp = addFreshComment(parentId, publicKey, body);
+      try {
+        const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body, parentId);
+        if (!res.success) throw new Error(res.error || "Comment failed");
+        const newId = write.newPostId(res);
+        if (newId) {
+          settleFreshComment(parentId, temp, newId);
+          // Notify any @mentioned users (chain-verified server-side; best-effort).
+          recordMentions(newId, extractMentions(body));
+        } else dropFreshComment(parentId, temp); // the refetch below brings it
+        return res;
+      } catch (e) {
+        dropFreshComment(parentId, temp);
+        throw e;
+      }
     },
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: qk.replies(postId) });
-      client.invalidateQueries({ queryKey: qk.post(postId) });
+    onSuccess: (_res, { parentId }) => {
+      client.setQueryData<PostStats>(qk.postStats(parentId, publicKey), (s) => s && { ...s, replies: s.replies + 1 });
+      client.invalidateQueries({ queryKey: qk.replies(parentId) });
+      client.invalidateQueries({ queryKey: qk.post(parentId) });
     },
   });
 }
