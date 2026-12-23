@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import PullToRefresh from "@/components/PullToRefresh";
+import WelcomeSetup from "@/components/WelcomeSetup";
+import { useQueuedBskyFollows } from "@/hooks/useStarterFollows";
 import { useAutoIdentity } from "@/hooks/useAutoIdentity";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -52,6 +54,7 @@ const AnnounceApp = lazy(() => import("./pages/AnnounceApp"));
 const SoundPage = lazy(() => import("./pages/SoundPage"));
 const SoundsPage = lazy(() => import("./pages/SoundsPage"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Stats = lazy(() => import("./pages/Stats"));
 const Wallet = lazy(() => import("./pages/Wallet"));
 const TagPage = lazy(() => import("./pages/TagPage"));
 const LocationPage = lazy(() => import("./pages/LocationPage"));
@@ -68,6 +71,7 @@ export default function App() {
   const navigate = useNavigate();
   usePreloadScreens(status === "ready");
   useAutoIdentity(status === "ready");
+  useQueuedBskyFollows();
   // Native app shell (status bar, splash, deep links); no-op on the web.
   useEffect(() => {
     initNative(navigate);
@@ -138,6 +142,7 @@ export default function App() {
         <Route path="/tag/:tag" element={<TagPage />} />
         <Route path="/location/:loc" element={<LocationPage />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/stats" element={<Stats />} />
         <Route path="/wallet" element={<Wallet />} />
         {/* Single-segment fallback: @username deep-links resolve here (static
             routes above rank higher); everything else redirects home. */}
@@ -147,6 +152,7 @@ export default function App() {
       </Suspense>
       </div>
       <Tutorial />
+      <WelcomeSetup />
     </Layout>
   );
 }

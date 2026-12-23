@@ -15,6 +15,7 @@ import {
   AlignLeft,
   Link2,
   QrCode,
+  BarChart3,
   ChevronDown,
 } from "lucide-react";
 import SmartLink from "@/components/SmartLink";
@@ -236,7 +237,12 @@ export default function Profile() {
 
         <div className="mt-4 flex flex-wrap gap-2" data-testid="profile-actions">
           {isMe ? (
-            <EditProfileButton profile={profile} />
+            <>
+              <EditProfileButton profile={profile} />
+              <button className="btn-soft" onClick={() => navigate("/stats")}>
+                <BarChart3 className="h-4 w-4" /> Stats
+              </button>
+            </>
           ) : (
             <>
               <FollowButton pubkey={pubkey} isFollowing={stats.data?.isFollowing} />

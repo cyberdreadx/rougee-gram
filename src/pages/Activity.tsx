@@ -167,6 +167,10 @@ export default function Activity() {
         <Stat icon={<Grid3x3 className="h-4 w-4" />} label={t("activity.statPosts")} total={totals.posts} />
       </div>
 
+      <Link to="/stats" className="block px-4 pb-3 text-center text-sm font-semibold text-rouge-400">
+        See how your posts are doing
+      </Link>
+
       {isLoading && (
         <div className="flex justify-center py-16">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
