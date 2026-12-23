@@ -579,6 +579,17 @@ export function postUrl(post: { uri: string; author: { handle: string } } | { ur
   return `https://bsky.app/profile/${handle}/post/${rkeyOf(post.uri)}`;
 }
 
+/** Several posts at once (deleted ones are left out). */
+export async function getPosts(uris: string[]): Promise<BskyPostView[]> {
+  const out: BskyPostView[] = [];
+  for (let i = 0; i < uris.length; i += 25) {
+    const qs = new URLSearchParams(uris.slice(i, i + 25).map((u) => ["uris", u]));
+    const r = await json<{ posts: BskyPostView[] }>(await fetch(`${BSKY_PUBLIC}/xrpc/app.bsky.feed.getPosts?${qs}`));
+    out.push(...r.posts);
+  }
+  return out;
+}
+
 /* ---------------- notifications ---------------- */
 
 export interface BskyNotification {

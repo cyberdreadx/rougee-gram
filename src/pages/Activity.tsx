@@ -1,9 +1,8 @@
 import { useMature } from "@/hooks/useMature";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import type { SocialPost } from "@rougechain/sdk";
 import { displayWidth } from "@/lib/media";
-import { proxiedImage, onProxyError } from "@/lib/imageProxy";
-import { useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Loader2, Heart, Users, Grid3x3, MessageCircle, Repeat2, Globe, AtSign, Coins } from "lucide-react";
@@ -18,7 +17,16 @@ import { cn } from "@/lib/utils";
 import { useProfile } from "@/hooks/useProfile";
 import { useNostrNotifications } from "@/hooks/useNostrFeed";
 import { useBskyNotifications } from "@/hooks/useBskyNotifications";
-import { bskyPostRoute, bskyProfileRoute, type BskyNotification } from "@/lib/bsky";
+import { bskyPostRoute, bskyProfileRoute, classify, getPosts, type BskyNotification, type BskyPostView } from "@/lib/bsky";
+import { toBskyReel } from "@/hooks/useBskyReels";
+import { useHiddenList } from "@/hooks/useModeration";
+import { eventToFeedPost } from "@/lib/nostrFeed";
+import { rougeePostIdFromEvent } from "@/lib/nostrMirror";
+import { looksAdultText } from "@/lib/nostrReels";
+import { groupNotifs } from "@/lib/notifGroups";
+import { bskyReplyImages } from "@/lib/replyMedia";
+import { useAuth } from "@/store/auth";
+import NotifRow, { type PostPreview } from "@/components/NotifRow";
 import { useMentions, useMyHandle } from "@/hooks/useMentions";
 import ClaimUsernameNudge from "@/components/ClaimUsername";
 import { markNotificationsRead, type NostrNotification } from "@/lib/nostrNotifications";
@@ -44,6 +52,20 @@ export default function Activity() {
   const { items: mentions, markRead: markMentionsRead } = useMentions();
   const client = useQueryClient();
   const { items: bskyNotifs, unread: bskyUnread, markRead: markBskyRead } = useBskyNotifications();
+  // Likes and reposts of one post share a row.
+  const nostrGroups = groupNotifs(
+    notifs,
+    (n) => n.id,
+    (n) => (n.type !== "reply" && n.targetEventId ? `${n.type}:${n.targetEventId}` : undefined),
+    (n) => n.fromPubkey,
+  );
+  const bskyGroups = groupNotifs(
+    bskyNotifs,
+    (n) => n.uri,
+    (n) => ((n.reason === "like" || n.reason === "repost") && n.reasonSubject ? `${n.reason}:${n.reasonSubject}` : undefined),
+    (n) => n.author.did,
+  );
+  const bskyPosts = useBskyPosts(bskyNotifs.map((n) => n.reasonSubject ?? ""));
   const otherReplies = notifs.some((n) => n.type === "reply") || bskyNotifs.some((n) => n.reason === "reply");
   // Rows that were unread when you opened the page keep their dot for this visit.
   const [bskyNew, setBskyNew] = useState<Set<string>>(new Set());
@@ -96,13 +118,13 @@ export default function Activity() {
             <Globe className="h-3.5 w-3.5" /> Nostr
           </h2>
           <div className="divide-y divide-ink-border/60">
-            {notifs.map((n) => (
-              <NostrNotifRow key={n.id} item={n} />
+            {nostrGroups.map((g) => (
+              <NostrNotifRow key={g.key} items={g.items} />
             ))}
             {showSpam &&
               spamNotifs.map((n) => (
                 <div key={n.id} className="opacity-50">
-                  <NostrNotifRow item={n} />
+                  <NostrNotifRow items={[n]} />
                 </div>
               ))}
           </div>
@@ -126,8 +148,13 @@ export default function Activity() {
             <Globe className="h-3.5 w-3.5" /> Bluesky
           </h2>
           <div className="divide-y divide-ink-border/60" data-testid="bsky-notifs">
-            {bskyNotifs.slice(0, 30).map((n) => (
-              <BskyNotifRow key={n.uri} item={n} fresh={bskyNew.has(n.uri)} />
+            {bskyGroups.map((g) => (
+              <BskyNotifRow
+                key={g.key}
+                items={g.items}
+                post={bskyPosts.get(g.items[0].reasonSubject ?? "")}
+                fresh={g.items.some((n) => bskyNew.has(n.uri))}
+              />
             ))}
           </div>
         </>
@@ -248,30 +275,74 @@ function postThumb(post: { body: string }): string | undefined {
         : undefined;
 }
 
-function NostrNotifRow({ item }: { item: NostrNotification }) {
-  const name = item.profile?.name?.trim() || shortNpub(item.fromPubkey);
+/** Your Bluesky posts that notifications are about. */
+function useBskyPosts(subjects: string[]): Map<string, BskyPostView> {
+  const uris = [...new Set(subjects)].filter((u) => u.includes("/app.bsky.feed.post/")).sort();
+  const { data } = useQuery({
+    queryKey: ["bsky-notif-posts", uris.join()],
+    enabled: uris.length > 0,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: () => getPosts(uris),
+  });
+  return useMemo(() => new Map((data ?? []).map((p) => [p.uri, p])), [data]);
+}
+
+/** What your Nostr note looks like, including one RouGee posted for you. */
+function useNostrPreview(note: NostrNotification["target"]): PostPreview | undefined {
+  const { publicKey } = useAuth();
+  const { data: me } = useProfile(publicKey);
+  const marked = useHiddenList().mature;
+  if (!note || note.kind !== 1) return undefined;
+  const { body, nostr } = eventToFeedPost(note);
+  const rougeeId = rougeePostIdFromEvent(note) ?? "";
+  return {
+    text: body,
+    thumb: nostr?.images[0],
+    video: !!nostr?.videos.length,
+    mature:
+      note.tags.some((x) => x[0] === "content-warning") ||
+      marked.has(rougeeId) ||
+      !!me?.matureIds?.includes(rougeeId) ||
+      looksAdultText(body),
+  };
+}
+
+const icon = {
+  like: <Heart className="h-3.5 w-3.5 text-rose-400" />,
+  repost: <Repeat2 className="h-3.5 w-3.5 text-emerald-400" />,
+  follow: <Users className="h-3.5 w-3.5 text-rouge-400" />,
+  mention: <AtSign className="h-3.5 w-3.5 text-sky-400" />,
+  reply: <MessageCircle className="h-3.5 w-3.5 text-sky-400" />,
+};
+
+function NostrNotifRow({ items }: { items: NostrNotification[] }) {
+  const item = items[0];
+  const post = useNostrPreview(item.target);
   // What was reacted to: a post (kind 1), the app listing (31990), etc.
   const what =
     item.targetIsReply
       ? "your comment"
       : item.targetKind === undefined || item.targetKind === 1
-      ? "your post"
-      : item.targetKind === 31990
-        ? "your app listing"
-        : item.targetKind === 0
-          ? "your profile"
-          : "your note";
+        ? post?.video
+          ? "your video"
+          : post?.thumb
+            ? "your photo"
+            : "your post"
+        : item.targetKind === 31990
+          ? "your app listing"
+          : item.targetKind === 0
+            ? "your profile"
+            : "your note";
+  const emoji = items.every((n) => n.emoji === item.emoji) ? item.emoji : undefined;
   const verb =
     item.type === "like"
-      ? item.emoji
-        ? `reacted ${item.emoji} to ${what}`
+      ? emoji
+        ? `reacted ${emoji} to ${what}`
         : `liked ${what}`
       : item.type === "repost"
         ? `reposted ${what}`
         : `replied to ${what}:`;
-  const Icon = item.type === "like" ? Heart : item.type === "repost" ? Repeat2 : MessageCircle;
-  const tone =
-    item.type === "like" ? "text-rose-400" : item.type === "repost" ? "text-emerald-400" : "text-sky-400";
   // Open the post that was liked/reposted/replied to when we know it; otherwise
   // fall back to the sender's profile.
   // (Only notes open in Rougee; anything else goes to the sender's profile.)
@@ -281,51 +352,41 @@ function NostrNotifRow({ item }: { item: NostrNotification }) {
         `/n/${item.targetEventId}${item.type === "reply" ? "?replies=1" : ""}`
       : `/nostr/${item.fromPubkey}`;
   return (
-    <Link
+    <NotifRow
       to={to}
-      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5"
-    >
-      <div className="relative shrink-0">
-        {item.profile?.picture ? (
-          <img src={proxiedImage(item.profile.picture, 36)} onError={(e) => onProxyError(e.currentTarget, item.profile!.picture!)} alt="" loading="lazy" className="h-9 w-9 rounded-full object-cover" />
-        ) : (
-          <Avatar seed={item.fromPubkey} name={name} size={38} />
-        )}
-        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-ink p-0.5">
-          <Icon className={`h-3.5 w-3.5 ${tone}`} />
-        </span>
-      </div>
-      <div className="min-w-0 flex-1 leading-snug">
-        <p className="truncate text-sm">
-          <span className="font-semibold">{name}</span>{" "}
-          <span className="text-ink-muted">{verb}</span>
-          {item.content ? <span className="text-ink-muted"> {item.content}</span> : null}
-        </p>
-        <span className="text-xs text-ink-muted">{timeAgo(item.created_at)}</span>
-      </div>
-    </Link>
+      people={items.map((n) => ({
+        id: n.fromPubkey,
+        name: n.profile?.name?.trim() || shortNpub(n.fromPubkey),
+        avatar: n.profile?.picture,
+      }))}
+      icon={icon[item.type]}
+      verb={verb}
+      content={item.content}
+      time={timeAgo(item.created_at)}
+      post={post}
+    />
   );
 }
 
-function BskyNotifRow({ item, fresh }: { item: BskyNotification; fresh: boolean }) {
+function BskyNotifRow({ items, post, fresh }: { items: BskyNotification[]; post?: BskyPostView; fresh: boolean }) {
+  const item = items[0];
   const a = item.author;
-  const name = a.displayName?.trim() || `@${a.handle}`;
   const r = item.reason;
+  const video = post && toBskyReel(post);
+  const thumb = post && (video?.thumb ?? bskyReplyImages(post.embed)[0] ?? (post.embed?.external as { thumb?: string } | undefined)?.thumb);
+  const what = post?.record.reply ? "your comment" : video ? "your video" : thumb ? "your photo" : "your post";
   const verb =
     r === "like"
-      ? "liked your post"
+      ? `liked ${what}`
       : r === "repost"
-        ? "reposted your post"
+        ? `reposted ${what}`
         : r === "follow"
           ? "followed you"
           : r === "mention"
             ? "mentioned you:"
             : r === "quote"
-              ? "quoted your post:"
-              : "replied to you:";
-  const Icon = r === "like" ? Heart : r === "repost" ? Repeat2 : r === "follow" ? Users : r === "mention" ? AtSign : MessageCircle;
-  const tone =
-    r === "like" ? "text-rose-400" : r === "repost" ? "text-emerald-400" : r === "follow" ? "text-rouge-400" : "text-sky-400";
+              ? `quoted ${what}:`
+              : `replied to ${what}:`;
   // Replies, mentions and quotes open their post; likes and reposts open yours.
   const to =
     r === "follow"
@@ -335,24 +396,17 @@ function BskyNotifRow({ item, fresh }: { item: BskyNotification; fresh: boolean 
           ? bskyPostRoute(item.reasonSubject)
           : bskyProfileRoute(a)
         : bskyPostRoute(item.uri);
-  const text = r === "mention" || r === "quote" || r === "reply" ? item.record?.text : undefined;
   return (
-    <Link to={to} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-white/5">
-      <div className="relative shrink-0">
-        <Avatar refUri={a.avatar} seed={a.did} name={name} size={38} />
-        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-ink p-0.5">
-          <Icon className={`h-3.5 w-3.5 ${tone}`} />
-        </span>
-      </div>
-      <div className="min-w-0 flex-1 leading-snug">
-        <p className="truncate text-sm">
-          <span className="font-semibold">{name}</span> <span className="text-ink-muted">{verb}</span>
-          {text ? <span className="text-ink-muted"> {text}</span> : null}
-        </p>
-        <span className="text-xs text-ink-muted">{timeAgo(Math.floor(new Date(item.indexedAt).getTime() / 1000))}</span>
-      </div>
-      {fresh && <span className="h-2 w-2 shrink-0 rounded-full bg-rouge-500" />}
-    </Link>
+    <NotifRow
+      to={to}
+      people={items.map((n) => ({ id: n.author.did, name: n.author.displayName?.trim() || `@${n.author.handle}`, avatar: n.author.avatar }))}
+      icon={r === "like" || r === "repost" || r === "follow" || r === "mention" ? icon[r] : icon.reply}
+      verb={verb}
+      content={r === "mention" || r === "quote" || r === "reply" ? item.record?.text : undefined}
+      time={timeAgo(Math.floor(new Date(item.indexedAt).getTime() / 1000))}
+      post={post && { text: post.record.text, thumb, video: !!video, mature: classify(post) !== "ok" }}
+      fresh={fresh}
+    />
   );
 }
 
