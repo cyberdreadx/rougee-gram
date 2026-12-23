@@ -656,7 +656,7 @@ export function ReelItem({
       {/* action rail */}
       <div
         className={cn(
-          "absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-3 flex flex-col items-center gap-5 text-white transition-opacity",
+          "absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-3 z-10 flex flex-col items-center gap-5 text-white transition-opacity",
           scrubbing && "pointer-events-none opacity-0",
         )}
       >
