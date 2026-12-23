@@ -21,6 +21,7 @@ import MediaVideo from "./MediaVideo";
 import VideoScrubber, { useScrubReveal } from "./VideoScrubber";
 import Avatar from "./Avatar";
 import AddToStoryItem from "./AddToStoryItem";
+import { SendToButton } from "./SendTo";
 import { storyBodyFromNostrReel } from "@/lib/shareToStory";
 import { usePauseForStudio } from "@/lib/storyStudioStore";
 import CommentsSheet from "./CommentsSheet";
@@ -271,6 +272,7 @@ export default function NostrReelItem({
           <Repeat2 className={cn("h-8 w-8 drop-shadow", acted?.reposted && "text-emerald-400")} />
           <span className="text-xs font-semibold">{formatCount(stats?.reposts ?? 0)}</span>
         </button>
+        <SendToButton route={`/n/${reel.eventId}`} />
         <button onClick={() => setMenuOpen(true)} className="flex flex-col items-center gap-1" aria-label="More">
           <MoreHorizontal className="h-8 w-8 drop-shadow" />
         </button>

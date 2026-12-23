@@ -13,6 +13,8 @@ import {
 } from "@/lib/dmMedia";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import { cn } from "@/lib/utils";
+import { sharedPost } from "@/lib/internalLinks";
+import SharedPostCard from "./SharedPostCard";
 
 /** Photo/video + GIF buttons for a chat composer. */
 export function DmAttachButtons({
@@ -174,6 +176,8 @@ export function DmMessageBody({ text, className, mine }: { text: string; classNa
   const media = parseDmMedia(text);
   const [zoom, setZoom] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
+  const shared = sharedPost(text);
+  if (shared) return <SharedPostCard post={shared} />;
   if (!media || broken) {
     // Story replies carry a first line saying so; show it as a small label.
     const story = text.startsWith(STORY_REPLY_PREFIX + "\n");

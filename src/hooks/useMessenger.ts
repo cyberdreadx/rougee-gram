@@ -254,13 +254,14 @@ export function useMessages(
   });
 }
 
-export function useSendMessage(conversationId: string, participantIds: string[]) {
+/** Send an encrypted message to any of your conversations. */
+export function useSendDm() {
   const { wallet, publicKey, isExtensionWallet } = useAuth();
   const { data: dir } = useMessengerDirectory();
   const { data: kem } = useMyKem();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (text: string) => {
+    mutationFn: async ({ conversationId, participantIds, text }: { conversationId: string; participantIds: string[]; text: string }) => {
       if (!wallet || !kem) throw new Error("Locked");
       const body = text.trim();
       if (!body) throw new Error("Empty message");
@@ -278,6 +279,9 @@ export function useSendMessage(conversationId: string, participantIds: string[])
       // 1:1 DMs use Qwalla's native message format so they're cross-readable with
       // Qwalla's Chats; group threads keep the v1 multi-recipient envelope.
       const others = recips.filter((r) => r.id !== publicKey);
+      // Without anyone's key only we could read it: don't pretend it was sent.
+      if (!others.length && participantIds.some((p) => p !== publicKey))
+        throw new Error("Couldn't get their encryption key. Try again in a moment.");
       const envelope =
         others.length === 1
           ? await encryptMessage(body, others[0].kemPublicKeyHex, kem.publicKeyHex)
@@ -290,7 +294,7 @@ export function useSendMessage(conversationId: string, participantIds: string[])
       if (!res.success) throw new Error(res.error || "Send failed");
       return res;
     },
-    onSuccess: (res, variables) => {
+    onSuccess: (res, { conversationId, text }) => {
       // Optimistically append the sent message so it shows instantly. Critically,
       // for a PROVIDER wallet we must NOT invalidate/refetch here — every read is
       // a signed request (a wallet approval prompt), so a post-send refetch hangs
@@ -313,7 +317,7 @@ export function useSendMessage(conversationId: string, participantIds: string[])
             is_read: true,
             message_type: "text",
             spoiler: false,
-            text: variables.trim(),
+            text: text.trim(),
             mine: true,
           } as DecryptedMessage;
           return [...old, optimistic];
@@ -325,6 +329,15 @@ export function useSendMessage(conversationId: string, participantIds: string[])
       }
     },
   });
+}
+
+/** Send to one conversation (the open chat). */
+export function useSendMessage(conversationId: string, participantIds: string[]) {
+  const send = useSendDm();
+  return {
+    isPending: send.isPending,
+    mutateAsync: (text: string) => send.mutateAsync({ conversationId, participantIds, text }),
+  };
 }
 
 /**

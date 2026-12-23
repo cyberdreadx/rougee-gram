@@ -55,6 +55,7 @@ import MediaImage from "./MediaImage";
 import Carousel from "./Carousel";
 import { VerifiedName } from "./UserLink";
 import SaveButton from "./SaveButton";
+import { SendToItem } from "./SendTo";
 import TipButton from "./TipButton";
 import { useTrackArtist } from "@/hooks/useSounds";
 import PhotoMusic from "./PhotoMusic";
@@ -963,6 +964,7 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
                 <Plus className="h-4 w-4 text-rouge-400" /> Add to your story
               </button>
             )}
+            <SendToItem route={`/p/${post.id}`} onClose={() => setOpen(false)} />
             <button
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
               onClick={copyLink}

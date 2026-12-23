@@ -50,6 +50,7 @@ import { toMs } from "@/lib/nostrFeed";
 import NostrReelItem from "@/components/NostrReelItem";
 import CommentsSheet from "@/components/CommentsSheet";
 import { PostMenu } from "@/components/PostCard";
+import { SendToButton } from "@/components/SendTo";
 import { usePauseForStudio } from "@/lib/storyStudioStore";
 
 // The comments sheet reuses the post page's comment list + composer.
@@ -686,6 +687,7 @@ export function ReelItem({
           />
           <span className="text-xs font-semibold">{formatCount(stats?.reposts ?? 0)}</span>
         </button>
+        <SendToButton route={`/p/${post.id}`} />
         <TipButton
           toAddress={profile?.address}
           toName={profile?.name}

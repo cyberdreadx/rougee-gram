@@ -58,3 +58,30 @@ export function internalRoute(href: string): string | null {
 export function shareLink(route: string): string {
   return shareOrigin() + route;
 }
+
+/** A post linked in a message. `id`: post id, Nostr event id or Bluesky at-uri. */
+export interface SharedPost {
+  net: "rouge" | "nostr" | "bsky";
+  id: string;
+  route: string;
+}
+
+/** The post a message is, when the whole message is one RouGee post link. */
+export function sharedPost(text: string): SharedPost | null {
+  const s = text.trim();
+  if (!/^https?:\/\/\S+$/i.test(s)) return null;
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
+  if (u.origin !== shareOrigin() && !(u.protocol === "https:" && OWN.has(u.host.toLowerCase()))) return null;
+  const seg = u.pathname.split("/").filter(Boolean).map(safeDecode);
+  const route = u.pathname;
+  if (seg.length === 2 && seg[0] === "p") return { net: "rouge", id: seg[1], route };
+  if (seg.length === 2 && seg[0] === "n" && /^[0-9a-f]{64}$/i.test(seg[1])) return { net: "nostr", id: seg[1].toLowerCase(), route };
+  if (seg.length === 4 && seg[0] === "bsky" && seg[2] === "post")
+    return { net: "bsky", id: `at://${seg[1]}/app.bsky.feed.post/${seg[3]}`, route };
+  return null;
+}
