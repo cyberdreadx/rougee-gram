@@ -649,7 +649,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
         <CommentsSheet onClose={() => setComments(false)}>
           <BskyThreadPanel
             post={ref}
-            onNeedConnect={() => setConnect("comment on Bluesky posts")}
+            onNeedConnect={(what) => setConnect(what ?? "comment on Bluesky posts")}
             onReplied={() => patch({ replies: (stats?.replies ?? 0) + 1 })}
           />
         </CommentsSheet>

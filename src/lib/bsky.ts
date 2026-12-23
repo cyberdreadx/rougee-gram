@@ -370,6 +370,8 @@ export interface ThreadNode {
   $type?: string;
   post?: BskyPostView;
   replies?: ThreadNode[];
+  /** Written here just now (not from Bluesky). */
+  fresh?: true;
 }
 export function getThread(owner: string | null | undefined, uri: string, depth = 2) {
   return read<{ thread: ThreadNode }>(owner, "app.bsky.feed.getPostThread", { uri, depth, parentHeight: 0 });
