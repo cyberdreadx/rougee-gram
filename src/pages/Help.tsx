@@ -154,7 +154,8 @@ const TOPICS: Topic[] = [
         a: (
           <p>
             Tap Your story at the top of Home to add a photo or video. Stories disappear from the tray after 24
-            hours. Save one to a highlight to keep it on your profile.
+            hours. Save one to a highlight to keep it on your profile. To share someone's post or reel, tap ••• on it,
+            then Add to your story.
           </p>
         ),
       },

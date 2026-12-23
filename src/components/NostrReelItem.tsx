@@ -20,6 +20,9 @@ import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import MediaVideo from "./MediaVideo";
 import VideoScrubber, { useScrubReveal } from "./VideoScrubber";
 import Avatar from "./Avatar";
+import AddToStoryItem from "./AddToStoryItem";
+import { storyBodyFromNostrReel } from "@/lib/shareToStory";
+import { usePauseForStudio } from "@/lib/storyStudioStore";
 import CommentsSheet from "./CommentsSheet";
 import NostrThreadPanel from "./NostrThreadPanel";
 import { cn } from "@/lib/utils";
@@ -52,6 +55,7 @@ export default function NostrReelItem({
     qc.setQueryData<NostrCounts>(nostrStatsKey(reel.id), (c) => (c ? { ...c, reposts: c.reposts + 1 } : c));
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  usePauseForStudio(videoRef);
   useTrackView(videoRef, reel.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
@@ -276,6 +280,7 @@ export default function NostrReelItem({
         <>
           <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
           <div className="glass absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-14 z-30 w-56 overflow-hidden rounded-xl text-white" role="menu">
+            <AddToStoryItem build={() => storyBodyFromNostrReel(reel, name)} onClose={() => setMenuOpen(false)} label={`Sharing ${name}'s reel`} />
             <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"

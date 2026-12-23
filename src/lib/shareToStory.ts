@@ -14,6 +14,8 @@ import type { SocialPost } from "@rougechain/sdk";
 import { decodeBody, encodeStory } from "./envelope";
 import type { FeedPost } from "./nostrFeed";
 import type { BskyPostView } from "./bsky";
+import type { NostrReel } from "./nostrReels";
+import type { BskyReel } from "@/hooks/useBskyReels";
 
 /** True if `post` is a type that can be re-shared to a story. Cheap (no encode),
  *  safe to call during render. */
@@ -93,6 +95,38 @@ export function storyBodyFromNostr(post: FeedPost): string | null {
     if (n.images[0]) return encodeStory({ cid: n.images[0], mime: "image/jpeg", ...base });
     const txt = (post.body || "").trim().slice(0, 280);
     return txt ? encodeStory({ txt, ...base }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Add to your story" for a Nostr reel. */
+export function storyBodyFromNostrReel(r: NostrReel, name: string): string | null {
+  try {
+    return encodeStory({
+      cid: r.url,
+      mime: videoMime(r.url),
+      poster: r.poster,
+      ref: r.eventId,
+      src: "n",
+      by: clip(name, 40) || undefined,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** "Add to your story" for a Bluesky reel. */
+export function storyBodyFromBskyReel(r: BskyReel): string | null {
+  try {
+    return encodeStory({
+      cid: r.playlist,
+      mime: "application/x-mpegURL",
+      poster: r.thumb,
+      ref: r.uri,
+      src: "b",
+      by: "@" + clip(r.handle, 60),
+    });
   } catch {
     return null;
   }

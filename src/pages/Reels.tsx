@@ -49,6 +49,8 @@ import { loadNostrLists } from "@/lib/nostrSocial";
 import { toMs } from "@/lib/nostrFeed";
 import NostrReelItem from "@/components/NostrReelItem";
 import CommentsSheet from "@/components/CommentsSheet";
+import { PostMenu } from "@/components/PostCard";
+import { usePauseForStudio } from "@/lib/storyStudioStore";
 
 // The comments sheet reuses the post page's comment list + composer.
 const PostComments = lazy(() => import("@/pages/PostDetail").then((m) => ({ default: m.PostComments })));
@@ -472,6 +474,7 @@ export function ReelItem({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  usePauseForStudio(videoRef);
   useTrackView(videoRef, post.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
@@ -693,6 +696,7 @@ export function ReelItem({
           royaltyBps={ROYALTY_BPS}
         />
         <SaveButton postId={post.id} iconClassName="h-8 w-8 drop-shadow" />
+        <PostMenu post={post} reel />
       </div>
 
       {/* author + caption */}

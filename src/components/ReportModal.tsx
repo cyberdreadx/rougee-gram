@@ -46,7 +46,7 @@ export default function ReportModal({
 
   if (sent) {
     return (
-      <Modal onClose={onClose} title="Thanks for reporting">
+      <Modal onClose={onClose} title="Thanks for reporting" layer="z-[80]">
         <div className="flex flex-col items-center px-2 pb-2 text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15">
             <Check className="h-6 w-6 text-emerald-400" />
@@ -74,7 +74,8 @@ export default function ReportModal({
   }
 
   return (
-    <Modal onClose={onClose} title={`Report ${noun}`}>
+    // Above the full-screen reel viewer.
+    <Modal onClose={onClose} title={`Report ${noun}`} layer="z-[80]">
       <p className="mb-3 text-sm text-ink-muted">Why are you reporting this {noun}?</p>
       <div className="overflow-hidden rounded-2xl bg-white/[0.04]">
         {REPORT_REASONS.map((r) => (
