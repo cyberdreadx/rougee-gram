@@ -29,6 +29,7 @@ import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 import AccountSwitcherHost from "@/components/AccountSwitcher";
 import StoryStudioHost from "@/components/StoryStudioHost";
 import SendToHost from "@/components/SendTo";
+import { SaveSheetHost } from "@/components/SaveButton";
 import { openAccountSwitcher } from "@/lib/accountSwitcher";
 import { hasNativeTabBar, NativeTabBar, type NativeTab, type NativeTabBarState } from "@/lib/nativeTabBar";
 import { resolveMediaUrl, displayWidth } from "@/lib/media";
@@ -66,6 +67,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <AccountSwitcherHost />
       <StoryStudioHost />
       <SendToHost />
+      <SaveSheetHost />
       <div className="min-h-screen bg-ink">
         <div className="mx-auto flex max-w-6xl">
           <DesktopSidebar />

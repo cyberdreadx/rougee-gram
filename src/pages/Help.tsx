@@ -208,6 +208,17 @@ const TOPICS: Topic[] = [
         ),
       },
       {
+        q: "How do I save posts and reels?",
+        keys: "bookmark collection folder save later",
+        a: (
+          <p>
+            Tap the bookmark. To sort it into a collection, tap Add to collection, or tap the bookmark again later.
+            Find everything on your profile, under the bookmark tab. Saved posts and collections are private and stay
+            on this phone, except that saved Nostr posts are also added to your public Nostr bookmarks.
+          </p>
+        ),
+      },
+      {
         q: "How do I search?",
         keys: "explore find people hashtag",
         a: (

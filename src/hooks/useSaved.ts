@@ -1,19 +1,28 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { useQuery } from "@tanstack/react-query";
-import type { SocialPost } from "@rougechain/sdk";
-import { rc } from "@/lib/rouge";
 import { useAuth } from "@/store/auth";
+import { NOSTR_ID_PREFIX } from "@/lib/nostrFeed";
+import { setBookmark } from "@/lib/nostrSocial";
 
 /**
- * Saved posts ("bookmarks"). Instagram keeps a private, per-account collection
- * of saved posts — there's no on-chain primitive for it, so RouGee stores the
- * list locally in the browser, namespaced per wallet address. Newest first.
+ * Saved posts ("bookmarks") and the collections they're sorted into. There's no
+ * on-chain primitive for it, so RouGee keeps both on this device, per wallet
+ * address. Ids, newest first: a RouGee post id, `nostr:<event id>` or
+ * `bsky:<at-uri>`.
  *
- * Internal storage key stays under the `rougee-gram:` namespace (see the
+ * Internal storage keys stay under the `rougee-gram:` namespace (see the
  * project's other localStorage keys) so a display rename never orphans data.
  */
 const PREFIX = "rougee-gram:saved:";
-const keyFor = (address: string) => PREFIX + address;
+const COLLECTIONS_PREFIX = "rougee-gram:saved-collections:";
+export const BSKY_SAVE_PREFIX = "bsky:";
+export const COLLECTION_NAME_MAX = 40;
+
+export interface SavedCollection {
+  id: string;
+  name: string;
+  /** Saved post ids in it, newest first. */
+  ids: string[];
+}
 
 const listeners = new Set<() => void>();
 function emit() {
@@ -22,7 +31,7 @@ function emit() {
 function subscribe(cb: () => void) {
   listeners.add(cb);
   const onStorage = (e: StorageEvent) => {
-    if (!e.key || e.key.startsWith(PREFIX)) cb();
+    if (!e.key || e.key.startsWith(PREFIX) || e.key.startsWith(COLLECTIONS_PREFIX)) cb();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -31,82 +40,95 @@ function subscribe(cb: () => void) {
   };
 }
 
-function readRaw(address: string): string {
-  if (!address) return "[]";
-  return localStorage.getItem(keyFor(address)) || "[]";
-}
+const readRaw = (prefix: string, address: string): string =>
+  (address && localStorage.getItem(prefix + address)) || "[]";
 
-function writeIds(address: string, ids: string[]) {
-  if (!address) return;
-  localStorage.setItem(keyFor(address), JSON.stringify(ids));
-  emit();
+function parseList<T>(raw: string, ok: (v: unknown) => v is T): T[] {
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter(ok) : [];
+  } catch {
+    return [];
+  }
 }
+const isId = (v: unknown): v is string => typeof v === "string";
+const isCollection = (v: unknown): v is SavedCollection => {
+  const c = v as SavedCollection | null;
+  return !!c && typeof c.id === "string" && typeof c.name === "string" && Array.isArray(c.ids);
+};
 
 /** The current account's saved post ids, newest first. Reactively updates. */
 export function useSavedIds(): string[] {
   const { address } = useAuth();
   // Snapshot is the raw string (a stable primitive) so useSyncExternalStore
   // never sees a new reference each render; parse it with a memo.
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => readRaw(address),
-    () => "[]",
-  );
-  return useMemo(() => {
-    try {
-      const v = JSON.parse(raw);
-      return Array.isArray(v) ? (v as string[]) : [];
-    } catch {
-      return [];
-    }
-  }, [raw]);
+  const raw = useSyncExternalStore(subscribe, () => readRaw(PREFIX, address), () => "[]");
+  return useMemo(() => parseList(raw, isId), [raw]);
 }
 
 export function useIsSaved(postId: string): boolean {
-  const ids = useSavedIds();
-  return ids.includes(postId);
+  return useSavedIds().includes(postId);
 }
 
-/** Returns a stable toggle that adds/removes a post id from the saved list. */
-export function useToggleSave(): (postId: string) => boolean {
+/** The current account's collections, in the order they were made. */
+export function useCollections(): SavedCollection[] {
   const { address } = useAuth();
-  return useCallback(
-    (postId: string) => {
-      const ids = (() => {
-        try {
-          const v = JSON.parse(readRaw(address));
-          return Array.isArray(v) ? (v as string[]) : [];
-        } catch {
-          return [];
-        }
-      })();
-      const has = ids.includes(postId);
-      const next = has ? ids.filter((x) => x !== postId) : [postId, ...ids];
-      writeIds(address, next);
-      return !has; // new saved state
+  const raw = useSyncExternalStore(subscribe, () => readRaw(COLLECTIONS_PREFIX, address), () => "[]");
+  return useMemo(() => parseList(raw, isCollection), [raw]);
+}
+
+/** Save, unsave, and sort saved posts into collections. */
+export function useSavedActions() {
+  const { address } = useAuth();
+
+  const editCollections = useCallback(
+    (change: (list: SavedCollection[]) => SavedCollection[]) => {
+      if (!address) return;
+      const next = change(parseList(readRaw(COLLECTIONS_PREFIX, address), isCollection));
+      localStorage.setItem(COLLECTIONS_PREFIX + address, JSON.stringify(next));
+      emit();
     },
     [address],
   );
-}
 
-/** Fetches the SocialPost objects for the current account's saved ids. */
-export function useSavedPosts() {
-  const { publicKey } = useAuth();
-  const ids = useSavedIds().filter((id) => !id.startsWith("nostr:")); // Nostr saves resolve elsewhere
-  return useQuery({
-    queryKey: ["savedPosts", publicKey, ids],
-    enabled: ids.length > 0,
-    queryFn: async (): Promise<SocialPost[]> => {
-      const fetched = await Promise.all(
-        ids.map((id) =>
-          rc()
-            .social.getPost(id, publicKey)
-            .then((r) => r?.post ?? null)
-            .catch(() => null),
-        ),
-      );
-      // Preserve saved order (newest-first) and drop any that failed to load.
-      return fetched.filter((p): p is SocialPost => Boolean(p));
+  const setSaved = useCallback(
+    (postId: string, on: boolean) => {
+      if (!address) return;
+      const rest = parseList(readRaw(PREFIX, address), isId).filter((x) => x !== postId);
+      localStorage.setItem(PREFIX + address, JSON.stringify(on ? [postId, ...rest] : rest));
+      if (!on) editCollections((l) => l.map((c) => ({ ...c, ids: c.ids.filter((x) => x !== postId) })));
+      emit();
+      // Nostr posts are bookmarked on Nostr too, so other Nostr apps show them.
+      if (postId.startsWith(NOSTR_ID_PREFIX)) void setBookmark(address, postId.slice(NOSTR_ID_PREFIX.length), on);
     },
-  });
+    [address, editCollections],
+  );
+
+  return useMemo(
+    () => ({
+      setSaved,
+      setInCollection: (collectionId: string, postId: string, on: boolean) =>
+        editCollections((l) =>
+          l.map((c) => {
+            if (c.id !== collectionId) return c;
+            const rest = c.ids.filter((x) => x !== postId);
+            return { ...c, ids: on ? [postId, ...rest] : rest };
+          }),
+        ),
+      /** Make a collection (optionally with a first post) and return its id. */
+      createCollection: (name: string, postId?: string) => {
+        const id = crypto.randomUUID();
+        editCollections((l) => [
+          ...l,
+          { id, name: name.trim().slice(0, COLLECTION_NAME_MAX), ids: postId ? [postId] : [] },
+        ]);
+        return id;
+      },
+      renameCollection: (id: string, name: string) =>
+        editCollections((l) => l.map((c) => (c.id === id ? { ...c, name: name.trim().slice(0, COLLECTION_NAME_MAX) } : c))),
+      /** Its posts stay saved. */
+      deleteCollection: (id: string) => editCollections((l) => l.filter((c) => c.id !== id)),
+    }),
+    [setSaved, editCollections],
+  );
 }

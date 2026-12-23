@@ -10,7 +10,6 @@ import { Link2,
   Repeat2,
   MessageCircle,
   Send,
-  Bookmark,
   X,
   MoreHorizontal,
   Flag,
@@ -26,7 +25,7 @@ import { useToast } from "./Toast";
 import { ReplyImages, ReplyMediaButtons, ReplyMediaPreview } from "./ReplyMediaTools";
 import { textWithout, withNostrMedia, type ReplyAttachment } from "@/lib/replyMedia";
 import { useActed, useNoteThread, useNoteReactions, useNostrSocial } from "@/hooks/useNostrFeed";
-import { setFollow, setBookmark, setBlock } from "@/lib/nostrSocial";
+import { setFollow, setBlock } from "@/lib/nostrSocial";
 import { useMyProfile } from "@/hooks/useProfile";
 import {
   likesNote,
@@ -38,13 +37,13 @@ import {
   eventIdOf,
   shortNpub,
 } from "@/lib/nostrAuth";
-import { useIsSaved, useToggleSave } from "@/hooks/useSaved";
 import { resolveMediaUrl } from "@/lib/media";
 import { cn, photoFrame } from "@/lib/utils";
 import Avatar from "./Avatar";
 import DoubleTapLike from "./DoubleTapLike";
 import AddToStoryItem from "./AddToStoryItem";
 import { SendToItem } from "./SendTo";
+import SaveButton from "./SaveButton";
 import { storyBodyFromNostr } from "@/lib/shareToStory";
 import FeedVideo from "./FeedVideo";
 import { openReelViewer } from "@/lib/reelViewer";
@@ -84,8 +83,6 @@ export default function NostrPostCard({
   const myProfile = useMyProfile();
   const acted = useActed()[post.id];
   const liked = likesNote(post.id, acted);
-  const isSaved = useIsSaved(post.id);
-  const toggleSave = useToggleSave();
   const { follows } = useNostrSocial();
   const [followBusy, setFollowBusy] = useState(false);
   const [brokenAvatar, setBrokenAvatar] = useState(false);
@@ -213,10 +210,6 @@ export default function NostrPostCard({
     }
   };
 
-  const onSave = () => {
-    const nowSaved = toggleSave(post.id); // local Saved collection
-    setBookmark(owner, eventId, nowSaved).catch(() => {}); // + portable NIP-51 bookmark
-  };
   const onFollow = async () => {
     if (!n) return;
     setFollowBusy(true);
@@ -506,13 +499,7 @@ export default function NostrPostCard({
           <Repeat2 className="h-5 w-5" />
           {repostCount > 0 && <span className="text-xs">{repostCount}</span>}
         </button>
-        <button
-          onClick={onSave}
-          className={cn("transition-colors hover:text-amber-400", isSaved && "text-amber-400")}
-          aria-label={isSaved ? "Remove from saved" : "Save"}
-        >
-          <Bookmark className={cn("h-5 w-5", isSaved && "fill-current")} />
-        </button>
+        <SaveButton postId={post.id} iconClassName="h-5 w-5" className="text-ink-muted" />
       </div>
 
       {/* caption under the media, Instagram-style */}
