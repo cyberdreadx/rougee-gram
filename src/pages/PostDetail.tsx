@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowUp, CornerUpLeft, Loader2, Send, Heart, ImagePlus, X, G
 import {
   usePost,
   useReplies,
+  useOrderedComments,
   useAddComment,
   usePostStats,
   useToggleLike,
@@ -45,6 +46,7 @@ import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import RichText from "@/components/RichText";
 import type { SocialPost } from "@rougechain/sdk";
 import { useContentFilter } from "@/hooks/useModeration";
+import { useCommentOrder, useNostrLikeCounts } from "@/hooks/useCommentOrder";
 import { isSending, useSendingComment, useScrollToSent } from "@/hooks/useFreshComments";
 import { useDmGate } from "@/hooks/useMessenger";
 
@@ -129,6 +131,8 @@ export default function PostDetail() {
       comments: all.filter((r) => !isThreadPart(r) && !filter.hides(r)),
     };
   }, [replies.data, rootAuthor, filter]);
+  const { ordered, ready } = useOrderedComments(postId, comments);
+  const [shown, setShown] = useState(COMMENTS_SHOWN);
 
   return (
     <div className="pb-[calc(var(--bottom-nav-h)+5.5rem)] md:pb-0">
@@ -193,15 +197,16 @@ export default function PostDetail() {
               <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                 {t("post.comments")}
               </h2>
-              {replies.isLoading ? (
+              {replies.isLoading || !ready ? (
                 <div className="py-8 text-center">
                   <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
                 </div>
               ) : comments.length > 0 || nostrReplies.length > 0 || nostrSpam.length > 0 ? (
                 <div className="space-y-4 py-2">
-                  {comments.map((c) => (
+                  {ordered.slice(0, shown).map((c) => (
                     <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
                   ))}
+                  {ordered.length > shown && <MoreComments onClick={() => setShown((n) => n + COMMENTS_SHOWN)} />}
                   {(nostrReplies.length > 0 || nostrSpam.length > 0) && (
                     <NostrComments replies={nostrReplies} spam={nostrSpam} note={mirror?.note} />
                   )}
@@ -248,6 +253,8 @@ export function PostComments({ postId }: { postId: string }) {
   const nostrSpam = (mirror?.spamReplies ?? []).filter((r) => !filter.isBlockedAccount(r.pubkey));
   // The author's own comments belong here too: there's no thread above to show them.
   const comments = (replies.data ?? []).filter((r) => !filter.hides(r));
+  const { ordered, ready } = useOrderedComments(postId, comments);
+  const [shown, setShown] = useState(COMMENTS_SHOWN);
   const list = useRef<HTMLDivElement>(null);
   useScrollToSent(list, useSendingComment(postId));
 
@@ -261,16 +268,23 @@ export function PostComments({ postId }: { postId: string }) {
 
   return (
     <>
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-        {replies.isLoading ? (
+      <div
+        ref={list}
+        // Leaving the comment box shrinks it and moves the list, so the tap on
+        // Reply or a heart would miss. Keep the box focused for button taps.
+        onMouseDown={(e) => (e.target as Element).closest("button") && e.preventDefault()}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+      >
+        {replies.isLoading || !ready ? (
           <div className="py-8 text-center">
             <Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-muted" />
           </div>
         ) : comments.length > 0 || nostrReplies.length > 0 || nostrSpam.length > 0 ? (
           <div className="space-y-4">
-            {comments.map((c) => (
+            {ordered.slice(0, shown).map((c) => (
               <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
             ))}
+            {ordered.length > shown && <MoreComments onClick={() => setShown((n) => n + COMMENTS_SHOWN)} />}
             {(nostrReplies.length > 0 || nostrSpam.length > 0) && (
               <NostrComments replies={nostrReplies} spam={nostrSpam} note={mirror?.note} />
             )}
@@ -290,6 +304,17 @@ export function PostComments({ postId }: { postId: string }) {
         />
       )}
     </>
+  );
+}
+
+/** Rows drawn at first; the rest are a tap away. */
+const COMMENTS_SHOWN = 50;
+
+function MoreComments({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="w-full py-2 text-sm font-semibold text-ink-muted hover:text-white">
+      Show more comments
+    </button>
   );
 }
 
@@ -755,12 +780,18 @@ function NostrComments({
   const { data: profiles } = useNostrProfiles([...new Set([...replies, ...spam].map((r) => r.pubkey))]);
   // Open every thread when there are only a few comments; otherwise on demand.
   const autoOpen = replies.length <= 8;
+  const likes = useNostrLikeCounts(replies.map((r) => r.id));
+  const { ordered } = useCommentOrder(
+    replies,
+    (r) => ({ id: r.id, at: r.created_at * 1000, likes: likes.get(r.id) ?? 0, known: likes.has(r.id) }),
+    2500,
+  );
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
         <Globe className="h-3.5 w-3.5" /> From Nostr
       </div>
-      {replies.map((r) => (
+      {ordered.map((r) => (
         <NostrCommentRow
           key={r.id}
           reply={r}

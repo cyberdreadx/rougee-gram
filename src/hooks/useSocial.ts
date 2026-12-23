@@ -6,6 +6,7 @@ import { setFollow as setNostrFollow } from "@/lib/nostrSocial";
 import { getMirrorPref } from "@/lib/nostrMirror";
 import {
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -21,6 +22,7 @@ import { myRepostId, recordRepost, clearRepost } from "@/lib/reposts";
 import { storyBodyFromPost } from "@/lib/shareToStory";
 import { haptic } from "@/lib/native";
 import * as write from "@/lib/write";
+import { useCommentOrder } from "./useCommentOrder";
 import { addFreshComment, dropFreshComment, isSending, settleFreshComment, useFreshComments } from "./useFreshComments";
 import { recordTip, getPostTips } from "@/lib/tips";
 import { recordShare, getShareCount } from "@/lib/shares";
@@ -40,6 +42,7 @@ export const qk = {
 };
 
 const PAGE = 50;
+const MAX_COMMENTS = 1000;
 
 export function useGlobalTimeline() {
   return useQuery({
@@ -204,10 +207,9 @@ export function findCachedPost(client: QueryClient, postId: string): SocialPost 
   return undefined;
 }
 
-export function usePostStats(postId: string) {
-  const { publicKey } = useAuth();
+function statsQuery(postId: string, publicKey: string) {
   const savedId = `${postId}:${publicKey.slice(0, 16)}`; // "liked" is per account
-  return useQuery({
+  return {
     queryKey: qk.postStats(postId, publicKey),
     enabled: !isSending(postId),
     queryFn: async () => {
@@ -217,14 +219,45 @@ export function usePostStats(postId: string) {
     },
     placeholderData: () => savedCount<PostStats>(savedId),
     staleTime: 30_000,
-  });
+  };
+}
+
+export function usePostStats(postId: string) {
+  const { publicKey } = useAuth();
+  return useQuery(statsQuery(postId, publicKey));
+}
+
+/** A post's comments in the order to show them (see useCommentOrder). */
+export function useOrderedComments(postId: string | undefined, comments: SocialPost[]) {
+  const { publicKey } = useAuth();
+  const stats = useQueries({ queries: comments.map((c) => statsQuery(c.id, publicKey)) });
+  const byId = new Map(comments.map((c, i) => [c.id, stats[i]]));
+  const sent = useFreshComments(postId);
+  return useCommentOrder(comments, (c) => ({
+    id: c.id,
+    at: Date.parse(c.created_at) || 0,
+    likes: byId.get(c.id)?.data?.likes ?? 0,
+    known: !!byId.get(c.id)?.isFetched,
+    mine: sent.some((x) => x.id === c.id),
+  }));
+}
+
+/** Every comment, not just the first page (up to a sane limit). */
+async function allReplies(postId: string): Promise<SocialPost[]> {
+  const all = new Map<string, SocialPost>();
+  for (let offset = 0; offset < MAX_COMMENTS; offset += PAGE) {
+    const page = await rc().social.getPostReplies(postId, PAGE, offset);
+    page.forEach((r) => all.set(r.id, r));
+    if (page.length < PAGE) break;
+  }
+  return [...all.values()];
 }
 
 export function useReplies(postId: string | undefined) {
   const q = useQuery({
     queryKey: qk.replies(postId ?? ""),
     enabled: Boolean(postId),
-    queryFn: () => rc().social.getPostReplies(postId as string, PAGE, 0),
+    queryFn: () => allReplies(postId as string),
   });
   const fresh = useFreshComments(postId);
   const data = useMemo(() => {

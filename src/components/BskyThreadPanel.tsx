@@ -1,3 +1,4 @@
+import { useCommentOrder } from "@/hooks/useCommentOrder";
 import { useScrollToSent } from "@/hooks/useFreshComments";
 import { Link } from "react-router-dom";
 import { useMemo, useRef, useState } from "react";
@@ -42,6 +43,8 @@ function editNode(node: ThreadNode, uri: string, change: (n: ThreadNode) => Thre
   return { ...node, replies: node.replies.flatMap((r) => editNode(r, uri, change) ?? []) };
 }
 
+const NO_REPLIES: ThreadNode[] = [];
+
 /**
  * A Bluesky post's replies with a composer pinned at the bottom — the body of
  * the comments sheet for Bluesky posts and reels. Any comment can be liked and
@@ -69,6 +72,8 @@ export default function BskyThreadPanel({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [sentId, setSentId] = useState<string>();
+  /** Sent from here, so they stay on top after a refresh too. */
+  const [sentUris, setSentUris] = useState<string[]>([]);
   useScrollToSent(list, sentId);
   const liking = useRef(new Set<string>());
   const client = useQueryClient();
@@ -84,6 +89,13 @@ export default function BskyThreadPanel({
     client.setQueryData<ThreadData>(key, (d) => d && { ...d, thread: editNode(d.thread, uri, fn) ?? d.thread });
 
   const myDid = session?.did;
+  const { ordered: top } = useCommentOrder(q.data?.thread.replies ?? NO_REPLIES, (n) => ({
+    id: n.post?.uri ?? "",
+    at: Date.parse(n.post?.record.createdAt || n.post?.indexedAt || "") || 0,
+    likes: n.post?.likeCount ?? 0,
+    known: true,
+    mine: n.fresh || sentUris.includes(n.post?.uri ?? ""),
+  }));
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
     const add = (node: ThreadNode, level: number, to?: string) => {
@@ -106,13 +118,11 @@ export default function BskyThreadPanel({
       });
       for (const r of node.replies ?? []) add(r, level + 1, name);
     };
-    // Most-liked conversations first, like Bluesky; your own new comment stays last, by the composer.
-    const last = (n: ThreadNode) => (n.fresh ? 1 : 0);
-    [...(q.data?.thread.replies ?? [])]
-      .sort((x, y) => last(x) - last(y) || (y.post?.likeCount ?? 0) - (x.post?.likeCount ?? 0))
-      .forEach((n) => add(n, 0));
+    top.forEach((n) => add(n, 0));
     return out;
-  }, [q.data, myDid]);
+  // `top` is a new array each render: its order is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q.data, myDid, top.map((n) => n.post?.uri).join()]);
 
   function answer(r: Row) {
     if (!session) return onNeedConnect("reply to comments");
@@ -193,6 +203,7 @@ export default function BskyThreadPanel({
         ...bskyReplyMedia(media),
       });
       change(temp, (n) => ({ ...n, post: { ...n.post!, uri: made.uri, cid: made.cid } }));
+      setSentUris((l) => [...l, made.uri]);
       onReplied?.();
     } catch (e) {
       change(temp, () => null);
