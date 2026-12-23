@@ -21,6 +21,12 @@ export function profileShareUrl(address: string, username?: string | null, pubke
   return username || !pubkey ? profileUrl(address, username) : `${shareOrigin()}/u/${address}?pk=${pubkey}`;
 }
 
+/** Your profile link for inviting people: whoever joins from it counts as yours. */
+export function inviteUrl(address: string, username?: string | null, pubkey?: string): string {
+  const url = profileShareUrl(address, username, pubkey);
+  return username ? `${url}?ref=${encodeURIComponent(username)}` : url;
+}
+
 export const INVITE_TEXT =
   "Join me on RouGee: a social app where your posts are yours, on-chain, and reach Bluesky and Nostr too.";
 

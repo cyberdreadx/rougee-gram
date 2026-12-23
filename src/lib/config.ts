@@ -43,6 +43,10 @@ export interface RuntimeConfig {
   subsWorkerUrl: string;
   /** RouGee sounds Worker base URL (reels-using-a-track index + trending). */
   soundsWorkerUrl: string;
+  /** RouGee alerts Worker base URL (phone alerts for Bluesky and Nostr). */
+  alertsWorkerUrl: string;
+  /** RouGee invites Worker base URL (founding numbers, who invited whom). */
+  invitesWorkerUrl: string;
   /** RouGee's own Bluesky server (PDS) — auto-created accounts live here. */
   bskyPdsUrl: string;
   /** Worker that creates those accounts (workers/bsky-provision). */
@@ -96,6 +100,8 @@ const defaults: RuntimeConfig = {
   directoryWorkerUrl: import.meta.env.VITE_DIRECTORY_WORKER_URL || "",
   subsWorkerUrl: import.meta.env.VITE_SUBS_WORKER_URL || "",
   soundsWorkerUrl: import.meta.env.VITE_SOUNDS_WORKER_URL || "",
+  alertsWorkerUrl: import.meta.env.VITE_ALERTS_WORKER_URL || "",
+  invitesWorkerUrl: import.meta.env.VITE_INVITES_WORKER_URL || "",
   bskyPdsUrl: import.meta.env.VITE_BSKY_PDS_URL || "",
   bskyProvisionUrl: import.meta.env.VITE_BSKY_PROVISION_URL || "",
   bskyHandleDomain: import.meta.env.VITE_BSKY_HANDLE_DOMAIN || "rougee.app",
@@ -130,6 +136,8 @@ const DEPLOY_ONLY: (keyof RuntimeConfig)[] = [
   "directoryWorkerUrl",
   "subsWorkerUrl",
   "soundsWorkerUrl",
+  "alertsWorkerUrl",
+  "invitesWorkerUrl",
   "bskyPdsUrl",
   "bskyProvisionUrl",
   "bskyHandleDomain",

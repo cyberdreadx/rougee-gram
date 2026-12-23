@@ -1,3 +1,4 @@
+import { invitesEnabled, leaveMembers } from "./invites";
 import { signRequest, type WalletKeys } from "@rougechain/sdk";
 import { disableBiometric } from "./biometric";
 import type { Event } from "nostr-tools";
@@ -130,10 +131,11 @@ export async function deleteAccount(owner: string, w: Writer, onStep: OnStep): P
   await run("username", async () => {
     // Straight to the chain: reverseUsername() would re-add the name to the @mention index.
     const name = await rc().mail.reverseLookup(w.publicKey).catch(() => null);
+    const left = !w.wallet || !invitesEnabled() || (await leaveMembers(w.wallet).then(() => true, () => false));
     if (!name) return "none";
     const r = await releaseUsername(w, name);
     if (!r.success) throw new Error(r.error || "couldn't release");
-    return `@${name} released`;
+    return left ? `@${name} released` : `@${name} released, but your member number is still listed`;
   });
   await run("posts", async () => {
     const ids = await collectPostIds(w.publicKey);
