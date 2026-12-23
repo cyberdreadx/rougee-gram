@@ -19,6 +19,7 @@ import { processImage } from "@/lib/image";
 import { putEncryptedBlob } from "@/lib/media/cloudflare";
 import { putMedia, resolveMediaUrl } from "@/lib/media";
 import { getConfig } from "@/lib/config";
+import { sharedPost } from "@/lib/internalLinks";
 
 /** Biggest video a message can carry (it is encrypted in memory). */
 export const DM_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
@@ -185,6 +186,7 @@ export function parseDmMedia(text: string): DmMedia | null {
 
 /** Short label for inbox previews and notifications. */
 export function dmPreviewText(text: string): string {
+  if (sharedPost(text)) return "Sent a post";
   const m = parseDmMedia(text);
   if (!m) return text;
   if (m.kind === "encrypted") return m.video ? "🎬 Video" : "📷 Photo";

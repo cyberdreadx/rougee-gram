@@ -28,6 +28,7 @@ import { useDmsEnabled } from "@/hooks/useDmsEnabled";
 import { showNewPosts, useNewPostsCount } from "@/lib/newPosts";
 import AccountSwitcherHost from "@/components/AccountSwitcher";
 import StoryStudioHost from "@/components/StoryStudioHost";
+import SendToHost from "@/components/SendTo";
 import { openAccountSwitcher } from "@/lib/accountSwitcher";
 import { hasNativeTabBar, NativeTabBar, type NativeTab, type NativeTabBarState } from "@/lib/nativeTabBar";
 import { resolveMediaUrl, displayWidth } from "@/lib/media";
@@ -64,6 +65,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     <CreatePostProvider>
       <AccountSwitcherHost />
       <StoryStudioHost />
+      <SendToHost />
       <div className="min-h-screen bg-ink">
         <div className="mx-auto flex max-w-6xl">
           <DesktopSidebar />

@@ -47,24 +47,31 @@ export function useBskyMessages(convoId: string, enabled = true) {
   });
 }
 
-export function useSendBskyMessage(convoId: string) {
+/** Send to any of your Bluesky chats. */
+export function useSendBskyTo() {
   const { address } = useAuth();
   const session = useBskySession(address);
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (text: string) => {
+    mutationFn: ({ convoId, text }: { convoId: string; text: string }) => {
       const body = text.trim();
       if (!body) throw new Error("Empty message");
       if (body.length > 1000) throw new Error("Bluesky messages can be up to 1000 characters.");
       return sendMessage(address, convoId, body);
     },
-    onSuccess: (m) => {
+    onSuccess: (m, { convoId }) => {
       client.setQueryData<ChatMessage[]>(["bsky-messages", session?.did, convoId], (old = []) =>
         old.some((x) => x.id === m.id) ? old : [...old, m],
       );
       client.invalidateQueries({ queryKey: ["bsky-convos", session?.did] });
     },
   });
+}
+
+/** Send to one Bluesky chat (the open one). */
+export function useSendBskyMessage(convoId: string) {
+  const send = useSendBskyTo();
+  return { isPending: send.isPending, mutateAsync: (text: string) => send.mutateAsync({ convoId, text }) };
 }
 
 /** Accept a message request, mark a thread read, or leave (delete) it. */
