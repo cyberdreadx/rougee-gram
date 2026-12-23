@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowUp, Loader2 } from "lucide-react";
+import { useScrollToSent } from "@/hooks/useFreshComments";
 import { useNoteThread } from "@/hooks/useNostrFeed";
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
@@ -34,6 +35,8 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
   >([]);
   const [att, setAtt] = useState<ReplyAttachment | null>(null);
   const { toast } = useToast();
+  const list = useRef<HTMLDivElement>(null);
+  useScrollToSent(list, mine.at(-1)?.id);
 
   const rows = useMemo(() => {
     const real = new Set(replies.map((r) => r.id));
@@ -85,7 +88,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
         {rows.length === 0 ? (
           <p className="py-10 text-center text-sm text-ink-muted">{t("post.noComments")}</p>
         ) : (
@@ -95,7 +98,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
               const p = you ? undefined : profiles.get(r.pubkey);
               const name = you ? t("create.you", "You") : p?.name?.trim() || shortNpub(r.pubkey);
               return (
-                <div key={r.id} className="flex gap-2.5 text-sm">
+                <div key={r.id} data-comment={r.id} className="flex gap-2.5 text-sm">
                   <Link to={you ? "#" : `/nostr/${r.pubkey}`} className="shrink-0">
                     {p?.picture ? (
                       <img
@@ -106,7 +109,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
                         className="h-8 w-8 rounded-full object-cover"
                       />
                     ) : (
-                      <Avatar seed={r.pubkey || "you"} name={name} size={32} />
+                      <Avatar refUri={you ? myProfile?.avatarRef : undefined} seed={r.pubkey || address || "you"} name={name} size={32} />
                     )}
                   </Link>
                   <div className="min-w-0 flex-1">
