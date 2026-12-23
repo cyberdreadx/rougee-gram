@@ -63,6 +63,7 @@ import { useVerified } from "@/hooks/useVerified";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { startVerify, confirmVerify } from "@/lib/verifyApi";
 import { VERIFY_MIN_XRGE } from "@/lib/verify";
+import { insideQwalla, QWALLA_GET_URL, QWALLA_OPEN_URL } from "@/lib/qwalla";
 import { useMyUsername, useReleaseUsername } from "@/hooks/useUsername";
 import { ClaimUsernameForm } from "@/components/ClaimUsername";
 import {
@@ -801,13 +802,48 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A code was mailed and is still good, even if the app restarted while its owner
+ *  was reading it in Qwalla. */
+const CODE_SENT = "rougee:verify-sent:";
+const CODE_TTL_MS = 15 * 60_000;
+function codePending(publicKey: string): boolean {
+  try {
+    return Date.now() - Number(localStorage.getItem(CODE_SENT + publicKey.slice(0, 24))) < CODE_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+function setCodePending(publicKey: string, on: boolean) {
+  try {
+    if (on) localStorage.setItem(CODE_SENT + publicKey.slice(0, 24), String(Date.now()));
+    else localStorage.removeItem(CODE_SENT + publicKey.slice(0, 24));
+  } catch {
+    /* storage unavailable: they can send another */
+  }
+}
+
+function VerifyStep({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rouge-600/30 text-xs font-semibold text-rouge-200">
+        {n}
+      </span>
+      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+        <div className="text-sm font-semibold">{title}</div>
+        {children}
+      </div>
+    </li>
+  );
+}
+
 function VerifySection({ publicKey, balance }: { publicKey: string; balance: number }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const client = useQueryClient();
   const verified = useVerified(publicKey || undefined);
   const configured = Boolean(getConfig().verifyWorkerUrl);
-  const [step, setStep] = useState<"idle" | "sent">("idle");
+  const [step, setStep] = useState<"idle" | "sent">(codePending(publicKey) ? "sent" : "idle");
+  const inQwalla = insideQwalla();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const eligible = balance >= VERIFY_MIN_XRGE;
@@ -817,7 +853,8 @@ function VerifySection({ publicKey, balance }: { publicKey: string; balance: num
     try {
       await startVerify(publicKey);
       setStep("sent");
-      toast("Code sent to your RouGee mail.", "success");
+      setCodePending(publicKey, true);
+      toast("Code sent. Open Mail in Qwalla to read it.", "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't send code.", "error");
     } finally {
@@ -835,6 +872,7 @@ function VerifySection({ publicKey, balance }: { publicKey: string; balance: num
       client.invalidateQueries({ queryKey: ["attestation", publicKey] });
       client.invalidateQueries({ queryKey: ["verify-balance", publicKey] });
       toast("You're verified! ✨", "success");
+      setCodePending(publicKey, false);
       setStep("idle");
       setCode("");
     } catch (e) {
@@ -858,52 +896,90 @@ function VerifySection({ publicKey, balance }: { publicKey: string; balance: num
       ) : (
         <>
           <p className="text-sm text-ink-muted">
-            Get the gradient check. You need to hold at least{" "}
-            <span className="font-semibold text-white">
-              {VERIFY_MIN_XRGE.toLocaleString()} XRGE
-            </span>{" "}
-            and confirm a one-time code we send to your on-chain mail.
+            Get the gradient check next to your name. Your code arrives in Qwalla, the RougeChain wallet app.
           </p>
-          <div
-            className={cn(
-              "rounded-xl px-3 py-2 text-xs",
-              eligible ? "bg-emerald-500/10 text-emerald-300" : "bg-ink-soft text-ink-muted",
-            )}
-          >
-            You hold {balance.toLocaleString()} XRGE —{" "}
-            {eligible ? "eligible." : `hold ${(VERIFY_MIN_XRGE - balance).toLocaleString()} more to qualify.`}
-          </div>
+          <ol className="space-y-4">
+            <VerifyStep n={1} title={`Hold ${VERIFY_MIN_XRGE.toLocaleString()} XRGE`}>
+              <div
+                className={cn(
+                  "rounded-xl px-3 py-2 text-xs",
+                  eligible ? "bg-emerald-500/10 text-emerald-300" : "bg-ink-soft text-ink-muted",
+                )}
+              >
+                You hold {balance.toLocaleString()} XRGE.{" "}
+                {eligible
+                  ? "That's enough."
+                  : `You need ${(VERIFY_MIN_XRGE - balance).toLocaleString(undefined, { maximumFractionDigits: 3 })} more.`}
+              </div>
+              <p className="text-xs text-ink-muted">Your check hides if you drop below this.</p>
+            </VerifyStep>
 
-          {step === "idle" ? (
-            <button
-              className="btn-primary w-full py-2.5"
-              disabled={!eligible || busy}
-              onClick={sendCode}
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send code to my mail"}
-            </button>
-          ) : (
-            <div className="space-y-2">
-              <input
-                className="input text-center font-mono tracking-[0.4em]"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="______"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              />
-              <button className="btn-primary w-full py-2.5" disabled={busy} onClick={confirm}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm & verify"}
-              </button>
+            <VerifyStep n={2} title={inQwalla ? "Use this account in Qwalla" : "Set up Qwalla"}>
+              {inQwalla ? (
+                <p className="text-xs text-ink-muted">You're in Qwalla now, so this one's done.</p>
+              ) : (
+                <>
+                  <p className="text-xs text-ink-muted">
+                    In Qwalla, choose to import with your recovery phrase and enter the phrase for this RouGee account
+                    (it's in Settings → Account). Already did? Skip ahead.
+                  </p>
+                  <a href={QWALLA_GET_URL} target="_blank" rel="noopener noreferrer" className="btn-soft w-full py-2.5">
+                    Get Qwalla
+                  </a>
+                  <p className="text-xs text-ink-muted">
+                    Only type your phrase into the Qwalla app. We never ask for it by message or email.
+                  </p>
+                </>
+              )}
+            </VerifyStep>
+
+            <VerifyStep n={3} title="Send your code">
               <button
-                className="btn-ghost w-full text-xs"
-                disabled={busy}
+                className={cn(step === "idle" ? "btn-primary" : "btn-soft", "w-full py-2.5")}
+                disabled={!eligible || busy}
                 onClick={sendCode}
               >
-                Resend code
+                {busy && step === "idle" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : step === "idle" ? (
+                  "Send code to my Qwalla mail"
+                ) : (
+                  "Send a new code"
+                )}
               </button>
-            </div>
-          )}
+            </VerifyStep>
+
+            <VerifyStep n={4} title="Enter it here">
+              {step === "idle" ? (
+                <p className="text-xs text-ink-muted">
+                  Read the code in Qwalla's Mail, then come back and type it in. It lasts 15 minutes.
+                </p>
+              ) : (
+                <>
+                  <p className="text-xs text-ink-muted">
+                    Open Mail in Qwalla and find "RouGee verification code". It lasts 15 minutes.
+                  </p>
+                  {QWALLA_OPEN_URL && !inQwalla && (
+                    <a href={QWALLA_OPEN_URL} className="btn-soft w-full py-2.5">
+                      Open Qwalla
+                    </a>
+                  )}
+                  <input
+                    className="input text-center font-mono tracking-[0.4em]"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="______"
+                    aria-label="Verification code"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  />
+                  <button className="btn-primary w-full py-2.5" disabled={busy || code.length !== 6} onClick={confirm}>
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm & verify"}
+                  </button>
+                </>
+              )}
+            </VerifyStep>
+          </ol>
         </>
       )}
     </Section>

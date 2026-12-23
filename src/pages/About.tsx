@@ -213,7 +213,7 @@ export default function About() {
         <Section icon={BadgeCheck} title="Verified badges">
           <p>
             The gradient check in Settings → Verification shows an account holds at least 50,000
-            XRGE and proved it controls its wallet. It's about commitment, not fame.
+            XRGE and proved it controls its wallet, with a code sent to its mail in Qwalla. It's about commitment, not fame.
           </p>
         </Section>
 
