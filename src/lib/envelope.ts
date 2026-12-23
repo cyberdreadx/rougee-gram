@@ -106,6 +106,8 @@ export interface PhotoEnvelope extends PostOptions {
 
 /** How much of an attached song a photo/carousel post plays (then loops). */
 export const PHOTO_MUSIC_SECONDS = 30;
+/** How long a photo / text story with music stays up. */
+export const STORY_MUSIC_SECONDS = 15;
 
 /**
  * A "sound" attached to a reel — a music track from qRougee (music.rougee.app),
@@ -187,6 +189,13 @@ export interface StoryEnvelope {
   dur?: number;
   /** Poster/thumbnail media reference (video stories) */
   poster?: string;
+  /** Music (added in the story editor, or the shared post's own). It plays
+   *  instead of a video's own sound, unless `mx`: then it's already in `cid`. */
+  audio?: SoundRef;
+  mx?: 1;
+  /** A shared reel's trim: play only [start, end] seconds of the video. */
+  start?: number;
+  end?: number;
   /** Optional caption / text overlay */
   cap?: string;
   /** Text-card story (a re-shared text/repost with no media): the text shown. */

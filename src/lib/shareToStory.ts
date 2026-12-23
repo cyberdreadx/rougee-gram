@@ -42,11 +42,11 @@ export function storyBodyFromPost(post: SocialPost): string | null {
   try {
     switch (d.kind) {
       case "photo":
-        return encodeStory({ cid: d.data.cid, mime: d.data.mime, w: d.data.w, h: d.data.h, ref });
+        return encodeStory({ cid: d.data.cid, mime: d.data.mime, w: d.data.w, h: d.data.h, audio: d.data.audio, ref });
       case "carousel": {
         const it = d.data.items[0];
         if (!it) return null;
-        return encodeStory({ cid: it.cid, mime: it.mime, w: it.w, h: it.h, ref });
+        return encodeStory({ cid: it.cid, mime: it.mime, w: it.w, h: it.h, audio: d.data.audio, ref });
       }
       case "video":
         return encodeStory({
@@ -56,6 +56,10 @@ export function storyBodyFromPost(post: SocialPost): string | null {
           h: d.data.h,
           dur: d.data.dur,
           poster: d.data.poster,
+          audio: d.data.audio,
+          mx: d.data.mx,
+          start: d.data.start,
+          end: d.data.end,
           ref,
         });
       case "text": {

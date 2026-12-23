@@ -13,10 +13,13 @@ export default function SoundPicker({
   selectedId,
   onSelect,
   onClose,
+  layer,
 }: {
   selectedId?: string;
   onSelect: (sound: Sound | null) => void;
   onClose: () => void;
+  /** Stacking class, when opened over another full-screen layer. */
+  layer?: string;
 }) {
   const { t } = useTranslation();
   const { data: sounds, isLoading, isError } = useSounds();
@@ -49,7 +52,7 @@ export default function SoundPicker({
   }
 
   return (
-    <Modal onClose={onClose} title={t("sound.title")}>
+    <Modal onClose={onClose} title={t("sound.title")} layer={layer}>
       <audio ref={audioRef} className="hidden" onEnded={() => setPreviewId(null)} />
 
       <div className="mb-3 flex items-center gap-2 rounded-xl bg-ink-soft px-3">
