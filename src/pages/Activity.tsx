@@ -13,6 +13,8 @@ import {
   type ActivityComment,
   type ActivityTip,
 } from "@/hooks/useSocial";
+import { useActivityTotals, type Total } from "@/hooks/useActivityTotals";
+import { cn } from "@/lib/utils";
 import { useProfile } from "@/hooks/useProfile";
 import { useNostrNotifications } from "@/hooks/useNostrFeed";
 import { useBskyNotifications } from "@/hooks/useBskyNotifications";
@@ -33,6 +35,7 @@ const StoryViewer = lazy(() => import("@/components/StoryViewer"));
 export default function Activity() {
   const { t } = useTranslation();
   const { data, isLoading, isError } = useActivity();
+  const totals = useActivityTotals();
   const { items: allNotifs } = useNostrNotifications();
   // Scam/spam-bot replies are tucked away (not deleted) behind a toggle.
   const [showSpam, setShowSpam] = useState(false);
@@ -41,6 +44,7 @@ export default function Activity() {
   const { items: mentions, markRead: markMentionsRead } = useMentions();
   const client = useQueryClient();
   const { items: bskyNotifs, unread: bskyUnread, markRead: markBskyRead } = useBskyNotifications();
+  const otherReplies = notifs.some((n) => n.type === "reply") || bskyNotifs.some((n) => n.reason === "reply");
   // Rows that were unread when you opened the page keep their dot for this visit.
   const [bskyNew, setBskyNew] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -65,7 +69,8 @@ export default function Activity() {
 
   return (
     <div>
-      <header className="sticky top-[var(--top-bar-h)] z-20 border-b border-white/[0.06] bg-black/60 backdrop-saturate-[1.8] px-4 py-3.5 backdrop-blur md:top-0">
+      {/* The strip above it backs the see-through top bar, so rows don't show behind the logo. */}
+      <header className="sticky top-[var(--top-bar-h)] z-20 border-b border-white/[0.06] bg-ink/90 px-4 py-3.5 backdrop-blur before:absolute before:inset-x-0 before:bottom-full before:h-[var(--top-bar-h)] before:bg-ink md:top-0 md:before:hidden">
         <h1 className="text-base font-semibold">{t("activity.title")}</h1>
         <p className="text-xs text-ink-muted">{t("activity.subtitle")}</p>
       </header>
@@ -128,6 +133,13 @@ export default function Activity() {
         </>
       )}
 
+      <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-4">
+        <Stat icon={<Coins className="h-4 w-4" />} label={t("activity.statTipped")} total={totals.tips} />
+        <Stat icon={<Heart className="h-4 w-4" />} label={t("activity.statLikes")} total={totals.likes} />
+        <Stat icon={<Users className="h-4 w-4" />} label={t("activity.statFollowers")} total={totals.followers} />
+        <Stat icon={<Grid3x3 className="h-4 w-4" />} label={t("activity.statPosts")} total={totals.posts} />
+      </div>
+
       {isLoading && (
         <div className="flex justify-center py-16">
           <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
@@ -142,17 +154,6 @@ export default function Activity() {
 
       {data && (
         <>
-          {/* Aggregates */}
-          <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-4">
-            <Stat icon={<Coins className="h-4 w-4" />} label={t("activity.statTipped")} value={data.totalTips} />
-            <Stat icon={<Heart className="h-4 w-4" />} label={t("activity.statLikes")} value={data.totalLikes} />
-            <Stat icon={<Users className="h-4 w-4" />} label={t("activity.statFollowers")} value={data.followers} />
-            <Stat icon={<Grid3x3 className="h-4 w-4" />} label={t("activity.statPosts")} value={data.postCount} />
-          </div>
-          <p className="px-4 pb-2 text-xs text-ink-muted">
-            {t("activity.likesNote")}
-          </p>
-
           {/* New followers */}
           {data.newFollowers.length > 0 && (
             <>
@@ -181,7 +182,9 @@ export default function Activity() {
             </>
           )}
 
-          {/* Comments */}
+          {/* Comments (RouGee's; replies from other networks are listed above) */}
+          {(data.comments.length > 0 || !otherReplies) && (
+            <>
           <h2 className="px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">
             {t("activity.recentComments")}
           </h2>
@@ -197,6 +200,8 @@ export default function Activity() {
               ))}
             </div>
           )}
+            </>
+          )}
         </>
       )}
     </div>
@@ -206,17 +211,27 @@ export default function Activity() {
 function Stat({
   icon,
   label,
-  value,
+  total,
 }: {
   icon: React.ReactNode;
   label: string;
-  value: number;
+  total: Total;
 }) {
   return (
     <div className="card flex flex-col items-center gap-1 py-3">
       <span className="text-rouge-400">{icon}</span>
-      <span className="text-lg font-bold">{formatCount(value)}</span>
+      <span className={cn("text-lg font-bold", total.loading && "animate-pulse")}>
+        {total.parts.length ? formatCount(total.value) : total.loading ? "…" : "–"}
+      </span>
       <span className="text-xs text-ink-muted">{label}</span>
+      <span className="px-2 text-center text-[11px] leading-snug text-ink-muted">
+        {total.parts.map((p, i) => (
+          <span key={p.name}>
+            {i > 0 && " · "}
+            <span className="whitespace-nowrap">{`${p.name} ${formatCount(p.value)}`}</span>
+          </span>
+        ))}
+      </span>
     </div>
   );
 }

@@ -48,7 +48,8 @@ const BSKY_PAGES = 3; // up to 300 per list
 const DEDUPE_CAP = 300;
 const ROUGE_PAGE = 200;
 
-async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+/** Run `fn` over items, at most `n` at a time. */
+export async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let i = 0;
   await Promise.all(

@@ -274,6 +274,25 @@ export function useMirrorStats(postId: string, author: string | undefined) {
   });
 }
 
+/**
+ * Likes other people gave your notes on Nostr, or null without a Nostr key.
+ * Ones Rougee sent alongside a RougeChain like are skipped: RougeChain counts them.
+ */
+export async function fetchNostrLikesReceived(owner: string): Promise<number | null> {
+  // The key the notifications list watches, so the two agree.
+  const me = await getSigner(owner).then((x) => x.pubkey, () => null);
+  if (!me) return null;
+  const events = await getPool().querySync(NOSTR_RELAYS, { kinds: [7], "#p": [me], limit: 2000 }, { maxWait: 4000 });
+  const likes = new Set<string>();
+  for (const e of events) {
+    // The liked note and its author come last (NIP-25); others may be tagged too.
+    const last = (name: string) => e.tags.filter((t) => t[0] === name).at(-1)?.[1];
+    if (e.pubkey === me || last("p") !== me || e.content.trim() === "-" || isRougeeLike(e.tags)) continue;
+    likes.add(`${e.pubkey}:${last("e")}`); // one per person and note
+  }
+  return likes.size;
+}
+
 /** The post's Nostr copy (by the author's linked key), or null. */
 async function findMirrorNote(
   postId: string,

@@ -312,7 +312,7 @@ export function getProfileView(owner: string | null | undefined, actor: string) 
   return read<BskyProfileView>(owner, "app.bsky.actor.getProfile", { actor });
 }
 
-export type AuthorFilter = "posts_no_replies" | "posts_with_media" | "posts_with_video";
+export type AuthorFilter = "posts_with_replies" | "posts_no_replies" | "posts_with_media" | "posts_with_video";
 
 /** An account's own posts and reposts, newest first. */
 export function getAuthorFeed(

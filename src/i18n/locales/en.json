@@ -261,7 +261,6 @@
     "statLikes": "Likes",
     "statFollowers": "Followers",
     "statPosts": "Posts",
-    "likesNote": "Likes are shown as a total — RougeChain exposes counts, not identities, for likes.",
     "newFollowers": "New followers",
     "recentTips": "Recent tips",
     "recentComments": "Recent comments",
