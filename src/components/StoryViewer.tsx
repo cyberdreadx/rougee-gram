@@ -3,8 +3,8 @@ import { feedImageWidth } from "@/lib/media";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { X, Volume2, VolumeX, Send, Eye, Loader2, ArrowUpRight, PlusCircle } from "lucide-react";
-import { decodeBody, encodeStory, isVideoMime, type StoryEnvelope } from "@/lib/envelope";
+import { X, Volume2, VolumeX, Send, Eye, Loader2, ArrowUpRight, PlusCircle, Music2 } from "lucide-react";
+import { decodeBody, encodeStory, isVideoMime, STORY_MUSIC_SECONDS, type StoryEnvelope } from "@/lib/envelope";
 import { openStoryStudio } from "@/lib/storyStudioStore";
 import { markStoriesSeen, type StoryGroup } from "@/hooks/useStories";
 import { useProfile } from "@/hooks/useProfile";
@@ -26,6 +26,8 @@ import Avatar from "./Avatar";
 import MediaImage from "./MediaImage";
 import { bskyPostRoute } from "@/lib/bsky";
 import MediaVideo from "./MediaVideo";
+import StoryMusic from "./StoryMusic";
+import { useFeedMuted } from "@/lib/mute";
 import RichText from "./RichText";
 import TagStickers from "./TagStickers";
 import StoryOverlay, { StoryFrame, cleanStoryTexts } from "./StoryOverlay";
@@ -49,7 +51,8 @@ export default function StoryViewer({
   const [si, setSi] = useState(0);
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(true);
+  // The app-wide sound setting: unmuted once, stories play with sound too.
+  const [muted, setMuted] = useFeedMuted();
   const [reactions, setReactions] = useState<Record<string, string>>({});
   const [reply, setReply] = useState("");
   const [seenOpen, setSeenOpen] = useState(false);
@@ -66,6 +69,9 @@ export default function StoryViewer({
   const decoded = story ? decodeBody(story.body) : null;
   const data = decoded?.kind === "story" ? (decoded.data as StoryEnvelope) : null;
   const isVideo = isVideoMime(data?.mime);
+  // Music played alongside (`mx` = it's already in the video file).
+  const track = data?.audio?.url && !data.mx ? data.audio : null;
+  const stillMs = track ? STORY_MUSIC_SECONDS * 1000 : IMAGE_MS;
   const storyTags = (data?.tags ?? [])
     .map((h) => String(h).replace(/^@/, "").toLowerCase())
     .filter((h) => /^[a-z0-9_]{3,20}$/.test(h))
@@ -94,6 +100,10 @@ export default function StoryViewer({
         h: s.h,
         dur: s.dur,
         poster: s.poster,
+        audio: s.audio,
+        mx: s.mx,
+        start: s.start,
+        end: s.end,
         tags: authorHandle ? [`@${authorHandle}`] : undefined,
         tagPos: authorHandle && !isVideoMime(s.mime) ? [50, 82] : undefined,
       }),
@@ -151,6 +161,8 @@ export default function StoryViewer({
     );
   }
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  /** Trimmed story that already reached its end (so it only advances once). */
+  const trimDone = useRef<string | null>(null);
   const downAt = useRef(0);
   const downPos = useRef({ x: 0, y: 0 });
   const moved = useRef(false);
@@ -184,6 +196,7 @@ export default function StoryViewer({
   // Reset progress + mark seen on each segment.
   useEffect(() => {
     setProgress(0);
+    trimDone.current = null;
     if (story) markStoriesSeen([story.id]);
   }, [gi, si, story]);
 
@@ -206,9 +219,9 @@ export default function StoryViewer({
   useEffect(() => {
     if (isVideo || paused || !story) return;
     let raf = 0;
-    const start = performance.now() - progress * IMAGE_MS;
+    const start = performance.now() - progress * stillMs;
     const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / IMAGE_MS);
+      const p = Math.min(1, (now - start) / stillMs);
       setProgress(p);
       if (p >= 1) {
         next();
@@ -332,10 +345,28 @@ export default function StoryViewer({
               {profile ? displayName(profile) : ""}
             </div>
             <div className="text-xs text-white/70">{timeAgo(story.created_at)}</div>
+            {data.audio && (
+              <button
+                onClick={() => {
+                  if (!data.audio?.id) return;
+                  navigate(`/sound/${encodeURIComponent(data.audio.id)}`);
+                  onClose();
+                }}
+                className="mt-0.5 flex max-w-full items-center gap-1 text-xs text-white/90"
+                aria-label={t("sound.openSound")}
+                data-testid="story-music"
+              >
+                <Music2 className="h-3 w-3 shrink-0" />
+                <span className="truncate">
+                  {data.audio.title || t("reelPreview.music")}
+                  {data.audio.artist ? ` · ${data.audio.artist}` : ""}
+                </span>
+              </button>
+            )}
           </div>
-          {isVideo && (
+          {(isVideo || track) && (
             <button
-              onClick={() => setMuted((m) => !m)}
+              onClick={() => setMuted(!muted)}
               className="rounded-full bg-black/40 p-2"
               aria-label={muted ? t("stories.unmute") : t("stories.mute")}
             >
@@ -364,6 +395,16 @@ export default function StoryViewer({
             setPaused(false);
           }}
         >
+          {track && (
+            <StoryMusic
+              key={story.id}
+              sound={track}
+              muted={muted}
+              paused={paused}
+              videoRef={isVideo ? videoRef : undefined}
+              clipStart={data.start}
+            />
+          )}
           <EditedFrame data={data} onTag={openTag}>
           {data.cid ? (
             isVideo ? (
@@ -374,11 +415,22 @@ export default function StoryViewer({
                 poster={data.poster}
                 className="max-h-full w-full object-contain"
                 autoPlay
-                muted={muted}
+                muted={muted || !!track}
+                clipStart={data.start}
                 controls={false}
                 playsInline
                 onEnded={next}
-                onTimeUpdate={(ct, dur) => dur && setProgress(Math.min(1, ct / dur))}
+                onTimeUpdate={(ct, dur) => {
+                  // A trimmed reel ends where its trim does.
+                  const from = data.start ?? 0;
+                  const to = data.end ?? dur;
+                  if (!to || trimDone.current === story.id) return;
+                  setProgress(Math.min(1, Math.max(0, ct - from) / Math.max(0.1, to - from)));
+                  if (data.end != null && ct >= data.end) {
+                    trimDone.current = story.id;
+                    next();
+                  }
+                }}
               />
             ) : (
               placedTags ? (

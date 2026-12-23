@@ -11,12 +11,14 @@ export default function StoryStudioHost() {
   if (!req) return null;
   const b = req.base;
   const source = b.cid
-    ? { kind: isVideoMime(b.mime) ? ("video" as const) : ("image" as const), refUri: b.cid, poster: b.poster, label: req.label }
+    ? { kind: isVideoMime(b.mime) ? ("video" as const) : ("image" as const), refUri: b.cid, poster: b.poster, label: req.label, start: b.start, end: b.end, dur: b.dur }
     : { kind: "text" as const, txt: b.txt, label: req.label };
   return (
     <StoryStudio
       key={JSON.stringify(b).slice(0, 200)}
       source={source}
+      music={b.audio}
+      musicInVideo={!!b.mx}
       onClose={closeStoryStudio}
       onShare={(e) => {
         const tags = [...new Set([...(b.tags ?? []), ...e.mentions.map((h) => `@${h}`)])];
@@ -25,6 +27,7 @@ export default function StoryStudioHost() {
           txts: e.txts.length ? e.txts : undefined,
           flt: e.flt,
           fx: e.fx,
+          audio: b.audio ?? e.audio,
           tags: tags.length ? tags : undefined,
           // Typed @mentions replace positioned stickers.
           tagPos: e.txts.length ? undefined : b.tagPos,

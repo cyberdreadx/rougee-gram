@@ -633,6 +633,7 @@ export default function CreatePostDialog({
       txts: e.txts.length ? e.txts : undefined,
       flt: e.flt,
       fx: e.fx,
+      audio: e.audio,
       ...(tags.length ? { tags: tags.map((h) => `@${h}`) } : {}),
     };
   }
@@ -1453,7 +1454,7 @@ export default function CreatePostDialog({
 
       {isStory && file && (kind === "image" || kind === "video") && previewUrl && (
         <StoryStudio
-          source={{ kind, url: previewUrl }}
+          source={{ kind, url: previewUrl, dur: vinfo?.duration }}
           ready={!processing}
           busyLabel={stage}
           onClose={() => !busy && reset()}

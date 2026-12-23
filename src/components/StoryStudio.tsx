@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Loader2, Sparkles, Trash2, Type, Wand2, X } from "lucide-react";
-import type { StoryText } from "@/lib/envelope";
+import { Check, Loader2, Music2, Sparkles, Trash2, Type, Wand2, X } from "lucide-react";
+import { STORY_MUSIC_SECONDS, type SoundRef, type StoryText } from "@/lib/envelope";
+import type { Sound } from "@/hooks/useSounds";
 import { STORY_LOOKS, storyLookById } from "@/lib/storyLooks";
 import { cn } from "@/lib/utils";
 import { feedImageWidth } from "@/lib/media";
 import MediaImage from "./MediaImage";
 import MediaVideo from "./MediaVideo";
+import { MusicAlignBar } from "./ReelMusicPreview";
+import SoundPicker from "./SoundPicker";
 import StoryOverlay, { STORY_TEXT_COLORS, STORY_TEXT_STYLES, StoryFrame, storyTextClass, storyTextStyle } from "./StoryOverlay";
 import { STORY_EFFECTS } from "./StoryEffect";
 
@@ -22,19 +25,25 @@ export interface StudioSource {
   txt?: string;
   /** Small label under the top bar, e.g. "Sharing @alice's post". */
   label?: string;
+  /** Video: the shared part (seconds) and the length. */
+  start?: number;
+  end?: number;
+  dur?: number;
 }
 
 export interface StoryEdits {
   txts: StoryText[];
   flt?: string;
   fx?: string;
+  /** Music picked here. */
+  audio?: SoundRef;
   /** @handles mentioned in the texts (for the mentions/notify worker). */
   mentions: string[];
 }
 
 const MAX_TEXTS = 8;
 const MAX_CHARS = 220;
-type Tool = null | "filters" | "effects";
+type Tool = null | "filters" | "effects" | "music";
 
 /** @handles in the texts, deduped, without the @. */
 export function mentionsIn(txts: StoryText[]): string[] {
@@ -54,6 +63,8 @@ export default function StoryStudio({
   onShare,
   busyLabel,
   ready = true,
+  music,
+  musicInVideo,
 }: {
   source: StudioSource;
   onClose: () => void;
@@ -62,6 +73,10 @@ export default function StoryStudio({
   busyLabel?: string;
   /** False while the media is still being prepared (e.g. video processing). */
   ready?: boolean;
+  /** Music the shared post already has: it's kept, and no other can be added. */
+  music?: SoundRef;
+  /** …and it's already part of the video file. */
+  musicInVideo?: boolean;
 }) {
   const [txts, setTxts] = useState<StoryText[]>([]);
   const [flt, setFlt] = useState("none");
@@ -69,6 +84,10 @@ export default function StoryStudio({
   const [tool, setTool] = useState<Tool>(null);
   const [editing, setEditing] = useState<null | { index: number; draft: StoryText }>(null);
   const [dragging, setDragging] = useState<null | { index: number; overTrash: boolean }>(null);
+  const [sound, setSound] = useState<Sound | null>(null);
+  const [soundStart, setSoundStart] = useState(0);
+  const [picking, setPicking] = useState(false);
+  const [audioDur, setAudioDur] = useState(0);
   const [busy, setBusy] = useState(false);
   const [lookToast, setLookToast] = useState<string | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -77,13 +96,13 @@ export default function StoryStudio({
   // Escape closes the text editor, then the studio.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || picking) return;
       if (editing) setEditing(null);
       else if (!busy) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, busy, onClose]);
+  }, [editing, busy, picking, onClose]);
 
   // Briefly show the filter name after a swipe.
   useEffect(() => {
@@ -164,12 +183,19 @@ export default function StoryStudio({
         txts,
         flt: flt !== "none" ? flt : undefined,
         fx: fx !== "none" ? fx : undefined,
+        audio: sound ? { id: sound.id, url: sound.audioUrl, title: sound.title, artist: sound.artist, start: soundStart || undefined } : undefined,
         mentions: mentionsIn(txts),
       });
     } finally {
       setBusy(false);
     }
   };
+
+  // How much of the song the story plays.
+  const videoSeconds = (source.end ?? source.dur ?? 0) - (source.start ?? 0);
+  const musicSeconds = source.kind === "video" && videoSeconds > 0 ? videoSeconds : STORY_MUSIC_SECONDS;
+  const shownMusic = music ?? sound;
+  const playing = music && !musicInVideo ? { url: music.url, start: music.start ?? 0 } : sound ? { url: sound.audioUrl, start: soundStart } : null;
 
   const filterCss = look?.filter;
   const media = useMemo(() => {
@@ -185,7 +211,7 @@ export default function StoryStudio({
       return source.url ? (
         <video src={source.url} className="h-full w-full object-contain" autoPlay muted loop playsInline />
       ) : (
-        <MediaVideo refUri={source.refUri!} poster={source.poster} className="h-full w-full object-contain" autoPlay muted loop playsInline controls={false} />
+        <MediaVideo refUri={source.refUri!} poster={source.poster} className="h-full w-full object-contain" autoPlay muted loop playsInline controls={false} clipStart={source.start} clipEnd={source.end} />
       );
     return source.url ? (
       <img src={source.url} alt="" className="h-full w-full object-contain" />
@@ -258,12 +284,30 @@ export default function StoryStudio({
                 <button onClick={onClose} disabled={busy} className="rounded-full bg-black/45 p-2 backdrop-blur" aria-label="Close">
                   <X className="h-5 w-5" />
                 </button>
-                {source.label && <div className="mt-2 max-w-[60vw] truncate rounded-full bg-black/45 px-2.5 py-1 text-xs backdrop-blur">{source.label}</div>}
+                {source.label && <div className="mt-2 w-fit max-w-[60vw] truncate rounded-full bg-black/45 px-2.5 py-1 text-xs backdrop-blur">{source.label}</div>}
+                {shownMusic && (
+                  <div className="mt-2 flex w-fit max-w-[60vw] items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs backdrop-blur" data-testid="studio-music">
+                    <Music2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      {shownMusic.title || "Music"}
+                      {shownMusic.artist ? ` · ${shownMusic.artist}` : ""}
+                    </span>
+                  </div>
+                )}
               </div>
               <div className="flex flex-col items-end gap-2.5">
                 <ToolButton label="Text" onClick={newText} disabled={txts.length >= MAX_TEXTS}>
                   <Type className="h-5 w-5" />
                 </ToolButton>
+                {!music && (
+                  <ToolButton
+                    label="Music"
+                    active={tool === "music"}
+                    onClick={() => (sound ? setTool((t) => (t === "music" ? null : "music")) : setPicking(true))}
+                  >
+                    <Music2 className="h-5 w-5" />
+                  </ToolButton>
+                )}
                 <ToolButton label="Filters" active={tool === "filters"} onClick={() => setTool((t) => (t === "filters" ? null : "filters"))}>
                   <Wand2 className="h-5 w-5" />
                 </ToolButton>
@@ -277,7 +321,36 @@ export default function StoryStudio({
       </div>
 
       {/* bottom: tool strip + share */}
-      <div className="shrink-0 px-3 pb-[calc(var(--safe-bottom)+0.75rem)] pt-2">
+      <div className="relative shrink-0 px-3 pb-[calc(var(--safe-bottom)+0.75rem)] pt-2">
+        {tool === "music" && sound && (
+          // Over the picture, so the frame keeps its size.
+          <div className="absolute inset-x-3 bottom-full rounded-2xl bg-black/80 p-2 backdrop-blur" data-testid="studio-music-bar">
+            <MusicAlignBar
+              audioDur={audioDur}
+              clipDur={Math.min(musicSeconds, audioDur || musicSeconds)}
+              soundStart={soundStart}
+              onChangeStart={setSoundStart}
+              title={sound.title}
+              artist={sound.artist}
+              peaks={sound.waveform}
+            />
+            <div className="mt-2 flex items-center gap-2 px-1 pb-1 text-xs">
+              <button onClick={() => setPicking(true)} className="rounded-full bg-white/10 px-3 py-1.5 font-semibold">
+                Change
+              </button>
+              <button
+                onClick={() => {
+                  setSound(null);
+                  setTool(null);
+                }}
+                className="rounded-full bg-white/10 px-3 py-1.5 font-semibold"
+              >
+                Remove
+              </button>
+              {source.kind === "video" && <span className="text-white/60">Plays instead of the video's sound</span>}
+            </div>
+          </div>
+        )}
         {tool === "filters" && (
           <Strip>
             {STORY_LOOKS.map((l) => (
@@ -315,6 +388,22 @@ export default function StoryStudio({
         </div>
       </div>
 
+      {playing && (
+        <StudioMusic key={playing.url} url={playing.url} start={playing.start} seconds={musicSeconds} paused={picking} onDuration={setAudioDur} />
+      )}
+      {picking && (
+        <SoundPicker
+          layer="z-[90]"
+          selectedId={sound?.id}
+          onSelect={(s) => {
+            setSound(s);
+            setSoundStart(s?.previewStart ?? 0);
+            setAudioDur(s?.duration ?? 0);
+            setTool(s ? "music" : null);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
       {editing && (
         <TextEditor
           draft={editing.draft}
@@ -324,6 +413,33 @@ export default function StoryStudio({
       )}
     </div>,
     document.body,
+  );
+}
+
+/** Plays the story's part of the song on a loop while you edit. */
+function StudioMusic({ url, start, seconds, paused, onDuration }: { url: string; start: number; seconds: number; paused: boolean; onDuration: (s: number) => void }) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const cue = () => {
+    const a = ref.current;
+    if (a && a.readyState >= 1) a.currentTime = start;
+  };
+  useEffect(cue, [start]);
+  useEffect(() => {
+    if (paused) ref.current?.pause();
+    else ref.current?.play().catch(() => {});
+  }, [paused]);
+  return (
+    <audio
+      ref={ref}
+      src={url}
+      loop
+      preload="auto"
+      onLoadedMetadata={(e) => {
+        onDuration(e.currentTarget.duration || 0);
+        cue();
+      }}
+      onTimeUpdate={(e) => e.currentTarget.currentTime >= start + seconds && cue()}
+    />
   );
 }
 
