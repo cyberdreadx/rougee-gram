@@ -6,6 +6,7 @@ import { decodeBody } from "@/lib/envelope";
 import MediaImage from "./MediaImage";
 import { cn } from "@/lib/utils";
 import { useContentFilter } from "@/hooks/useModeration";
+import { MatureTile, useMature } from "@/hooks/useMature";
 
 interface Cell {
   post: SocialPost;
@@ -139,18 +140,7 @@ export default function PhotoGrid({
             }}
             className="group relative mb-0.5 block w-full break-inside-avoid animate-fade-in-up overflow-hidden rounded-sm bg-ink-soft sm:mb-1"
           >
-            {thumbRef ? (
-              <MediaImage
-                refUri={thumbRef}
-                alt=""
-                width={400}
-                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-ink-soft">
-                <Film className="h-6 w-6 text-ink-muted" />
-              </div>
-            )}
+            <CellImage post={post} thumbRef={thumbRef} />
             {(isVideo || isCarousel) && (
               <span className="pointer-events-none absolute right-1.5 top-1.5 text-white drop-shadow">
                 {isCarousel ? (
@@ -178,6 +168,23 @@ export default function PhotoGrid({
           </Link>
         );
       })}
+    </div>
+  );
+}
+
+function CellImage({ post, thumbRef }: { post: SocialPost; thumbRef: string }) {
+  const { blurred } = useMature(post);
+  if (blurred) return <MatureTile />;
+  return thumbRef ? (
+    <MediaImage
+      refUri={thumbRef}
+      alt=""
+      width={400}
+      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+    />
+  ) : (
+    <div className="flex h-full w-full items-center justify-center bg-ink-soft">
+      <Film className="h-6 w-6 text-ink-muted" />
     </div>
   );
 }

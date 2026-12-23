@@ -6,6 +6,7 @@ import { useAuth } from "@/store/auth";
 import { usePost } from "@/hooks/useSocial";
 import { useNostrPost } from "@/hooks/useNostrFeed";
 import { useProfile } from "@/hooks/useProfile";
+import { useMature } from "@/hooks/useMature";
 import { toBskyReel } from "@/hooks/useBskyReels";
 import * as bsky from "@/lib/bsky";
 import { decodeBody } from "@/lib/envelope";
@@ -28,6 +29,7 @@ function RougeCard({ id, route }: { id: string; route: string }) {
   const { data, isLoading } = usePost(id);
   const post = data?.post;
   const { data: author } = useProfile(post?.author_pubkey);
+  const { blurred } = useMature(post);
   if (!post) return <Card route={route} loading={isLoading} />;
   const d = decodeBody(post.body);
   const thumb = d.kind === "video" ? d.data.poster : d.kind === "photo" ? d.data.cid : d.kind === "carousel" ? d.data.items[0]?.cid : undefined;
@@ -36,9 +38,9 @@ function RougeCard({ id, route }: { id: string; route: string }) {
   return (
     <Card
       route={route}
-      thumb={thumb && !isGatedRef(thumb) ? thumb : undefined}
+      thumb={thumb && !blurred && !isGatedRef(thumb) ? thumb : undefined}
       name={author ? displayName(author) : undefined}
-      text={text}
+      text={blurred ? "Mature content (18+)" : text}
       video={d.kind === "video"}
       reel={d.kind === "video" && !locked ? { type: "rouge", post, sponsored: false } : undefined}
     />

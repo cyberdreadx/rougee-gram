@@ -35,6 +35,7 @@ import MediaVideo from "@/components/MediaVideo";
 import VideoScrubber, { useScrubReveal } from "@/components/VideoScrubber";
 import UserLink from "@/components/UserLink";
 import SaveButton from "@/components/SaveButton";
+import { MatureCover, useMature } from "@/hooks/useMature";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ViewCount from "@/components/ViewCount";
@@ -238,7 +239,7 @@ export async function warmFirstReel(client: QueryClient): Promise<void> {
   } else {
     const post = head?.post ?? client.getQueryData<SocialPost[]>(qk.timeline)?.find(isReel);
     const d = post ? decodeBody(post.body) : null;
-    if (d?.kind === "video") {
+    if (d?.kind === "video" && !d.data.m18) {
       ref = d.data.cid;
       poster = d.data.poster;
     }
@@ -476,7 +477,8 @@ export function ReelItem({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   usePauseForStudio(videoRef);
-  useTrackView(videoRef, post.id);
+  const { blurred, reveal } = useMature(post);
+  useTrackView(videoRef, blurred ? undefined : post.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
   const [burst, setBurst] = useState(false);
@@ -525,7 +527,7 @@ export function ReelItem({
   useTrackSync({
     videoRef,
     audioRef: audioElRef,
-    enabled: !!soundUrl,
+    enabled: !!soundUrl && !blurred,
     soundStart,
     clipStart: trimStart,
   });
@@ -555,7 +557,7 @@ export function ReelItem({
     io.observe(el);
     return () => io.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [blurred]);
 
   // Gestures (TikTok/Reels-style): single tap = show the scrub bar (drag it to
   // seek), double tap = like, press-and-hold = pause in place, release = resume.
@@ -594,6 +596,9 @@ export function ReelItem({
           <Rocket className="h-3 w-3" /> {t("ads.sponsored")}
         </span>
       )}
+      {blurred ? (
+        <MatureCover onReveal={reveal} className="relative z-[5] bg-transparent py-12" />
+      ) : (
       <MediaVideo
         onRef={onVideoRef}
         refUri={reel.cid}
@@ -609,10 +614,11 @@ export function ReelItem({
         clipStart={reel.start}
         clipEnd={reel.end}
       />
+      )}
 
       {/* Attached track — mixed over the muted video, looped from its start.
           Omitted when the track is baked into the file (muxed). */}
-      {sound && !muxed && (
+      {sound && !muxed && !blurred && (
         <audio
           ref={audioElRef}
           src={sound.url}

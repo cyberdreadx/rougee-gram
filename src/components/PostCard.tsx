@@ -21,10 +21,11 @@ import {
   PinOff,
   Flag,
   Ban,
+  ShieldAlert,
 } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { decodeBody, isVideoMime, postOptions, postCta, isMediaBody, type PostOptions, type RepostEnvelope, type SoundRef } from "@/lib/envelope";
-import { useProfile, usePinPost, useExploreVisibility } from "@/hooks/useProfile";
+import { useProfile, usePinPost, useMatureMarks, useExploreVisibility } from "@/hooks/useProfile";
 import {
   usePost,
   usePostStats,
@@ -55,6 +56,7 @@ import MediaImage from "./MediaImage";
 import Carousel from "./Carousel";
 import { VerifiedName } from "./UserLink";
 import SaveButton from "./SaveButton";
+import { MatureCover, useMature } from "@/hooks/useMature";
 import { SendToItem } from "./SendTo";
 import TipButton from "./TipButton";
 import { useTrackArtist } from "@/hooks/useSounds";
@@ -115,6 +117,7 @@ export default function PostCard({
   );
   const like = useToggleLike(post.id, post.author_pubkey);
   const navigate = useNavigate();
+  const { blurred, reveal } = useMature(post);
 
   // photo / video / carousel render as media cards; plain text as text.
   // profile-metadata, story, and note posts are never shown as feed cards.
@@ -262,9 +265,11 @@ export default function PostCard({
         liked={liked}
         onLike={triggerLike}
         // FeedVideo has its own tap gestures (open, double-tap like, hold to pause).
-        plain={isVideo}
+        plain={isVideo || blurred}
       >
-        {isCarousel ? (
+        {blurred ? (
+          <MatureCover onReveal={reveal} className="h-full" />
+        ) : isCarousel ? (
           <Carousel items={carouselItems!} />
         ) : isVideo ? (
           <FeedVideo
@@ -304,7 +309,7 @@ export default function PostCard({
             width={feedImageWidth()}
           />
         )}
-        {photoSound && <PhotoMusic sound={photoSound} />}
+        {!blurred && photoSound && <PhotoMusic sound={photoSound} />}
         {isReel && (
           <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white backdrop-blur">
             <Film className="h-3 w-3" /> Reel
@@ -484,6 +489,7 @@ function TextPostCard({
     />
   );
   const like = useToggleLike(post.id, post.author_pubkey);
+  const { blurred, reveal } = useMature(post);
   const [expanded, setExpanded] = useState(false);
   const liked = stats?.liked ?? false;
 
@@ -524,6 +530,10 @@ function TextPostCard({
         <PostMenu post={post} />
       </header>
 
+      {blurred ? (
+        <MatureCover onReveal={reveal} className="mt-3 rounded-xl py-8" />
+      ) : (
+      <>
       <DoubleTapLike
         className="mt-2 cursor-pointer"
         liked={liked}
@@ -564,6 +574,8 @@ function TextPostCard({
         </p>
       </DoubleTapLike>
       <TranslateText text={post.body} className="mt-1" />
+      </>
+      )}
 
       {/* actions */}
       <div className="flex items-center gap-4 pt-3">
@@ -914,6 +926,21 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
     const d = decodeBody(post.body);
     return (d.kind === "photo" || d.kind === "video" || d.kind === "carousel") && !!(d.data as PostOptions).nx;
   })();
+  const matureMarks = useMatureMarks();
+  const { mature } = useMature(post);
+  const markedMature = matureMarks.isMarked(post.id);
+  // Already mature some other way (posted so, by a moderator, by its caption):
+  // nothing to add or take back here.
+  const canMark = isMine && (markedMature || !mature);
+  const toggleMature = async () => {
+    setOpen(false);
+    try {
+      await matureMarks.set(post.id, !markedMature);
+      toast(markedMature ? "No longer marked mature" : "Marked as mature (18+)", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't mark this post", "error");
+    }
+  };
   const exploreHidden = explore.isHidden(post.id);
   const toggleExplore = async () => {
     setOpen(false);
@@ -934,7 +961,7 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
   // "Add to your story" opens the story editor (text, filters, effects).
   const share = () => {
     setOpen(false);
-    if (!openStoryStudio(storyBodyFromPost(post), reel ? "Sharing a reel" : "Sharing a post")) toast("This post can't be added to a story.", "error");
+    if (!openStoryStudio(storyBodyFromPost(post, mature), reel ? "Sharing a reel" : "Sharing a post")) toast("This post can't be added to a story.", "error");
   };
 
   return (
@@ -1003,6 +1030,15 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
                     <EyeOff className="h-4 w-4" /> Hide from Explore
                   </>
                 )}
+              </button>
+            )}
+            {canMark && (
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5 disabled:opacity-50"
+                disabled={matureMarks.busy || !matureMarks.loaded}
+                onClick={() => void toggleMature()}
+              >
+                <ShieldAlert className="h-4 w-4 text-rouge-400" /> {markedMature ? "Remove mature mark" : "Mark as mature (18+)"}
               </button>
             )}
             {isMine && promoteEnabled() && (

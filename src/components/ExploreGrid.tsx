@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { Play, Film, Copy, Rocket } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { toMediaCells, cellAspect } from "./PhotoGrid";
+import { MatureTile, useMature } from "@/hooks/useMature";
 import MediaImage from "./MediaImage";
 import MediaVideo from "./MediaVideo";
 import { useSponsoredPosts } from "@/hooks/usePromote";
@@ -86,6 +87,7 @@ function Grid({ cells, showSponsored }: { cells: Cell[]; showSponsored?: boolean
 function GridTile({ cell, sponsored, i }: { cell: Cell; sponsored: boolean; i: number }) {
   const { t } = useTranslation();
   const { post, thumbRef, videoRef, isVideo, isReel, isCarousel } = cell;
+  const { blurred } = useMature(post);
   const { publicKey } = useAuth();
   const { toast } = useToast();
   const ref = useRef<HTMLAnchorElement | null>(null);
@@ -118,7 +120,9 @@ function GridTile({ cell, sponsored, i }: { cell: Cell; sponsored: boolean; i: n
       style={{ animationDelay: `${Math.min(i, 11) * 28}ms`, aspectRatio: `${cellAspect(cell)}` }}
       className="group relative mb-0.5 block w-full break-inside-avoid animate-fade-in-up overflow-hidden rounded-sm bg-ink-soft sm:mb-1"
     >
-      {isVideo && videoRef ? (
+      {blurred ? (
+        <MatureTile />
+      ) : isVideo && videoRef ? (
         <MediaVideo
           refUri={videoRef}
           poster={thumbRef || undefined}

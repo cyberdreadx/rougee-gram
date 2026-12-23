@@ -18,6 +18,8 @@
 export const POST_BODY_LIMIT = 4000;
 /** Most individually-hidden-from-Explore posts kept in a profile (size budget). */
 export const EXPLORE_HIDDEN_MAX = 25;
+/** Max posts one account can mark mature after posting them. */
+export const MATURE_MAX = 25;
 export const CAPTION_LIMIT = 2200;
 export const BIO_LIMIT = 300;
 export const NAME_LIMIT = 40;
@@ -48,6 +50,8 @@ export interface PostOptions {
   g?: boolean;
   /** Kept out of Explore (still on the profile, Home and Reels). */
   nx?: boolean;
+  /** Mature (18+): blurred until tapped. */
+  m18?: boolean;
   /** Tagged people, as "@handle" strings (the @ lets the mentions Worker
    *  verify the tag against the raw on-chain body, so tagged users are
    *  notified just like caption @mentions). */
@@ -177,6 +181,8 @@ export interface CarouselEnvelope extends PostOptions {
 export const CAROUSEL_MAX = 10;
 
 export interface StoryEnvelope {
+  /** Mature (18+): blurred until tapped. */
+  m18?: boolean;
   v: 1;
   t: "story";
   /** Media reference URI (image or video): ipfs://… / local://… / https://…
@@ -281,6 +287,8 @@ export interface ProfileEnvelope {
   nx?: boolean;
   /** Individual post ids kept out of Explore (newest first). */
   hx?: string[];
+  /** Posts marked mature (18+) after posting (newest first). */
+  mt?: string[];
 }
 
 /** Max posts a user can pin to their profile (Instagram-style). */
@@ -572,6 +580,10 @@ export function encodeProfile(env: Omit<ProfileEnvelope, "v" | "t">): string {
     ? [...new Set(full.hx.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, EXPLORE_HIDDEN_MAX)
     : [];
   full.hx = hx.length ? hx : undefined;
+  const mt = Array.isArray(full.mt)
+    ? [...new Set(full.mt.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, MATURE_MAX)
+    : [];
+  full.mt = mt.length ? mt : undefined;
   full.np = typeof full.np === "string" && /^[0-9a-f]{64}$/.test(full.np) ? full.np : undefined;
   full.nk = typeof full.nk === "string" && full.nk.length <= 2600 ? full.nk : undefined;
   // Cover framing: keep only a meaningful, in-range, non-default (≠50) value.

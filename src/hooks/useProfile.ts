@@ -3,7 +3,7 @@ import { sealNostrKey } from "@/lib/nostrVault";
 import { getSigner } from "@/lib/nostrAuth";
 import { getProfile, invalidateProfile, savedProfile, type Profile } from "@/lib/profile";
 import { useAuth } from "@/store/auth";
-import { encodeProfile, EXPLORE_HIDDEN_MAX, PINNED_MAX, POST_BODY_LIMIT, type ProfileLink } from "@/lib/envelope";
+import { encodeProfile, EXPLORE_HIDDEN_MAX, MATURE_MAX, PINNED_MAX, POST_BODY_LIMIT, type ProfileLink } from "@/lib/envelope";
 import { invalidateFeeds } from "./useSocial";
 import { mirrorProfileToNostr, getMirrorPref } from "@/lib/nostrMirror";
 import { syncBskyProfile } from "@/lib/bskyAuto";
@@ -48,6 +48,8 @@ export interface ProfileUpdate {
   noExplore?: boolean;
   /** Post ids kept out of Explore. Omitted = keep the current list. */
   exploreHidden?: string[];
+  /** Posts marked mature. Omitted = keep the current list. */
+  matureIds?: string[];
 }
 
 /** Publishes a `profile`-type post that becomes the user's current profile. */
@@ -70,12 +72,13 @@ export function useUpdateProfile() {
       // Explore visibility rides along every profile edit: keep the current
       // values unless this update changes them.
       const cur =
-        update.noExplore === undefined || update.exploreHidden === undefined
+        update.noExplore === undefined || update.exploreHidden === undefined || update.matureIds === undefined
           ? (client.getQueryData<Profile>(["profile", publicKey]) ?? (await getProfile(publicKey).catch(() => undefined)))
           : undefined;
       const fields = {
         nx: update.noExplore ?? cur?.noExplore ?? false,
         hx: (update.exploreHidden ?? cur?.exploreHidden ?? []).slice(0, EXPLORE_HIDDEN_MAX),
+        mt: update.matureIds ?? cur?.matureIds ?? [],
         np,
         nk,
         name: update.name.trim() || undefined,
@@ -95,6 +98,9 @@ export function useUpdateProfile() {
         fields.hx = fields.hx.slice(0, -1);
         body = encodeProfile(fields);
       }
+      // Mature marks are never dropped silently: refuse one that won't fit.
+      if (update.matureIds?.length && body.length > POST_BODY_LIMIT)
+        throw new Error("Your profile is full, so this mark can't be saved. Delete the post and share it again as mature.");
       if (body.length > POST_BODY_LIMIT && fields.nk) body = encodeProfile({ ...fields, nk: undefined });
       const res = await write.createPost({ wallet, publicKey, isExtensionWallet }, body);
       if (!res.success) throw new Error(res.error || "Failed to save profile");
@@ -169,6 +175,36 @@ export function usePinPost() {
  * Explore visibility for your own posts: hide everything (account switch) or
  * individual posts. Stored in the profile, so every viewer's app respects it.
  */
+/** Mark your own posts mature (18+) after posting, stored in your profile. */
+export function useMatureMarks() {
+  const me = useMyProfile();
+  const update = useUpdateProfile();
+  const ids = me?.matureIds ?? [];
+  return {
+    loaded: !!me,
+    busy: update.isPending,
+    isMarked: (postId: string) => ids.includes(postId),
+    set: async (postId: string, on: boolean) => {
+      if (!me) throw new Error("Your profile isn't loaded yet. Try again in a moment.");
+      if (on && ids.length >= MATURE_MAX)
+        throw new Error(`You can mark up to ${MATURE_MAX} older posts. Delete this one and share it again as mature.`);
+      const rest = ids.filter((id) => id !== postId);
+      await update.mutateAsync({
+        name: me.name,
+        bio: me.bio,
+        avatarRef: me.avatarRef,
+        bannerRef: me.bannerRef,
+        bannerPos: me.bannerPos,
+        links: me.links,
+        vfy: me.vfy,
+        pins: me.pins,
+        subPrice: me.subPrice,
+        matureIds: on ? [postId, ...rest] : rest,
+      });
+    },
+  };
+}
+
 export function useExploreVisibility() {
   const me = useMyProfile();
   const update = useUpdateProfile();

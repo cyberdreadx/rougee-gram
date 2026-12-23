@@ -8,6 +8,7 @@ import { rc } from "@/lib/rouge";
 import { getConfig } from "@/lib/config";
 import { decodeBody, isAdPost } from "@/lib/envelope";
 import { isGatedRef } from "@/lib/subs";
+import { captionLooksMature, postedMature } from "@/hooks/useMature";
 import FeedList from "./FeedList";
 import Logo from "./Logo";
 import Modal from "./Modal";
@@ -18,7 +19,7 @@ import Modal from "./Modal";
 const UNSAFE = /\b(porn|xxx|nsfw|nude|nudes|onlyfans|fuck|shit|cunt|nigg|fag|rape|cum)\b/i;
 
 function safeForPeek(p: SocialPost, trusted: boolean): boolean {
-  if (p.reply_to_id || isAdPost(p)) return false;
+  if (p.reply_to_id || isAdPost(p) || postedMature(p) || captionLooksMature(p)) return false;
   const d = decodeBody(p.body);
   const data = ("data" in d ? d.data : { text: d.kind === "text" ? d.text : "" }) as
     | { cid?: string; cap?: string; items?: { cid?: string }[]; text?: string }
