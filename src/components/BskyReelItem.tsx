@@ -59,7 +59,8 @@ export function useBskyStats(reel: BskyReel) {
 export function ConnectBskyPrompt({ onClose, what }: { onClose: () => void; what: string }) {
   const navigate = useNavigate();
   return (
-    <Modal onClose={onClose} title="Connect Bluesky">
+    // Above the comments sheet, which can ask for this too.
+    <Modal onClose={onClose} title="Connect Bluesky" layer="z-[80]">
       <div className="space-y-3 text-sm">
         <p className="text-ink-muted">
           Connect your Bluesky account to {what} — likes, comments, reposts and follows go straight to Bluesky.
@@ -471,7 +472,7 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
         <CommentsSheet onClose={() => setComments(false)}>
           <BskyThreadPanel
             post={ref}
-            onNeedConnect={() => setConnect("comment on Bluesky posts")}
+            onNeedConnect={(what) => setConnect(what ?? "comment on Bluesky posts")}
             onReplied={() => patch({ replies: (stats?.replies ?? 0) + 1 })}
           />
         </CommentsSheet>
