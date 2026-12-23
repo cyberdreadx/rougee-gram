@@ -51,6 +51,6 @@ export const useSendingComment = (parentId: string | undefined): string | undefi
 /** Scroll to your comment when you send it. Rows carry `data-comment={id}`. */
 export function useScrollToSent(list: RefObject<HTMLElement | null>, sentId: string | undefined) {
   useEffect(() => {
-    if (sentId) list.current?.querySelector(`[data-comment="${sentId}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (sentId) list.current?.querySelector(`[data-comment="${sentId}"]`)?.scrollIntoView({ block: "center" });
   }, [list, sentId]);
 }

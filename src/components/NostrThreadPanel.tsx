@@ -1,8 +1,10 @@
+import { ShowOnScroll } from "@/components/ShowOnScroll";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { useScrollToSent } from "@/hooks/useFreshComments";
+import { useCommentOrder, useNostrLikeCounts } from "@/hooks/useCommentOrder";
 import { useNoteThread } from "@/hooks/useNostrFeed";
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
@@ -50,8 +52,20 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
       ...mine
         .filter((m) => !m.realId || !real.has(m.realId))
         .map((m) => ({ ...m, pubkey: "", images: m.images ?? [] })),
-    ].sort((a, b) => a.created_at - b.created_at);
+    ];
   }, [replies, profiles, mine]);
+  const likes = useNostrLikeCounts(replies.map((r) => r.id));
+  const { ordered } = useCommentOrder(
+    rows,
+    (r) => ({
+      id: r.id,
+      at: r.created_at * 1000,
+      likes: likes.get(r.id) ?? 0,
+      known: likes.has(r.id),
+      mine: mine.some((m) => m.id === r.id || m.realId === r.id),
+    }),
+    2500,
+  );
 
   async function send() {
     const body = text.trim();
@@ -93,7 +107,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
           <p className="py-10 text-center text-sm text-ink-muted">{t("post.noComments")}</p>
         ) : (
           <div className="flex flex-col gap-4">
-            {rows.map((r) => {
+            <ShowOnScroll items={ordered} render={(r) => {
               const you = !r.pubkey;
               const p = you ? undefined : profiles.get(r.pubkey);
               const name = you ? t("create.you", "You") : p?.name?.trim() || shortNpub(r.pubkey);
@@ -122,7 +136,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
                   </div>
                 </div>
               );
-            })}
+            }} />
           </div>
         )}
       </div>
