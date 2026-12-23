@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@/store/auth";
 import { useToast } from "@/components/Toast";
 import { getConfig } from "@/lib/config";
+import { markWelcomePending } from "@/lib/starter";
 import Logo from "@/components/Logo";
 import GuestFeed from "@/components/GuestFeed";
 import { cn } from "@/lib/utils";
@@ -333,6 +334,7 @@ export default function Onboarding({
                   className="btn-primary w-full py-3"
                   disabled={!savedConfirmed}
                   onClick={async () => {
+                    markWelcomePending();
                     await finalizeOnboarding();
                     toast(t("onboarding.welcomeToast"), "success");
                     onDone?.();

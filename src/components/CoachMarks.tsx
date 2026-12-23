@@ -1,3 +1,4 @@
+import { welcomePending } from "@/lib/starter";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
@@ -119,6 +120,7 @@ function findAnchor(id: string): HTMLElement | null {
 function blockedByOnboarding(): boolean {
   try {
     return (
+      welcomePending() ||
       localStorage.getItem("rougee-gram:tutorial-seen") !== "1" ||
       !localStorage.getItem("rougee:terms-accepted")
     );

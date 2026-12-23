@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { SocialPost } from "@rougechain/sdk";
 import { useAuth } from "@/store/auth";
@@ -7,6 +8,7 @@ import { pool } from "@/lib/combinedFollows";
 import { decodeBody, isAdPost } from "@/lib/envelope";
 import { fetchNostrLikesReceived } from "@/lib/mirrorStats";
 import { saveCount, savedCount } from "@/lib/savedCounts";
+import { noteFollowers } from "@/lib/followerHistory";
 import { getPostTips } from "@/lib/tips";
 import { useCombinedFollows } from "./useCombinedFollows";
 import { useArtistStats } from "./useSocial";
@@ -98,17 +100,25 @@ export function useActivityTotals() {
   const nostr = useSaved(`nostr:${id}`, !!owner, async () => ({ likes: await fetchNostrLikesReceived(owner) }));
   const bsky = useSaved(`bsky:${actor}`, !!actor, async () => ({ likes: await bskyLikes(owner, actor) }));
 
+  const followers = total(stats.isFetching || others.isFetching, [
+    ["RouGee", stats.data?.followers],
+    ["Bluesky", others.data?.bskyHandle ? others.data.bskyCount : undefined],
+    ["Nostr", others.data?.nostr.length || undefined],
+  ]);
+  // Once every network has answered, note today's count for the stats page.
+  const settled = !followers.loading && stats.isSuccess && others.isSuccess && !others.data?.partial;
+  const note = settled ? JSON.stringify(followers.parts) : "";
+  useEffect(() => {
+    if (note) noteFollowers(id, JSON.parse(note));
+  }, [id, note]);
+
   return {
     likes: total(rouge.isFetching || nostr.isFetching || bsky.isFetching, [
       ["RouGee", rouge.data?.likes],
       ["Bluesky", bsky.data?.likes],
       ["Nostr", nostr.data?.likes ?? undefined],
     ]),
-    followers: total(stats.isFetching || others.isFetching, [
-      ["RouGee", stats.data?.followers],
-      ["Bluesky", others.data?.bskyHandle ? others.data.bskyCount : undefined],
-      ["Nostr", others.data?.nostr.length || undefined],
-    ]),
+    followers,
     tips: total(rouge.isFetching, [["RouGee", rouge.data?.tips]]),
     posts: total(rouge.isFetching, [["RouGee", rouge.data?.posts]]),
   };

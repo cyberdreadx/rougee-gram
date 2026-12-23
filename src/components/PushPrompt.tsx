@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { Bell } from "lucide-react";
 import { useAuth } from "@/store/auth";
+import { welcomePending } from "@/lib/starter";
 import { getPushState, pushAsked, pushSupported, startPush } from "@/lib/push";
 
 /**
@@ -28,6 +29,7 @@ export default function PushPrompt() {
     if (!ready || pushAsked()) return;
     const t = window.setTimeout(async () => {
       const onboarded =
+        !welcomePending() &&
         localStorage.getItem("rougee-gram:tutorial-seen") === "1" &&
         !!localStorage.getItem("rougee:terms-accepted");
       if (onboarded && !pushAsked() && (await getPushState()) === "prompt") setShow(true);

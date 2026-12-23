@@ -14,6 +14,7 @@ import {
 import { Link } from "react-router-dom";
 import Logo from "./Logo";
 import { hasAcceptedTerms, TERMS_EVENT } from "@/lib/moderation";
+import { WELCOME_EVENT } from "@/lib/starter";
 import { cn } from "@/lib/utils";
 
 const SEEN_KEY = "rougee-gram:tutorial-seen";
@@ -87,6 +88,7 @@ export default function Tutorial() {
       /* ignore */
     }
     setSeen(true);
+    window.dispatchEvent(new Event(WELCOME_EVENT)); // the welcome steps come next
   }
 
   const slide = SLIDES[i];
