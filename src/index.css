@@ -467,3 +467,27 @@
 @media (prefers-reduced-motion: reduce) {
   .story-react-float, .story-react-picked { animation-duration: 1ms; }
 }
+
+/* Front page: the moving wall of posts (components/WelcomeWall). */
+@keyframes wall-drift {
+  to {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+.wall-column {
+  height: max-content;
+  animation: wall-drift 70s linear infinite;
+  will-change: transform;
+}
+.wall-column-down {
+  animation-direction: reverse;
+}
+/* Faint lines of an old monitor. */
+.wall-scanlines {
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 3px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall-column {
+    animation-play-state: paused;
+  }
+}

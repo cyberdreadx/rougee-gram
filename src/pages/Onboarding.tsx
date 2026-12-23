@@ -1,28 +1,24 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ShieldCheck,
-  KeyRound,
   Copy,
   Check,
   Loader2,
   ArrowLeft,
   Eye,
   EyeOff,
-  Sparkles,
   Plug,
-  Info,
 } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { useToast } from "@/components/Toast";
-import { getConfig } from "@/lib/config";
 import { markWelcomePending } from "@/lib/starter";
 import Logo from "@/components/Logo";
+import WelcomeWall from "@/components/WelcomeWall";
 import GuestFeed from "@/components/GuestFeed";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router-dom";
 
-type View = "welcome" | "peek" | "create" | "backup" | "import-mnemonic" | "import-keys";
+type View = "welcome" | "signin" | "peek" | "create" | "backup" | "import-mnemonic" | "import-keys";
 
 /**
  * `adding`: opened from the account switcher while signed in — no guest peek
@@ -58,8 +54,6 @@ export default function Onboarding({
   const [privKey, setPrivKey] = useState("");
   const [copied, setCopied] = useState(false);
   const [savedConfirmed, setSavedConfirmed] = useState(false);
-
-  const net = getConfig().network;
 
   function validatePw(): string | null {
     if (password.length < 8) return t("onboarding.pwMin8");
@@ -136,141 +130,122 @@ export default function Onboarding({
     );
   }
 
-  return (
-    <div className="min-h-screen bg-ink pb-[var(--safe-bottom)] pt-[var(--safe-top)]">
-      <div className="mx-auto grid min-h-screen max-w-5xl grid-cols-1 md:grid-cols-2">
-        {/* Left: pitch */}
-        <div className="relative hidden flex-col justify-between overflow-hidden p-10 md:flex">
-          <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-rouge-600/20 blur-3xl" />
-          <div className="absolute -bottom-24 left-10 h-72 w-72 rounded-full bg-rouge-500/10 blur-3xl" />
-          <Logo size={40} withWordmark />
-          <div className="relative z-10 space-y-6">
-            <h1 className="text-4xl font-bold leading-tight tracking-tight">
-              {t("onboarding.heroTitle")}
-            </h1>
-            <p className="max-w-sm text-ink-muted">
-              {t("onboarding.heroBody")}
-            </p>
-            <ul className="space-y-3 text-sm">
-              <Feature icon={<KeyRound className="h-4 w-4" />}>
-                {t("onboarding.feat1")}
-              </Feature>
-              <Feature icon={<ShieldCheck className="h-4 w-4" />}>
-                {t("onboarding.feat2")}
-              </Feature>
-              <Feature icon={<Sparkles className="h-4 w-4" />}>
-                {t("onboarding.feat3")}
-              </Feature>
-            </ul>
-          </div>
-          <p className="relative z-10 text-xs text-ink-muted">
-            {t("onboarding.connectedTo", { net })}
-          </p>
-        </div>
+  const front = view === "welcome" && !adding;
+  const terms = (
+    <p className="text-center text-xs leading-relaxed text-ink-muted">
+      By continuing you agree to our{" "}
+      <Link to="/terms" className="text-rouge-400 underline">
+        Terms of Use
+      </Link>{" "}
+      and{" "}
+      <Link to="/privacy" className="text-rouge-400 underline">
+        Privacy Policy
+      </Link>
+      . No tolerance for objectionable content or abuse.
+    </p>
+  );
+  const connectButton = (primary: boolean) => (
+    <button
+      className={cn("w-full justify-center gap-2 py-3.5", primary ? "btn-primary" : "btn-soft")}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await connectExtension();
+        } catch (e) {
+          toast(e instanceof Error ? e.message : t("onboarding.connectFailed", { wallet: walletName }), "error");
+        } finally {
+          setBusy(false);
+        }
+      }}
+      disabled={busy}
+    >
+      <Plug className="h-4 w-4" /> {isQwalla ? t("onboarding.continueQwalla") : t("onboarding.connectExtension")}
+    </button>
+  );
+  // Inside Qwalla the wallet is already there, so it leads.
+  const qwallaFirst = extensionDetected && isQwalla;
 
-        {/* Right: forms */}
-        <div className="flex items-center justify-center p-6 md:p-10">
+  return (
+    <div className="flex min-h-[100dvh] flex-col bg-ink md:flex-row">
+      {/* The wall fills what the text leaves free on a phone, and the left side on a computer. */}
+      <div className={cn("relative min-h-[11rem] flex-1 md:block", !front && "hidden", adding && "md:hidden")}>
+        <WelcomeWall className="absolute inset-0" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-transparent via-35% to-ink md:bg-gradient-to-r md:from-black/40 md:via-transparent md:to-ink" />
+        <div className="absolute left-6 top-[calc(var(--safe-top)+1.25rem)] md:left-10 md:top-10">
+          <Logo size={36} withWordmark />
+        </div>
+      </div>
+
+      <div
+        className={cn(
+          "flex justify-center px-6 pb-[max(var(--safe-bottom),1.25rem)] md:w-[30rem] md:shrink-0 md:items-center md:px-10 md:py-10",
+          front ? "relative -mt-10 md:mt-0" : "min-h-[100dvh] items-center pt-[calc(var(--safe-top)+1.5rem)] md:min-h-0",
+          adding && "md:w-full",
+        )}
+      >
           <div className="w-full max-w-sm">
-            <div className="mb-8 md:hidden">
-              <Logo size={36} withWordmark />
-            </div>
+            {!front && (
+              <div className={cn("mb-8", !adding && "md:hidden")}>
+                <Logo size={36} withWordmark />
+              </div>
+            )}
 
             {view === "welcome" && (
-              <div className="animate-fade-in space-y-4">
-                {/* Mobile pitch — on desktop this lives in the left panel. */}
-                <div className="space-y-3 md:hidden">
-                  <h2 className="text-2xl font-bold leading-snug">{t("onboarding.heroTitle")}</h2>
-                  <ul className="space-y-2 text-sm">
-                    <Feature icon={<KeyRound className="h-4 w-4" />}>{t("onboarding.feat1")}</Feature>
-                    <Feature icon={<ShieldCheck className="h-4 w-4" />}>{t("onboarding.feat2")}</Feature>
-                    <Feature icon={<Sparkles className="h-4 w-4" />}>{t("onboarding.feat3")}</Feature>
-                  </ul>
-                  <p className="pt-1 text-sm text-ink-muted">{t("onboarding.welcomeBody")}</p>
+              <div className="animate-fade-in">
+                {adding ? (
+                  <h1 className="mb-6 text-2xl font-bold">{t("onboarding.addTitle")}</h1>
+                ) : (
+                  <>
+                    <h1 className="whitespace-pre-line text-[clamp(2rem,9.2vw,2.45rem)] font-extrabold leading-[1.05] tracking-tight md:text-[2.6rem]">
+                      {t("onboarding.heroTitle")}
+                    </h1>
+                    <p className="mb-6 mt-3 text-[15px] leading-relaxed text-white/70">{t("onboarding.heroBody")}</p>
+                  </>
+                )}
+                <div className="space-y-3">
+                  {qwallaFirst && !adding && connectButton(true)}
+                  <button
+                    className={cn("w-full py-3.5", qwallaFirst && !adding ? "btn-soft" : "btn-primary")}
+                    onClick={() => setView("create")}
+                  >
+                    {t("onboarding.createAccount")}
+                  </button>
+                  <button className="btn-soft w-full py-3.5" onClick={() => setView("signin")}>
+                    {t("onboarding.haveAccount")}
+                  </button>
                 </div>
-                {/* Desktop header (the pitch is already in the left panel). */}
-                <div className="hidden md:block">
-                  <h2 className="text-2xl font-bold">{t("onboarding.welcome")}</h2>
-                  <p className="mt-1 text-sm text-ink-muted">{t("onboarding.welcomeBody")}</p>
+                {!adding && (
+                  <div className="mb-4 mt-1 flex justify-center gap-6 text-sm font-medium">
+                    <button className="py-2.5 text-rouge-400 hover:text-rouge-300" onClick={() => setView("peek")}>
+                      {t("onboarding.peekCta")}
+                    </button>
+                    <Link to="/about" className="py-2.5 text-white/70 hover:text-white">
+                      {t("onboarding.howItWorks")}
+                    </Link>
+                  </div>
+                )}
+                <div className={cn(adding && "mt-6")}>{terms}</div>
+              </div>
+            )}
+
+            {view === "signin" && (
+              <div className="animate-fade-in">
+                <BackButton onClick={() => setView("welcome")} />
+                <h2 className="mt-4 text-2xl font-bold">{t("onboarding.signInTitle")}</h2>
+                <p className="mb-6 mt-2 text-sm leading-relaxed text-ink-muted">{t("onboarding.signInBody")}</p>
+                <div className="space-y-3">
+                  <button className="btn-primary w-full py-3.5" onClick={() => setView("import-mnemonic")}>
+                    {t("onboarding.usePhrase")}
+                  </button>
+                  {extensionDetected && !adding && connectButton(false)}
+                  <button className="btn-ghost w-full py-3" onClick={() => setView("import-keys")}>
+                    {t("onboarding.importRawKeys")}
+                  </button>
                 </div>
                 {extensionDetected && !adding && (
-                  <button
-                    className={cn(
-                      "w-full justify-center gap-2 py-3",
-                      isQwalla ? "btn-primary" : "btn-soft",
-                    )}
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        await connectExtension();
-                      } catch (e) {
-                        toast(
-                          e instanceof Error
-                            ? e.message
-                            : t("onboarding.connectFailed", { wallet: walletName }),
-                          "error",
-                        );
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                    disabled={busy}
-                  >
-                    <Plug className="h-4 w-4" />{" "}
-                    {isQwalla ? t("onboarding.continueQwalla") : t("onboarding.connectExtension")}
-                  </button>
+                  <p className="mt-4 text-center text-xs text-ink-muted">{t("onboarding.custodyNote", { wallet: walletName })}</p>
                 )}
-                <button
-                  className="btn-primary w-full py-3"
-                  onClick={() => setView("create")}
-                >
-                  {t("onboarding.createAccount")}
-                </button>
-                <button
-                  className="btn-soft w-full py-3"
-                  onClick={() => setView("import-mnemonic")}
-                >
-                  {t("onboarding.havePhrase")}
-                </button>
-                <button
-                  className="btn-ghost w-full"
-                  onClick={() => setView("import-keys")}
-                >
-                  {t("onboarding.importRawKeys")}
-                </button>
-                {!adding && (
-                  <button
-                    className="w-full text-center text-sm font-medium text-rouge-400 hover:text-rouge-300"
-                    onClick={() => setView("peek")}
-                  >
-                    {t("onboarding.peekCta")}
-                  </button>
-                )}
-                <div className="flex items-start gap-2 rounded-xl bg-ink-soft px-3 py-2.5 text-xs text-ink-muted">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rouge-400" />
-                  <span>{t("onboarding.clearedNote")}</span>
-                </div>
-                <p className="text-center text-xs text-ink-muted">
-                  By continuing you agree to our{" "}
-                  <Link to="/terms" className="text-rouge-400 underline">
-                    Terms of Use
-                  </Link>{" "}
-                  and{" "}
-                  <Link to="/privacy" className="text-rouge-400 underline">
-                    Privacy Policy
-                  </Link>
-                  . No tolerance for objectionable content or abuse.
-                </p>
-                <Link
-                  to="/about"
-                  className="block text-center text-sm font-medium text-white/80 underline-offset-4 hover:underline"
-                >
-                  New here? See how RouGee works
-                </Link>
-                {extensionDetected && (
-                  <p className="text-center text-xs text-ink-muted">
-                    {t("onboarding.custodyNote", { wallet: walletName })}
-                  </p>
-                )}
+                <div className="mt-6">{terms}</div>
               </div>
             )}
 
@@ -347,7 +322,7 @@ export default function Onboarding({
 
             {view === "import-mnemonic" && (
               <div className="animate-fade-in space-y-4">
-                <BackButton onClick={() => setView("welcome")} />
+                <BackButton onClick={() => setView("signin")} />
                 <h2 className="text-2xl font-bold">{t("onboarding.recoveryPhrase")}</h2>
                 <textarea
                   className="input h-24 resize-none font-mono"
@@ -373,7 +348,7 @@ export default function Onboarding({
 
             {view === "import-keys" && (
               <div className="animate-fade-in space-y-4">
-                <BackButton onClick={() => setView("welcome")} />
+                <BackButton onClick={() => setView("signin")} />
                 <h2 className="text-2xl font-bold">{t("onboarding.importRawKeysTitle")}</h2>
                 <div>
                   <label className="label">{t("onboarding.publicKeyHex")}</label>
@@ -406,20 +381,8 @@ export default function Onboarding({
               </div>
             )}
           </div>
-        </div>
       </div>
     </div>
-  );
-}
-
-function Feature({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <li className="flex items-center gap-3 text-ink-muted">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rouge-600/15 text-rouge-400">
-        {icon}
-      </span>
-      <span>{children}</span>
-    </li>
   );
 }
 
