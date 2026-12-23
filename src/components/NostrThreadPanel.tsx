@@ -1,3 +1,4 @@
+import { ShowOnScroll } from "@/components/ShowOnScroll";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -106,7 +107,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
           <p className="py-10 text-center text-sm text-ink-muted">{t("post.noComments")}</p>
         ) : (
           <div className="flex flex-col gap-4">
-            {ordered.map((r) => {
+            <ShowOnScroll items={ordered} render={(r) => {
               const you = !r.pubkey;
               const p = you ? undefined : profiles.get(r.pubkey);
               const name = you ? t("create.you", "You") : p?.name?.trim() || shortNpub(r.pubkey);
@@ -135,7 +136,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
                   </div>
                 </div>
               );
-            })}
+            }} />
           </div>
         )}
       </div>

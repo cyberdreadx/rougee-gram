@@ -1,3 +1,4 @@
+import { ShowOnScroll } from "@/components/ShowOnScroll";
 import { useCommentOrder } from "@/hooks/useCommentOrder";
 import { useScrollToSent } from "@/hooks/useFreshComments";
 import { Link } from "react-router-dom";
@@ -227,7 +228,7 @@ export default function BskyThreadPanel({
           <p className="py-10 text-center text-sm text-ink-muted">{t("post.noComments")}</p>
         ) : (
           <div className="flex flex-col gap-4">
-            {rows.map((r) => {
+            <ShowOnScroll items={rows} reach={rows.reduce((at, r, i) => (r.post.uri === sentId || sentUris.includes(r.post.uri) ? i : at), -1)} render={(r) => {
               const liked = !!r.post.viewer?.like;
               const sent = !isTemp(r.post.uri);
               return (
@@ -273,7 +274,7 @@ export default function BskyThreadPanel({
                   )}
                 </div>
               );
-            })}
+            }} />
           </div>
         )}
       </div>

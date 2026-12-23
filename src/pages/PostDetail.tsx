@@ -46,6 +46,7 @@ import { proxiedImage, onProxyError } from "@/lib/imageProxy";
 import RichText from "@/components/RichText";
 import type { SocialPost } from "@rougechain/sdk";
 import { useContentFilter } from "@/hooks/useModeration";
+import { ShowOnScroll } from "@/components/ShowOnScroll";
 import { useCommentOrder, useNostrLikeCounts } from "@/hooks/useCommentOrder";
 import { isSending, useSendingComment, useScrollToSent } from "@/hooks/useFreshComments";
 import { useDmGate } from "@/hooks/useMessenger";
@@ -132,7 +133,6 @@ export default function PostDetail() {
     };
   }, [replies.data, rootAuthor, filter]);
   const { ordered, ready } = useOrderedComments(postId, comments);
-  const [shown, setShown] = useState(COMMENTS_SHOWN);
 
   return (
     <div className="pb-[calc(var(--bottom-nav-h)+5.5rem)] md:pb-0">
@@ -203,10 +203,7 @@ export default function PostDetail() {
                 </div>
               ) : comments.length > 0 || nostrReplies.length > 0 || nostrSpam.length > 0 ? (
                 <div className="space-y-4 py-2">
-                  {ordered.slice(0, shown).map((c) => (
-                    <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
-                  ))}
-                  {ordered.length > shown && <MoreComments onClick={() => setShown((n) => n + COMMENTS_SHOWN)} />}
+                  <ShowOnScroll items={ordered} render={(c) => <CommentRow key={c.id} comment={c} onReply={setReplyTo} />} />
                   {(nostrReplies.length > 0 || nostrSpam.length > 0) && (
                     <NostrComments replies={nostrReplies} spam={nostrSpam} note={mirror?.note} />
                   )}
@@ -254,7 +251,6 @@ export function PostComments({ postId }: { postId: string }) {
   // The author's own comments belong here too: there's no thread above to show them.
   const comments = (replies.data ?? []).filter((r) => !filter.hides(r));
   const { ordered, ready } = useOrderedComments(postId, comments);
-  const [shown, setShown] = useState(COMMENTS_SHOWN);
   const list = useRef<HTMLDivElement>(null);
   useScrollToSent(list, useSendingComment(postId));
 
@@ -281,10 +277,7 @@ export function PostComments({ postId }: { postId: string }) {
           </div>
         ) : comments.length > 0 || nostrReplies.length > 0 || nostrSpam.length > 0 ? (
           <div className="space-y-4">
-            {ordered.slice(0, shown).map((c) => (
-              <CommentRow key={c.id} comment={c} onReply={setReplyTo} />
-            ))}
-            {ordered.length > shown && <MoreComments onClick={() => setShown((n) => n + COMMENTS_SHOWN)} />}
+            <ShowOnScroll items={ordered} render={(c) => <CommentRow key={c.id} comment={c} onReply={setReplyTo} />} />
             {(nostrReplies.length > 0 || nostrSpam.length > 0) && (
               <NostrComments replies={nostrReplies} spam={nostrSpam} note={mirror?.note} />
             )}
@@ -304,17 +297,6 @@ export function PostComments({ postId }: { postId: string }) {
         />
       )}
     </>
-  );
-}
-
-/** Rows drawn at first; the rest are a tap away. */
-const COMMENTS_SHOWN = 50;
-
-function MoreComments({ onClick }: { onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="w-full py-2 text-sm font-semibold text-ink-muted hover:text-white">
-      Show more comments
-    </button>
   );
 }
 

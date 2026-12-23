@@ -43,6 +43,7 @@ export const qk = {
 
 const PAGE = 50;
 const MAX_COMMENTS = 1000;
+const MAX_RANKED = 200;
 
 export function useGlobalTimeline() {
   return useQuery({
@@ -230,14 +231,16 @@ export function usePostStats(postId: string) {
 /** A post's comments in the order to show them (see useCommentOrder). */
 export function useOrderedComments(postId: string | undefined, comments: SocialPost[]) {
   const { publicKey } = useAuth();
-  const stats = useQueries({ queries: comments.map((c) => statsQuery(c.id, publicKey)) });
-  const byId = new Map(comments.map((c, i) => [c.id, stats[i]]));
+  // One request per comment, so a huge thread ranks only its newest ones by likes.
+  const ranked = comments.length > MAX_RANKED ? [...comments].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, MAX_RANKED) : comments;
+  const stats = useQueries({ queries: ranked.map((c) => statsQuery(c.id, publicKey)) });
+  const byId = new Map(ranked.map((c, i) => [c.id, stats[i]]));
   const sent = useFreshComments(postId);
   return useCommentOrder(comments, (c) => ({
     id: c.id,
     at: Date.parse(c.created_at) || 0,
     likes: byId.get(c.id)?.data?.likes ?? 0,
-    known: !!byId.get(c.id)?.isFetched,
+    known: byId.get(c.id)?.isFetched ?? true,
     mine: sent.some((x) => x.id === c.id),
   }));
 }
