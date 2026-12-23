@@ -786,10 +786,6 @@ export interface ActivityData {
   tips: ActivityTip[];
   /** Pubkeys that followed since the last time Activity was opened. */
   newFollowers: string[];
-  totalLikes: number;
-  totalTips: number;
-  followers: number;
-  postCount: number;
 }
 
 // Followers you'd already seen, per account, so we can surface only NEW ones as
@@ -818,9 +814,8 @@ function writeSeenFollowers(pubkey: string, followers: string[]): void {
   }
 }
 
-/** Your activity: comments on your posts + aggregate like/follower counts.
- *  Note: RougeChain exposes who *commented*, but only counts (not identities)
- *  for likes/follows — so those are shown as totals. */
+/** Your activity: comments and tips on your recent posts, and new followers.
+ *  (Totals are in useActivityTotals.) */
 export function useActivity() {
   const { publicKey } = useAuth();
   return useQuery({
@@ -828,7 +823,7 @@ export function useActivity() {
     enabled: Boolean(publicKey),
     staleTime: 60_000,
     queryFn: async (): Promise<ActivityData> => {
-      const { posts } = await rc().social.getUserPosts(publicKey, 15, 0);
+      const { posts } = await rc().social.getUserPosts(publicKey, PAGE, 0);
       const mine = posts.filter((p) => {
         if (p.reply_to_id || isAdPost(p)) return false;
         const k = decodeBody(p.body).kind;
@@ -836,25 +831,20 @@ export function useActivity() {
       });
       const results = await Promise.all(
         mine.map(async (p) => {
-          const [replies, stats, tips] = await Promise.all([
+          const [replies, tips] = await Promise.all([
             rc().social.getPostReplies(p.id, 30, 0).catch(() => [] as SocialPost[]),
-            rc().social.getPostStats(p.id, publicKey).catch(() => null),
             getPostTips(p.id),
           ]);
-          return { post: p, replies, stats, tips };
+          return { post: p, replies, tips };
         }),
       );
 
       const comments: ActivityComment[] = [];
       const tips: ActivityTip[] = [];
-      let totalLikes = 0;
-      let totalTips = 0;
       for (const r of results) {
-        totalLikes += r.stats?.likes ?? 0;
         for (const c of r.replies) {
           if (c.author_pubkey !== publicKey) comments.push({ post: r.post, comment: c });
         }
-        totalTips += r.tips.total;
         for (const t of r.tips.tippers) {
           tips.push({ post: r.post, from: t.from, amount: t.amount, at: t.at });
         }
@@ -864,13 +854,6 @@ export function useActivity() {
           Date.parse(b.comment.created_at) - Date.parse(a.comment.created_at),
       );
       tips.sort((a, b) => b.at - a.at);
-
-      let followers = 0;
-      try {
-        followers = (await rc().social.getArtistStats(publicKey, publicKey)).followers;
-      } catch {
-        /* ignore */
-      }
 
       // New followers since last visit (identities come from the on-chain follow
       // graph; getUserFollowers is paginated, so page through up to ~600).
@@ -895,10 +878,6 @@ export function useActivity() {
         comments,
         tips,
         newFollowers,
-        totalLikes,
-        totalTips,
-        followers,
-        postCount: mine.length,
       };
     },
   });

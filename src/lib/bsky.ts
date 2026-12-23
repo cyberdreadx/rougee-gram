@@ -312,7 +312,7 @@ export function getProfileView(owner: string | null | undefined, actor: string) 
   return read<BskyProfileView>(owner, "app.bsky.actor.getProfile", { actor });
 }
 
-export type AuthorFilter = "posts_no_replies" | "posts_with_media" | "posts_with_video";
+export type AuthorFilter = "posts_with_replies" | "posts_no_replies" | "posts_with_media" | "posts_with_video";
 
 /** An account's own posts and reposts, newest first. */
 export function getAuthorFeed(
@@ -577,6 +577,17 @@ export function classify(post: BskyPostView): "ok" | "adult" | "hidden" {
 export function postUrl(post: { uri: string; author: { handle: string } } | { uri: string; handle: string }) {
   const handle = "handle" in post ? post.handle : post.author.handle;
   return `https://bsky.app/profile/${handle}/post/${rkeyOf(post.uri)}`;
+}
+
+/** Several posts at once (deleted ones are left out). */
+export async function getPosts(uris: string[]): Promise<BskyPostView[]> {
+  const out: BskyPostView[] = [];
+  for (let i = 0; i < uris.length; i += 25) {
+    const qs = new URLSearchParams(uris.slice(i, i + 25).map((u) => ["uris", u]));
+    const r = await json<{ posts: BskyPostView[] }>(await fetch(`${BSKY_PUBLIC}/xrpc/app.bsky.feed.getPosts?${qs}`));
+    out.push(...r.posts);
+  }
+  return out;
 }
 
 /* ---------------- notifications ---------------- */
