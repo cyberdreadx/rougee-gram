@@ -525,6 +525,8 @@ export interface NewPost {
   /** Link card (used for videos / when there are no images). */
   external?: { uri: string; title: string; description?: string; thumb?: Blob };
   reply?: { root: StrongRef; parent: StrongRef };
+  /** Label it adult, so every Bluesky app covers it. */
+  adult?: boolean;
 }
 
 export async function createPost(owner: string, p: NewPost): Promise<StrongRef> {
@@ -554,6 +556,7 @@ export async function createPost(owner: string, p: NewPost): Promise<StrongRef> 
     text: p.text,
     facets: facetsFor(p.text),
     ...(embed ? { embed } : {}),
+    ...(p.adult ? { labels: { $type: "com.atproto.label.defs#selfLabels", values: [{ val: "sexual" }] } } : {}),
     ...(p.reply ? { reply: p.reply } : {}),
   });
 }

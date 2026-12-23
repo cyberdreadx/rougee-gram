@@ -149,6 +149,7 @@ export default function CreatePostDialog({
   usePrefetchMentionCandidates(); // warm @mention suggestions from who you follow
   const [hideLikes, setHideLikes] = useState(false);
   const [hideExplore, setHideExplore] = useState(false);
+  const [mature, setMature] = useState(false);
   const [noComments, setNoComments] = useState(false);
   const [noMediaComments, setNoMediaComments] = useState(false);
   const [location, setLocation] = useState("");
@@ -321,6 +322,7 @@ export default function CreatePostDialog({
     setStoryTags([]);
     setHideLikes(false);
     setHideExplore(false);
+    setMature(false);
     setNoComments(false);
     setIsAd(false);
     setGated(false);
@@ -381,6 +383,7 @@ export default function CreatePostDialog({
       cap: caption.trim() || undefined,
       hl: hideLikes || undefined,
       nx: hideExplore || undefined,
+      m18: mature || undefined,
       nc: noComments || undefined,
       nmc: noMediaComments || undefined,
       loc: location.trim() || undefined,
@@ -424,6 +427,7 @@ export default function CreatePostDialog({
         cap: caption.trim() || undefined,
         hl: hideLikes || undefined,
         nx: hideExplore || undefined,
+        m18: mature || undefined,
         nc: noComments || undefined,
         nmc: noMediaComments || undefined,
         loc: location.trim() || undefined,
@@ -471,6 +475,7 @@ export default function CreatePostDialog({
             cap: caption.trim() || undefined,
             hl: hideLikes || undefined,
             nx: hideExplore || undefined,
+            m18: mature || undefined,
             nc: noComments || undefined,
             nmc: noMediaComments || undefined,
             loc: location.trim() || undefined,
@@ -523,6 +528,7 @@ export default function CreatePostDialog({
           cap: caption.trim() || undefined,
           hl: hideLikes || undefined,
           nx: hideExplore || undefined,
+          m18: mature || undefined,
           nc: noComments || undefined,
           nmc: noMediaComments || undefined,
           loc: location.trim() || undefined,
@@ -567,6 +573,7 @@ export default function CreatePostDialog({
       cap: caption.trim() || undefined,
       hl: hideLikes || undefined,
       nx: hideExplore || undefined,
+      m18: mature || undefined,
       nc: noComments || undefined,
       nmc: noMediaComments || undefined,
       loc: location.trim() || undefined,
@@ -626,14 +633,16 @@ export default function CreatePostDialog({
 
   /** Editor overlays; @mentions typed in texts are tagged (and notified). */
   function storyEditFields() {
+    const m18 = mature || undefined;
     const e = storyEditsRef.current;
-    if (!e) return {};
+    if (!e) return { m18 };
     const tags = [...new Set([...storyTags, ...e.mentions])];
     return {
       txts: e.txts.length ? e.txts : undefined,
       flt: e.flt,
       fx: e.fx,
       audio: e.audio,
+      m18,
       ...(tags.length ? { tags: tags.map((h) => `@${h}`) } : {}),
     };
   }
@@ -668,6 +677,7 @@ export default function CreatePostDialog({
         cap: caption.trim() || undefined,
         hl: hideLikes || undefined,
         nx: hideExplore || undefined,
+        m18: mature || undefined,
         nc: noComments || undefined,
         nmc: noMediaComments || undefined,
         loc: location.trim() || undefined,
@@ -1375,6 +1385,16 @@ export default function CreatePostDialog({
               )}
             </div>
           )}
+
+          <div className="rounded-lg bg-ink-soft px-1">
+            <OptionToggle
+              label="Mature (18+)"
+              desc="Blurred until someone taps to view it. Use it for nudity, sexual or graphic content."
+              checked={mature}
+              onChange={setMature}
+              disabled={busy}
+            />
+          </div>
 
           {!isStory && (
             <div className="overflow-hidden rounded-lg bg-ink-soft">

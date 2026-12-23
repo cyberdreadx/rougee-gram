@@ -1,3 +1,4 @@
+import { useMature } from "@/hooks/useMature";
 import { Suspense, lazy, useEffect, useState } from "react";
 import type { SocialPost } from "@rougechain/sdk";
 import { displayWidth } from "@/lib/media";
@@ -441,7 +442,8 @@ function FollowerRow({ pubkey }: { pubkey: string }) {
 function TipRow({ item }: { item: ActivityTip }) {
   const { t } = useTranslation();
   const { data: profile } = useProfile(item.from);
-  const thumb = postThumb(item.post);
+  const { blurred } = useMature(item.post);
+  const thumb = blurred ? undefined : postThumb(item.post);
   return (
     <Link
       to={`/p/${item.post.id}`}
@@ -468,7 +470,8 @@ function TipRow({ item }: { item: ActivityTip }) {
 function CommentRow({ item }: { item: ActivityComment }) {
   const { t } = useTranslation();
   const { data: profile } = useProfile(item.comment.author_pubkey);
-  const thumb = postThumb(item.post);
+  const { blurred } = useMature(item.post);
+  const thumb = blurred ? undefined : postThumb(item.post);
 
   return (
     <Link

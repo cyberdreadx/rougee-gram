@@ -237,7 +237,7 @@ export function SensitiveContentSection() {
         <div className="min-w-0">
           <div className="text-sm font-medium">Show adult content unblurred</div>
           <div className="text-xs text-ink-muted">
-            Posts labelled adult (nudity, sexual, graphic) from Bluesky are blurred unless this is on.
+            Mature posts (nudity, sexual, graphic) are blurred unless this is on.
           </div>
         </div>
         <Switch

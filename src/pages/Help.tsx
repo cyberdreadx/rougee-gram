@@ -359,10 +359,11 @@ const TOPICS: Topic[] = [
       },
       {
         q: "How do I hide or show sensitive content?",
-        keys: "nsfw adult blur 18",
+        keys: "nsfw adult mature blur 18 mark",
         a: (
           <p>
-            Adult content is blurred by default; tap it to view. To see it unblurred, change Settings → Sensitive
+            Mature posts are blurred by default; tap one to view it. When you post something mature, turn on Mature
+            (18+); for a post you already shared, use its ••• menu. If someone else's isn't marked, report it. To see it unblurred, change Settings → Sensitive
             content. Content that breaks our <L to="/terms">Terms</L> is removed whatever this setting says.
           </p>
         ),

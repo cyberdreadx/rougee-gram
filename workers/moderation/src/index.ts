@@ -4,14 +4,15 @@
  *   POST /report   {network, kind, id, author?, reason, note?, reporter?}
  *       kind: "post" | "nostr" | "comment" | "account". Rate-limited per IP.
  *
- *   GET  /hidden   -> { posts:[id...], accounts:[pubkey...] }
+ *   GET  /hidden   -> { posts:[id...], accounts:[pubkey...], mature:[id...] }
  *       Everything a moderator has hidden. The app filters these out of every
  *       feed, profile, comment list and story tray. Public, cached briefly.
  *
  *   Admin (Authorization: Bearer <ADMIN_TOKEN>):
  *   GET  /reports?status=open|all     -> { reports:[...] }
- *   POST /hide     {kind:"post"|"account", id, reportId?}
- *   POST /unhide   {kind:"post"|"account", id}
+ *   POST /hide     {kind:"post"|"account"|"mature", id, reportId?}
+ *       "mature" blurs a post as 18+ instead of hiding it.
+ *   POST /unhide   {kind:"post"|"account"|"mature", id}
  *   POST /resolve  {reportId}           (dismiss without hiding)
  *
  *   GET  /admin    -> a small review page (asks for the token).
@@ -185,6 +186,7 @@ export class ModerationStore {
         return ok({
           posts: rows.filter((r) => r.kind === "post").map((r) => r.id),
           accounts: rows.filter((r) => r.kind === "account").map((r) => r.id),
+          mature: rows.filter((r) => r.kind === "mature").map((r) => r.id),
         });
       }
       case "/report": {
@@ -214,7 +216,7 @@ export class ModerationStore {
       }
       case "/hide":
       case "/unhide": {
-        const kind = body.kind === "account" ? "account" : body.kind === "post" ? "post" : "";
+        const kind = ["post", "account", "mature"].includes(body.kind) ? body.kind : "";
         if (!kind || !ID.test(body.id || "")) return ok({ error: "invalid" }, 400);
         if (url.pathname === "/hide") {
           this.sql.exec("INSERT OR REPLACE INTO hidden (kind, id, at) VALUES (?, ?, ?)", kind, body.id, now);
@@ -304,19 +306,20 @@ async function load(){
       + (p ? '<p class="muted">Author: <a href="' + p + '" target="_blank" rel="noopener">' + esc(r.author || r.target) + '</a></p>' : '')
       + '<div class="row">'
       + (r.kind !== "account" ? '<button class="danger" data-a="hide" data-k="post" data-id="' + esc(r.target) + '" data-r="' + r.rid + '">Hide post</button>' : '')
+      + (r.kind === "post" ? '<button data-a="hide" data-k="mature" data-id="' + esc(r.target) + '" data-r="' + r.rid + '">Mark mature (18+)</button>' : '')
       + ((r.author || r.kind === "account") ? '<button class="danger" data-a="hide" data-k="account" data-id="' + esc(r.author || r.target) + '" data-r="' + r.rid + '">Remove account</button>' : '')
       + '<button data-a="resolve" data-r="' + r.rid + '">Dismiss</button></div></div>';
   }
   const hid = data.hidden || [];
   if (hid.length) {
-    html += '<h3>Hidden (' + hid.length + ')</h3>';
+    html += '<h3>Hidden or marked mature (' + hid.length + ')</h3>';
     for (const h of hid) html += '<div class="card"><span class="muted">' + esc(h.kind) + ' · ' + new Date(h.at).toLocaleString() + '</span><p><code>' + esc(h.id) + '</code></p><div class="row"><button data-a="unhide" data-k="' + esc(h.kind) + '" data-id="' + esc(h.id) + '">Restore</button></div></div>';
   }
   main.innerHTML = html;
   main.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => {
     const a = b.dataset.a;
     if (a === "resolve") return act("/resolve", { reportId: b.dataset.r });
-    if (a === "hide" && !confirm("Hide this " + b.dataset.k + " for everyone?")) return;
+    if (a === "hide" && !confirm(b.dataset.k === "mature" ? "Blur this post as mature (18+) for everyone?" : "Hide this " + b.dataset.k + " for everyone?")) return;
     act("/" + a, { kind: b.dataset.k, id: b.dataset.id, reportId: b.dataset.r });
   });
 }

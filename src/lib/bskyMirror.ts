@@ -97,6 +97,6 @@ export async function mirrorPostToBluesky(owner: string, body: string, postId?: 
     return false; // stories, profiles, reposts, highlights stay on RouGee
   }
 
-  await createPost(owner, post);
+  await createPost(owner, { ...post, adult: "data" in d && d.data.m18 === true });
   return true;
 }

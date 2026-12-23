@@ -25,6 +25,7 @@ export interface Profile {
   nostrVault: string; // Nostr key sealed to the account's KEM key, "" if none
   noExplore: boolean; // keep all their posts out of Explore
   exploreHidden: string[]; // individual post ids kept out of Explore
+  matureIds: string[]; // posts marked mature (18+) after posting
 }
 
 const cache = new Map<string, { at: number; profile: Profile }>();
@@ -52,6 +53,7 @@ export async function getProfile(pubkey: string): Promise<Profile> {
     nostrVault: "",
     noExplore: false,
     exploreHidden: [],
+    matureIds: [],
   };
 
   try {
@@ -78,6 +80,9 @@ export async function getProfile(pubkey: string): Promise<Profile> {
       base.noExplore = latest.nx === true;
       base.exploreHidden = Array.isArray(latest.hx)
         ? latest.hx.filter((id): id is string => typeof id === "string" && !!id)
+        : [];
+      base.matureIds = Array.isArray(latest.mt)
+        ? latest.mt.filter((id): id is string => typeof id === "string" && !!id)
         : [];
     }
   } catch {

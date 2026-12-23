@@ -1,3 +1,4 @@
+import { MatureTile, useMature } from "@/hooks/useMature";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Music2, Plus, ExternalLink, Loader2 } from "lucide-react";
@@ -107,6 +108,7 @@ export default function SoundPage() {
 
 function ReelTile({ postId }: { postId: string }) {
   const { data } = usePost(postId);
+  const { blurred } = useMature(data?.post);
   const poster = (() => {
     if (!data?.post) return undefined;
     const d = decodeBody(data.post.body);
@@ -116,8 +118,8 @@ function ReelTile({ postId }: { postId: string }) {
     return undefined;
   })();
   return (
-    <Link to={`/p/${postId}`} className="block aspect-[9/16] overflow-hidden rounded-lg bg-ink-soft">
-      {poster && <MediaImage refUri={poster} alt="" width={400} className="h-full w-full object-cover" />}
+    <Link to={`/p/${postId}`} className="relative block aspect-[9/16] overflow-hidden rounded-lg bg-ink-soft">
+      {blurred ? <MatureTile /> : poster && <MediaImage refUri={poster} alt="" width={400} className="h-full w-full object-cover" />}
     </Link>
   );
 }

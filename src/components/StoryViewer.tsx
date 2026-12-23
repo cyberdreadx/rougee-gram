@@ -1,3 +1,4 @@
+import { MatureCover, useMature } from "@/hooks/useMature";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { feedImageWidth } from "@/lib/media";
 import { useNavigate } from "react-router-dom";
@@ -69,6 +70,7 @@ export default function StoryViewer({
   const decoded = story ? decodeBody(story.body) : null;
   const data = decoded?.kind === "story" ? (decoded.data as StoryEnvelope) : null;
   const isVideo = isVideoMime(data?.mime);
+  const { mature, blurred, reveal } = useMature(story);
   // Music played alongside (`mx` = it's already in the video file).
   const track = data?.audio?.url && !data.mx ? data.audio : null;
   const stillMs = track ? STORY_MUSIC_SECONDS * 1000 : IMAGE_MS;
@@ -104,6 +106,7 @@ export default function StoryViewer({
         mx: s.mx,
         start: s.start,
         end: s.end,
+        m18: mature || undefined,
         tags: authorHandle ? [`@${authorHandle}`] : undefined,
         tagPos: authorHandle && !isVideoMime(s.mime) ? [50, 82] : undefined,
       }),
@@ -217,7 +220,7 @@ export default function StoryViewer({
 
   // Image auto-advance timer (video uses its own timeupdate/ended).
   useEffect(() => {
-    if (isVideo || paused || !story) return;
+    if (isVideo || paused || blurred || !story) return;
     let raf = 0;
     const start = performance.now() - progress * stillMs;
     const tick = (now: number) => {
@@ -232,7 +235,7 @@ export default function StoryViewer({
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isVideo, paused, story, gi, si]);
+  }, [isVideo, paused, blurred, story, gi, si]);
 
   // Pause/resume video.
   useEffect(() => {
@@ -241,7 +244,7 @@ export default function StoryViewer({
     if (!v) return;
     if (paused) v.pause();
     else v.play().catch(() => {});
-  }, [paused, isVideo, story]);
+  }, [paused, blurred, isVideo, story]);
 
   // Press-and-hold pauses the story (image timer or video); releasing resumes.
   // A quick tap navigates (left third = previous, else next); a drag does
@@ -395,7 +398,7 @@ export default function StoryViewer({
             setPaused(false);
           }}
         >
-          {track && (
+          {track && !blurred && (
             <StoryMusic
               key={story.id}
               sound={track}
@@ -405,6 +408,12 @@ export default function StoryViewer({
               clipStart={data.start}
             />
           )}
+          {blurred ? (
+            // Taps beside the button still go back / next.
+            <div onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+              <MatureCover onReveal={reveal} className="rounded-2xl bg-white/10 px-10 py-8" />
+            </div>
+          ) : (
           <EditedFrame data={data} onTag={openTag}>
           {data.cid ? (
             isVideo ? (
@@ -464,6 +473,7 @@ export default function StoryViewer({
             </div>
           )}
           </EditedFrame>
+          )}
         </div>
 
         {/* caption + engagement (higher z than the tap layer; own handlers) */}

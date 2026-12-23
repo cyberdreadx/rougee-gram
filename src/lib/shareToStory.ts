@@ -13,8 +13,8 @@
 import type { SocialPost } from "@rougechain/sdk";
 import { decodeBody, encodeStory } from "./envelope";
 import type { FeedPost } from "./nostrFeed";
-import type { BskyPostView } from "./bsky";
-import type { NostrReel } from "./nostrReels";
+import { classify, type BskyPostView } from "./bsky";
+import { looksAdultText, type NostrReel } from "./nostrReels";
 import type { BskyReel } from "@/hooks/useBskyReels";
 
 /** True if `post` is a type that can be re-shared to a story. Cheap (no encode),
@@ -36,17 +36,19 @@ export function canShareToStory(post: { body: string }): boolean {
   }
 }
 
-export function storyBodyFromPost(post: SocialPost): string | null {
+/** `mature`: the post is 18+, so the story is too. */
+export function storyBodyFromPost(post: SocialPost, mature = false): string | null {
   const d = decodeBody(post.body);
   const ref = post.id;
+  const m18 = mature || undefined;
   try {
     switch (d.kind) {
       case "photo":
-        return encodeStory({ cid: d.data.cid, mime: d.data.mime, w: d.data.w, h: d.data.h, audio: d.data.audio, ref });
+        return encodeStory({ cid: d.data.cid, mime: d.data.mime, w: d.data.w, h: d.data.h, audio: d.data.audio, ref, m18 });
       case "carousel": {
         const it = d.data.items[0];
         if (!it) return null;
-        return encodeStory({ cid: it.cid, mime: it.mime, w: it.w, h: it.h, audio: d.data.audio, ref });
+        return encodeStory({ cid: it.cid, mime: it.mime, w: it.w, h: it.h, audio: d.data.audio, ref, m18 });
       }
       case "video":
         return encodeStory({
@@ -61,14 +63,15 @@ export function storyBodyFromPost(post: SocialPost): string | null {
           start: d.data.start,
           end: d.data.end,
           ref,
+          m18,
         });
       case "text": {
         const txt = (d.text || "").trim().slice(0, 280);
-        return txt ? encodeStory({ txt, ref }) : null;
+        return txt ? encodeStory({ txt, ref, m18 }) : null;
       }
       case "repost": {
         const txt = (d.data.cap || "").trim().slice(0, 280);
-        return txt ? encodeStory({ txt, ref }) : null;
+        return txt ? encodeStory({ txt, ref, m18 }) : null;
       }
       default:
         return null;
@@ -93,7 +96,7 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…"
 export function storyBodyFromNostr(post: FeedPost): string | null {
   const n = post.nostr;
   if (!n) return null;
-  const base = { ref: post.id.replace(/^nostr:/, ""), src: "n" as const, by: clip(n.name || "", 40) || undefined };
+  const base = { ref: post.id.replace(/^nostr:/, ""), src: "n" as const, m18: looksAdultText(`${post.body}\n${n.name}`) || undefined, by: clip(n.name || "", 40) || undefined };
   try {
     if (n.videos[0]) return encodeStory({ cid: n.videos[0], mime: videoMime(n.videos[0]), ...base });
     if (n.images[0]) return encodeStory({ cid: n.images[0], mime: "image/jpeg", ...base });
@@ -129,6 +132,7 @@ export function storyBodyFromBskyReel(r: BskyReel): string | null {
       poster: r.thumb,
       ref: r.uri,
       src: "b",
+      m18: r.adult || undefined,
       by: "@" + clip(r.handle, 60),
     });
   } catch {
@@ -138,7 +142,7 @@ export function storyBodyFromBskyReel(r: BskyReel): string | null {
 
 /** "Add to your story" for a Bluesky post: video, first photo, else a text card. */
 export function storyBodyFromBsky(p: BskyPostView): string | null {
-  const base = { ref: p.uri, src: "b" as const, by: "@" + clip(p.author.handle, 60) };
+  const base = { ref: p.uri, src: "b" as const, m18: classify(p) === "adult" || undefined, by: "@" + clip(p.author.handle, 60) };
   const embeds = [p.embed, (p.embed as { media?: unknown } | undefined)?.media].filter(Boolean) as {
     $type?: string;
     images?: { fullsize: string; aspectRatio?: { width: number; height: number } }[];

@@ -120,6 +120,7 @@ export async function mirrorPostToNostr(
     created_at: createdAt ?? Math.floor(Date.now() / 1000),
     tags: [
       ["t", "rougee"],
+      ...("data" in d && d.data.m18 ? [["content-warning", "Mature (18+)"]] : []),
       // Caption hashtags as `t` tags — Nostr clients find hashtag posts by tag,
       // not by scanning text, so without these #introductions etc. never surface.
       ...tagsFromText(text)

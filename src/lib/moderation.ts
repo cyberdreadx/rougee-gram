@@ -65,18 +65,21 @@ export async function sendReport(
 export interface HiddenList {
   posts: Set<string>;
   accounts: Set<string>;
+  /** Posts a moderator marked mature: blurred, not hidden. */
+  mature: Set<string>;
 }
 
-export const EMPTY_HIDDEN: HiddenList = { posts: new Set(), accounts: new Set() };
+export const EMPTY_HIDDEN: HiddenList = { posts: new Set(), accounts: new Set(), mature: new Set() };
 
 export async function fetchHidden(): Promise<HiddenList> {
   if (!moderationEnabled()) return EMPTY_HIDDEN;
   const res = await fetch(`${base()}/hidden`);
   if (!res.ok) throw new Error("hidden list unavailable");
-  const data = (await res.json()) as { posts?: string[]; accounts?: string[] };
+  const data = (await res.json()) as { posts?: string[]; accounts?: string[]; mature?: string[] };
   return {
     posts: new Set(Array.isArray(data.posts) ? data.posts : []),
     accounts: new Set(Array.isArray(data.accounts) ? data.accounts : []),
+    mature: new Set(Array.isArray(data.mature) ? data.mature : []),
   };
 }
 
