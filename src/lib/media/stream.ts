@@ -113,6 +113,34 @@ export async function putStreamDirect(
   }
 }
 
+/** The id of a Cloudflare Stream video, from its playback link. */
+export const streamUid = (url: string): string | undefined =>
+  /(?:cloudflarestream|videodelivery)\.(?:com|net)\/([0-9a-f]{32})\//i.exec(url)?.[1];
+
+/**
+ * A plain MP4 link for a Stream video. Most Nostr apps can't play our streaming
+ * links. "pending" = still being made after `maxWaitMs`; null = not available.
+ */
+export async function streamMp4(uid: string, maxWaitMs: number): Promise<string | "pending" | null> {
+  const { cfWorkerUrl, cfUploadSecret } = getConfig();
+  const base = cfWorkerUrl.replace(/\/+$/, "");
+  if (!base) return null;
+  const end = Date.now() + maxWaitMs;
+  for (;;) {
+    const res = await fetch(`${base}/stream/mp4?uid=${uid}`, {
+      method: "POST",
+      headers: cfUploadSecret ? { "X-Upload-Secret": cfUploadSecret } : {},
+    }).catch(() => null);
+    // The media server is older than this feature, or has no Stream.
+    if (res && (res.status === 404 || res.status === 501)) return null;
+    const d = res?.ok ? ((await res.json().catch(() => null)) as { ready?: boolean; failed?: boolean; url?: string } | null) : null;
+    if (d?.failed) return null;
+    if (d?.ready && d.url) return d.url;
+    if (Date.now() + 4000 > end) return "pending";
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+}
+
 /** Current server-side upload offset for a tus session (for resume), or null. */
 async function tusOffset(uploadURL: string): Promise<number | null> {
   try {

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { enqueuePost, type JobHandle } from "@/lib/postQueue";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
-import { mirrorPostToNostr, getMirrorPref, setMirrorPref } from "@/lib/nostrMirror";
+import { shareToNostr, getMirrorPref, setMirrorPref } from "@/lib/nostrMirror";
 import { mirrorPostToBluesky, getBskyMirrorPref, setBskyMirrorPref } from "@/lib/bskyMirror";
 import { useBskySession } from "@/lib/bsky";
 import { recordMentions, extractMentions } from "@/lib/mentions";
@@ -71,6 +71,7 @@ import PhotoMusicPicker from "./PhotoMusicPicker";
 import TextCardPicker, { NO_CARD, cardActive, type CardState } from "./TextCardPicker";
 import { renderCardBlob, CARD_MAX_CHARS } from "@/lib/textCard";
 import PhotoEditor from "./PhotoEditor";
+import type { PhotoEdit } from "./PhotoEditorBasic";
 import LocationAutocomplete from "./LocationAutocomplete";
 import { promoteEnabled } from "@/lib/promote";
 import { cn } from "@/lib/utils";
@@ -162,6 +163,13 @@ export default function CreatePostDialog({
   const [soundStart, setSoundStart] = useState(initialSound?.previewStart ?? 0);
   const [showSounds, setShowSounds] = useState(false);
   const [editing, setEditing] = useState(false);
+  // The untouched photo behind an edited one, so its text and filters stay editable.
+  const [edited, setEdited] = useState<{ original: string; result: string; edit: PhotoEdit } | null>(null);
+  useEffect(() => {
+    if (!edited || edited.result === previewUrl) return;
+    URL.revokeObjectURL(edited.original); // another photo was picked
+    setEdited(null);
+  }, [edited, previewUrl]);
   const [busy, setBusy] = useState(false);
   // Text/filter/effect edits from the full-screen story editor.
   const storyEditsRef = useRef<StoryEdits | null>(null);
@@ -346,12 +354,12 @@ export default function CreatePostDialog({
     setSegments([""]);
   }
 
-  function handleEdited(blob: Blob) {
+  function handleEdited(blob: Blob, edit: PhotoEdit) {
+    const result = URL.createObjectURL(blob);
     setFile(new File([blob], "edited.webp", { type: "image/webp" }));
-    setPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return URL.createObjectURL(blob);
-    });
+    if (edited) URL.revokeObjectURL(edited.result);
+    setEdited({ original: edited?.original ?? previewUrl, result, edit });
+    setPreviewUrl(result);
     setEditing(false);
   }
 
@@ -770,7 +778,7 @@ export default function CreatePostDialog({
     // Notify any @mentioned users (chain-verified server-side; best-effort).
     if (rootId) recordMentions(rootId, extractMentions(parts.join("\n\n")));
     if (mirror) {
-      mirrorPostToNostr(
+      shareToNostr(
         address || "anon",
         parts.join("\n\n"),
         { name: myProfile?.name },
@@ -816,7 +824,7 @@ export default function CreatePostDialog({
 
     // Opt-in: broadcast a copy to Nostr (skip ads + ephemeral stories).
     if (!isAd && !isStory && mirror) {
-      mirrorPostToNostr(
+      shareToNostr(
         address || "anon",
         body,
         { name: myProfile?.name },
@@ -1090,7 +1098,7 @@ export default function CreatePostDialog({
             {kind === "image" && (
               <button
                 onClick={() => setEditing(true)}
-                className="absolute right-2 top-2 flex items-center gap-1.5 rounded-lg bg-black/60 px-2.5 py-2 text-xs font-medium text-white backdrop-blur"
+                className="absolute right-12 top-2 flex items-center gap-1.5 rounded-lg bg-black/60 px-2.5 py-2 text-xs font-medium text-white backdrop-blur"
               >
                 <Wand2 className="h-3.5 w-3.5" /> {t("create.editPhoto")}
               </button>
@@ -1524,7 +1532,7 @@ export default function CreatePostDialog({
       )}
 
       {editing && previewUrl && (
-        <PhotoEditor src={previewUrl} onSave={handleEdited} onClose={() => setEditing(false)} />
+        <PhotoEditor src={edited?.original ?? previewUrl} initial={edited?.edit} onSave={handleEdited} onClose={() => setEditing(false)} />
       )}
 
       {showGifPicker && (

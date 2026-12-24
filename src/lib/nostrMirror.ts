@@ -6,7 +6,8 @@
  */
 import { tagsFromText } from "./taste";
 import { decodeBody } from "./envelope";
-import { resolveMediaUrl } from "./media";
+import { resolveMediaUrl, streamMp4, streamUid } from "./media";
+import { getConfig } from "./config";
 import { getSigner, ensureNostrProfile, publishNostrProfile } from "./nostrAuth";
 import { NOSTR_RELAYS, getPool } from "./nostrFeed";
 
@@ -74,6 +75,9 @@ export const setMirrorPref = (on: boolean): void => {
   }
 };
 
+/** How long to wait for a video's MP4 before leaving it for later. */
+const MP4_WAIT_MS = 3 * 60_000;
+
 export async function mirrorPostToNostr(
   owner: string,
   body: string,
@@ -85,6 +89,7 @@ export async function mirrorPostToNostr(
   const d = decodeBody(body);
   let text = "";
   const refs: string[] = [];
+  let video: { url: string; poster?: string; dim?: string } | null = null;
   if (d.kind === "text") text = d.text;
   else if (d.kind === "photo") {
     if (d.data.g) return false; // never leak gated (subscribers-only) content to Nostr
@@ -93,10 +98,18 @@ export async function mirrorPostToNostr(
   } else if (d.kind === "video") {
     if (d.data.g) return false;
     text = d.data.cap ?? "";
-    refs.push(d.data.cid);
-    // Include the poster too — HLS (.m3u8) won't play in a Nostr client, so a
-    // viewable thumbnail keeps the note from looking empty.
-    if (d.data.poster) refs.push(d.data.poster);
+    const url = httpsOnly(await resolveMediaUrl(d.data.cid).catch(() => null));
+    const poster = httpsOnly(d.data.poster ? await resolveMediaUrl(d.data.poster).catch(() => null) : null);
+    const uid = url ? streamUid(url) : undefined;
+    // Nostr apps play an MP4, not our streaming link.
+    const mp4 = uid ? await streamMp4(uid, MP4_WAIT_MS) : null;
+    if (mp4 === "pending") return false;
+    if (mp4) video = { url: mp4, poster: poster ?? undefined, dim: d.data.w && d.data.h ? `${d.data.w}x${d.data.h}` : undefined };
+    else {
+      refs.push(d.data.cid);
+      // No MP4: add the poster, so the note doesn't look empty.
+      if (d.data.poster) refs.push(d.data.poster);
+    }
   } else if (d.kind === "carousel") {
     if (d.data.g) return false;
     text = d.data.cap ?? "";
@@ -109,6 +122,8 @@ export async function mirrorPostToNostr(
   const urls = (
     await Promise.all(refs.map((r) => resolveMediaUrl(r).catch(() => null)))
   ).filter((u): u is string => !!u && /^https:\/\//i.test(u));
+
+  if (video) urls.push(video.url);
 
   const content = [text.trim(), ...urls].filter(Boolean).join("\n");
   if (!content) return false;
@@ -130,6 +145,14 @@ export async function mirrorPostToNostr(
       // Back-reference to the original post so a Nostr like can deep-link home.
       ...(postId ? [["r", rougeePostUrl(postId)]] : []),
       ...urls.map((u) => {
+        if (u === video?.url)
+          return [
+            "imeta",
+            `url ${u}`,
+            "m video/mp4",
+            ...(video.dim ? [`dim ${video.dim}`] : []),
+            ...(video.poster ? [`image ${video.poster}`] : []),
+          ];
         const m = mimeOf(u);
         return m ? ["imeta", `url ${u}`, `m ${m}`] : ["imeta", `url ${u}`];
       }),
@@ -138,6 +161,81 @@ export async function mirrorPostToNostr(
   });
   const res = await Promise.allSettled(getPool().publish(NOSTR_RELAYS, ev));
   return res.some((r) => r.status === "fulfilled");
+}
+
+// ── Copies still to send ──
+// A video's MP4 takes a while to be made. The copy is written down first, so
+// closing the app in the meantime only delays it.
+interface Waiting {
+  owner: string;
+  body: string;
+  meta: { name?: string; picture?: string };
+  postId?: string;
+  at: number;
+}
+const WAITING_KEY = "rougee:nostr-waiting";
+const GIVE_UP_MS = 3 * 86_400_000;
+const sending = new Set<string>();
+
+function waiting(): Waiting[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(WAITING_KEY) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function saveWaiting(list: Waiting[]): void {
+  try {
+    localStorage.setItem(WAITING_KEY, JSON.stringify(list.slice(-20)));
+  } catch {
+    /* storage full: it's still sent if the app stays open */
+  }
+}
+
+async function sendWaiting(w: Waiting): Promise<void> {
+  const key = w.postId ?? w.body;
+  if (sending.has(key)) return;
+  sending.add(key);
+  try {
+    if (await mirrorPostToNostr(w.owner, w.body, w.meta, w.postId, Math.floor(w.at / 1000)))
+      saveWaiting(waiting().filter((x) => (x.postId ?? x.body) !== key));
+  } finally {
+    sending.delete(key);
+  }
+}
+
+/** Send a new post's Nostr copy, however long its video takes. */
+export async function shareToNostr(owner: string, body: string, meta: Waiting["meta"], postId?: string): Promise<void> {
+  const d = decodeBody(body);
+  if (d.kind !== "video" || d.data.g) {
+    await mirrorPostToNostr(owner, body, meta, postId);
+    return;
+  }
+  const w: Waiting = { owner, body, meta, postId, at: Date.now() };
+  saveWaiting([...waiting(), w]);
+  await sendWaiting(w);
+}
+
+/** On opening the app: send copies that were still waiting when it closed. */
+export async function resumeNostrShares(owner: string): Promise<void> {
+  const list = waiting();
+  const fresh = list.filter((w) => Date.now() - w.at < GIVE_UP_MS);
+  if (fresh.length !== list.length) saveWaiting(fresh);
+  for (const w of fresh.filter((x) => x.owner === owner)) {
+    if (w.postId) {
+      // Asked directly: the SDK can't tell "deleted" from "offline".
+      const r = (await fetch(`${getConfig().apiUrl}/social/post/${encodeURIComponent(w.postId)}`)
+        .then((x) => x.json())
+        .catch(() => null)) as { post?: unknown; error?: string } | null;
+      if (!r) continue; // offline: next time
+      if (r.error === "Post not found") {
+        saveWaiting(waiting().filter((x) => x.postId !== w.postId)); // deleted since
+        continue;
+      }
+    }
+    await sendWaiting(w).catch(() => {});
+  }
 }
 
 /** Best-guess MIME from a media URL's extension (NIP-92 `m` field). */
