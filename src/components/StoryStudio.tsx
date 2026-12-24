@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Loader2, Music2, Sparkles, Trash2, Type, Wand2, X } from "lucide-react";
+import { Check, Loader2, Music2, Sparkles, Sticker, Trash2, Type, Wand2, X } from "lucide-react";
 import { STORY_MUSIC_SECONDS, type SoundRef, type StoryText } from "@/lib/envelope";
 import type { Sound } from "@/hooks/useSounds";
 import { STORY_LOOKS, storyLookById } from "@/lib/storyLooks";
+import { MAX_STICKERS, stickerGesture, stickerLabel, type StorySticker } from "@/lib/stickers";
 import { cn } from "@/lib/utils";
 import { feedImageWidth } from "@/lib/media";
 import MediaImage from "./MediaImage";
 import MediaVideo from "./MediaVideo";
 import { MusicAlignBar } from "./ReelMusicPreview";
+import StickerPicker, { StickerControls } from "./Sticker";
 import SoundPicker from "./SoundPicker";
 import StoryOverlay, { STORY_TEXT_COLORS, STORY_TEXT_STYLES, StoryFrame, storyTextClass, storyTextStyle } from "./StoryOverlay";
 import { STORY_EFFECTS } from "./StoryEffect";
@@ -33,6 +35,7 @@ export interface StudioSource {
 
 export interface StoryEdits {
   txts: StoryText[];
+  stk: StorySticker[];
   flt?: string;
   fx?: string;
   /** Music picked here. */
@@ -43,7 +46,9 @@ export interface StoryEdits {
 
 const MAX_TEXTS = 8;
 const MAX_CHARS = 220;
-type Tool = null | "filters" | "effects" | "music";
+/** Over the delete bin at the bottom of the frame? */
+const inBin = (f: DOMRect, x: number, y: number) => y > f.bottom - f.height * 0.14 && Math.abs(x - (f.left + f.width / 2)) < f.width * 0.18;
+type Tool = null | "sticker" | "filters" | "effects" | "music";
 
 /** @handles in the texts, deduped, without the @. */
 export function mentionsIn(txts: StoryText[]): string[] {
@@ -79,11 +84,15 @@ export default function StoryStudio({
   musicInVideo?: boolean;
 }) {
   const [txts, setTxts] = useState<StoryText[]>([]);
+  const [stk, setStk] = useState<StorySticker[]>([]);
+  /** The sticker being resized (tool = "sticker"). */
+  const [stkSel, setStkSel] = useState(0);
+  const [stkPicking, setStkPicking] = useState(false);
   const [flt, setFlt] = useState("none");
   const [fx, setFx] = useState("none");
   const [tool, setTool] = useState<Tool>(null);
   const [editing, setEditing] = useState<null | { index: number; draft: StoryText }>(null);
-  const [dragging, setDragging] = useState<null | { index: number; overTrash: boolean }>(null);
+  const [dragging, setDragging] = useState<null | { index: number; sticker?: boolean; overTrash: boolean }>(null);
   const [sound, setSound] = useState<Sound | null>(null);
   const [soundStart, setSoundStart] = useState(0);
   const [picking, setPicking] = useState(false);
@@ -96,13 +105,13 @@ export default function StoryStudio({
   // Escape closes the text editor, then the studio.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || picking) return;
+      if (e.key !== "Escape" || picking || stkPicking) return;
       if (editing) setEditing(null);
       else if (!busy) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, busy, picking, onClose]);
+  }, [editing, busy, picking, stkPicking, onClose]);
 
   // Briefly show the filter name after a swipe.
   useEffect(() => {
@@ -138,6 +147,39 @@ export default function StoryStudio({
     setEditing(null);
   };
 
+  // ── stickers: drag, pinch, tap to resize, drop on the bin ──
+  const addSticker = (k: string) => {
+    // Fan new ones out a little, so they don't land exactly on each other.
+    const n = stk.length;
+    setStk([...stk, { k, x: 50 + ((n * 9) % 27) - 9, y: 50 + ((n * 7) % 21) - 7, s: k.startsWith("e:") ? 24 : 36, r: 0 }]);
+    setStkSel(n);
+    setTool("sticker");
+  };
+  const patchSticker = (index: number, patch: Partial<StorySticker>) => setStk((list) => list.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  const removeSticker = (index: number) => {
+    setStk((list) => list.filter((_, i) => i !== index));
+    setTool(null);
+  };
+  const dragSticker = (index: number, e: React.PointerEvent) => {
+    e.stopPropagation();
+    const frame = frameRef.current?.getBoundingClientRect();
+    if (!frame) return;
+    let overTrash = false;
+    stickerGesture(e, frame, stk[index], {
+      move: (next, at) => {
+        overTrash = inBin(frame, at.x, at.y);
+        setDragging({ index, sticker: true, overTrash });
+        patchSticker(index, next);
+      },
+      end: (moved) => {
+        setDragging(null);
+        if (overTrash) return removeSticker(index);
+        setStkSel(index);
+        if (!moved) setTool("sticker");
+      },
+    });
+  };
+
   // ── drag a text; drop on the bin to delete; tap to edit ──
   const startDrag = (index: number, e: React.PointerEvent) => {
     e.stopPropagation();
@@ -153,7 +195,7 @@ export default function StoryStudio({
       moved = true;
       const x = Math.min(98, Math.max(2, orig.x + (dx / frame.width) * 100));
       const y = Math.min(98, Math.max(2, orig.y + (dy / frame.height) * 100));
-      const overTrash = ev.clientY > frame.bottom - frame.height * 0.14 && Math.abs(ev.clientX - (frame.left + frame.width / 2)) < frame.width * 0.18;
+      const overTrash = inBin(frame, ev.clientX, ev.clientY);
       setDragging({ index, overTrash });
       setTxts((list) => list.map((t, i) => (i === index ? { ...t, x, y } : t)));
     };
@@ -181,6 +223,7 @@ export default function StoryStudio({
     try {
       await onShare({
         txts,
+        stk,
         flt: flt !== "none" ? flt : undefined,
         fx: fx !== "none" ? fx : undefined,
         audio: sound ? { id: sound.id, url: sound.audioUrl, title: sound.title, artist: sound.artist, start: soundStart || undefined } : undefined,
@@ -228,7 +271,10 @@ export default function StoryStudio({
             ref={frameRef}
             className="absolute inset-0"
             style={{ touchAction: "none" }}
-            onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
+            onPointerDown={(e) => {
+              swipe.current = { x: e.clientX, y: e.clientY };
+              if (tool === "sticker") setTool(null);
+            }}
             onPointerUp={(e) => {
               const s = swipe.current;
               swipe.current = null;
@@ -244,6 +290,24 @@ export default function StoryStudio({
               flt={flt}
               fx={fx}
               txts={editing ? txts.filter((_, i) => i !== editing.index) : txts}
+              stk={stk}
+              renderSticker={(st, i, node) => (
+                <div
+                  key={i}
+                  role="button"
+                  aria-label={stickerLabel(st.k)}
+                  data-testid="studio-sticker"
+                  className={cn(
+                    "absolute -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none select-none",
+                    tool === "sticker" && stkSel === i && !dragging && "rounded-lg outline-dashed outline-1 outline-offset-4 outline-white/70",
+                    dragging?.sticker && dragging.index === i && dragging.overTrash && "scale-75 opacity-60",
+                  )}
+                  style={{ left: `${st.x}%`, top: `${st.y}%` }}
+                  onPointerDown={(e) => dragSticker(i, e)}
+                >
+                  {node}
+                </div>
+              )}
               renderText={(tx, i, node) => (
                 <div
                   key={i}
@@ -251,7 +315,7 @@ export default function StoryStudio({
                   data-testid="studio-text"
                   className={cn(
                     "absolute max-w-[90%] -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none select-none",
-                    dragging?.index === i && dragging.overTrash && "scale-75 opacity-60",
+                    dragging?.index === i && !dragging.sticker && dragging.overTrash && "scale-75 opacity-60",
                   )}
                   style={{ left: `${tx.x}%`, top: `${tx.y}%` }}
                   onPointerDown={(e) => startDrag(i, e)}
@@ -298,6 +362,9 @@ export default function StoryStudio({
               <div className="flex flex-col items-end gap-2.5">
                 <ToolButton label="Text" onClick={newText} disabled={txts.length >= MAX_TEXTS}>
                   <Type className="h-5 w-5" />
+                </ToolButton>
+                <ToolButton label="Stickers" active={tool === "sticker"} onClick={() => setStkPicking(true)} disabled={stk.length >= MAX_STICKERS}>
+                  <Sticker className="h-5 w-5" />
                 </ToolButton>
                 {!music && (
                   <ToolButton
@@ -351,6 +418,16 @@ export default function StoryStudio({
             </div>
           </div>
         )}
+        {tool === "sticker" && stk[stkSel] && (
+          <div className="absolute inset-x-3 bottom-full rounded-2xl bg-black/80 p-3 backdrop-blur">
+            <StickerControls
+              size={stk[stkSel].s}
+              rot={stk[stkSel].r ?? 0}
+              onChange={(p) => patchSticker(stkSel, { ...(p.size != null && { s: p.size }), ...(p.rot != null && { r: p.rot }) })}
+              onDelete={() => removeSticker(stkSel)}
+            />
+          </div>
+        )}
         {tool === "filters" && (
           <Strip>
             {STORY_LOOKS.map((l) => (
@@ -391,6 +468,7 @@ export default function StoryStudio({
       {playing && (
         <StudioMusic key={playing.url} url={playing.url} start={playing.start} seconds={musicSeconds} paused={picking} onDuration={setAudioDur} />
       )}
+      {stkPicking && <StickerPicker onSelect={addSticker} onClose={() => setStkPicking(false)} />}
       {picking && (
         <SoundPicker
           layer="z-[90]"

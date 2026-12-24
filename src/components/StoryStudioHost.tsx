@@ -25,6 +25,7 @@ export default function StoryStudioHost() {
         const body = encodeStory({
           ...b,
           txts: e.txts.length ? e.txts : undefined,
+          stk: e.stk.length ? e.stk : undefined,
           flt: e.flt,
           fx: e.fx,
           audio: b.audio ?? e.audio,

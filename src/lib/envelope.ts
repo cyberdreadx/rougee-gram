@@ -1,3 +1,4 @@
+import type { StorySticker } from "./stickers";
 /**
  * Post-body envelope.
  *
@@ -225,6 +226,8 @@ export interface StoryEnvelope {
   /** Story editor: text overlays, drawn live by the viewer (not burned in, so
    *  they work on videos and on re-shared media too). */
   txts?: StoryText[];
+  /** Story editor: stickers, under the texts (see stickers.ts). */
+  stk?: StorySticker[];
   /** Story editor: filter id (see storyLooks.ts). */
   flt?: string;
   /** Story editor: animated effect id (see StoryEffect.tsx). */
