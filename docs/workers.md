@@ -24,9 +24,11 @@ The URLs below are the ones in `netlify.toml` (or in code, where noted).
 | Dir | Worker name | Storage | Secrets | App variable |
 | --- | --- | --- | --- | --- |
 | `media` | `rougee-gram-media` | R2 `BUCKET`, Images `IMAGES` | `UPLOAD_SECRET` (optional), `CF_ACCOUNT_ID`, `CF_STREAM_TOKEN` | `VITE_CF_WORKER_URL` |
+| `alerts` | `rougee-alerts` | Durable Object `ALERTS`, rate limiter `LIMITER` | `EXPO_ACCESS_TOKEN` (optional) | `VITE_ALERTS_WORKER_URL` |
 | `bsky-provision` | `rougee-bsky-provision` | rate limiter `LIMITER` | `PDS_ADMIN_PASSWORD` | `VITE_BSKY_PROVISION_URL` |
 | `bsky-handles` | `rougee-bsky-handles` | none | none | none (route on `*.rougee.app`) |
 | `directory` | `rougee-directory` | KV `DIRECTORY` | none | `VITE_DIRECTORY_WORKER_URL` |
+| `invites` | `rougee-invites` | Durable Object `MEMBERS`, rate limiter `LIMITER` | none | `VITE_INVITES_WORKER_URL` |
 | `mentions` | `rougee-mentions` | KV `MENTIONS` | none | `VITE_MENTIONS_WORKER_URL` |
 | `moderation` | `rougee-moderation` | Durable Object `MOD` | `ADMIN_TOKEN`, `NOTIFY_WEBHOOK` (optional) | `VITE_MODERATION_WORKER_URL` |
 | `og` | `rougee-og` | none | none | none (used by the Netlify edge function) |

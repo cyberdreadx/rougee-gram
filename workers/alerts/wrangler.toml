@@ -1,0 +1,34 @@
+# Cloudflare Worker: phone alerts for what happens on Bluesky and Nostr.
+#
+# The RougeChain node already sends pushes for RouGee activity. This watches the
+# PUBLIC side of Bluesky and Nostr for people who turned alerts on, and sends the
+# rest through Expo. It never holds anyone's login or keys.
+#
+#   npx wrangler deploy --config workers/alerts/wrangler.toml
+#   # then VITE_ALERTS_WORKER_URL in netlify.toml
+#
+# Only if the Expo project has "enhanced security for push" switched on:
+#   npx wrangler secret put EXPO_ACCESS_TOKEN --config workers/alerts/wrangler.toml
+name = "rougee-alerts"
+main = "src/index.ts"
+compatibility_date = "2024-11-06"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ALLOW_ORIGIN = "*"
+RELAYS = "wss://relay.damus.io,wss://relay.primal.net,wss://nos.lol"
+BSKY_API = "https://public.api.bsky.app"
+EXPO_API = "https://exp.host"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "7302"
+simple = { limit = 10, period = 60 }
+
+[[durable_objects.bindings]]
+name = "ALERTS"
+class_name = "Alerts"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Alerts"]

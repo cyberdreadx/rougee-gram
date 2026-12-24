@@ -190,7 +190,14 @@ export function Privacy() {
         </li>
         <li>
           <strong>Notifications.</strong> If you turn on notifications, we store your device's push
-          token with your public key so we can send them, through Apple and Expo's push service.
+          token with your public key so we can send them, through Apple or Google and Expo's push
+          service. For Bluesky and Nostr alerts we also store your public Bluesky and Nostr IDs and
+          the accounts you've blocked, and check your public activity there. We never get your
+          logins or keys. You can switch this off in Settings.
+        </li>
+        <li>
+          <strong>Invites.</strong> When you have a @username, we store it with your member number,
+          and who invited you if you joined from someone's link.
         </li>
         <li>
           <strong>Translation.</strong> When you tap Translate, that text is sent to our
@@ -227,6 +234,7 @@ export function Privacy() {
         <li>sends deletion requests for your Nostr posts and blanks your Nostr profile;</li>
         <li>releases your @username and deletes your posts and profile from RougeChain;</li>
         <li>stops notifications and removes your device's push token;</li>
+        <li>removes your member number and invite record;</li>
         <li>erases your keys, messages and settings from your device.</li>
       </ul>
       <p>

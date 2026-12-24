@@ -80,6 +80,16 @@
   # workers/sounds. Until it's deployed the app falls back to a chain scan.
   VITE_SOUNDS_WORKER_URL = "https://rougee-sounds.rougee.workers.dev"
 
+  # Phone alerts for Bluesky and Nostr. See workers/alerts.
+  VITE_ALERTS_WORKER_URL = "https://rougee-alerts.rougee.workers.dev"
+
+  # Founding numbers and invites. See workers/invites.
+  VITE_INVITES_WORKER_URL = "https://rougee-invites.rougee.workers.dev"
+
+  # Android push: the first Android build number that has Firebase in it. Older
+  # installs crash if push starts without it. Blank = push stays off on Android.
+  VITE_ANDROID_PUSH_BUILD = ""
+
   # Promote Worker (watch-to-earn ads / boosted posts). See workers/promote.
   VITE_PROMOTE_WORKER_URL = "https://rougee-promote.rougee.workers.dev"
 
