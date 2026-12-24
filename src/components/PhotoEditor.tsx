@@ -19,6 +19,7 @@ import {
   RotateCw,
   SlidersHorizontal,
   Sparkles,
+  Sticker,
   Sun,
   SunMedium,
   Thermometer,
@@ -47,14 +48,20 @@ import {
   type Geometry,
 } from "@/lib/photoGL";
 import PhotoEditorBasic, {
+  PhotoSticker,
   TextControls,
   drawOverlays,
   ensureFonts,
   fontById,
+  hasContent,
   loadImage,
+  newSticker,
+  stickerImages,
   type Overlay,
   type PhotoEdit,
 } from "./PhotoEditorBasic";
+import StickerPicker, { StickerControls } from "./Sticker";
+import { useToast } from "./Toast";
 
 /**
  * Photo editor (GPU): looks with strength, pro adjustments, free crop/rotate/
@@ -72,7 +79,7 @@ export default function PhotoEditor(props: {
   return gl ? <ProEditor {...props} /> : <PhotoEditorBasic {...props} />;
 }
 
-type Tab = "filters" | "adjust" | "crop" | "text";
+type Tab = "filters" | "adjust" | "crop" | "text" | "stickers";
 
 const TOOL_ICONS: Record<AdjustKey, typeof Sun> = {
   exposure: Sun,
@@ -108,11 +115,13 @@ function ProEditor({
 }) {
   const { t } = useTranslation();
   const [params, setParams] = useState<EditParams>(initial?.params ?? DEFAULT_PARAMS);
-  const [tab, setTab] = useState<Tab>(initial?.overlays.length ? "text" : "filters");
+  const [tab, setTab] = useState<Tab>(!initial?.overlays.length ? "filters" : initial.overlays.some((o) => !o.sticker) ? "text" : "stickers");
   const [tool, setTool] = useState<AdjustKey>("exposure");
   const [overlays, setOverlays] = useState<Overlay[]>(initial?.overlays ?? []);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const { toast } = useToast();
   const [comparing, setComparing] = useState(false);
   const [failed, setFailed] = useState(false);
   const [natural, setNatural] = useState<{ W: number; H: number } | null>(null);
@@ -326,17 +335,19 @@ function ProEditor({
         cv.height = out.h;
         const ctx = cv.getContext("2d")!;
         ctx.drawImage(glCanvas, 0, 0);
-        if (overlays.some((o) => o.text.trim())) {
+        if (overlays.some(hasContent)) {
           await ensureFonts(overlays, out.h);
-          drawOverlays(ctx, overlays, out.w, out.h);
+          drawOverlays(ctx, overlays, out.w, out.h, await stickerImages(overlays));
         }
         const blob = await new Promise<Blob>((resolve, reject) =>
           cv.toBlob((b) => (b ? resolve(b) : reject(new Error("Export failed"))), "image/webp", 0.92),
         );
-        onSave(blob, { params, overlays: overlays.filter((o) => o.text.trim()) });
+        onSave(blob, { params, overlays: overlays.filter(hasContent) });
       } finally {
         g.dispose();
       }
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't save the photo", "error");
     } finally {
       setSaving(false);
     }
@@ -427,6 +438,21 @@ function ProEditor({
           )}
           {!comparing &&
             overlays.map((o) => {
+              if (o.sticker)
+                return (
+                  <PhotoSticker
+                    key={o.id}
+                    o={o}
+                    stage={stageRef}
+                    height={disp.h}
+                    selected={selectedId === o.id}
+                    onSelect={() => {
+                      setTab("stickers");
+                      setSelectedId(o.id);
+                    }}
+                    onChange={(patch) => updateText(o.id, patch)}
+                  />
+                );
               const f = fontById(o.fontId);
               return (
                 <div
@@ -615,6 +641,22 @@ function ProEditor({
             </div>
           )}
 
+          {tab === "stickers" && (
+            <div className="space-y-3">
+              {selected?.sticker && (
+                <StickerControls
+                  size={selected.size}
+                  rot={selected.rot ?? 0}
+                  onChange={(patch) => updateText(selected.id, patch)}
+                  onDelete={() => removeText(selected.id)}
+                />
+              )}
+              <button onClick={() => setPicking(true)} className="mx-auto flex items-center gap-2 rounded-xl bg-white/10 px-5 py-2.5 text-sm font-semibold">
+                <Sticker className="h-4 w-4" /> {t("sticker.add", "Add sticker")}
+              </button>
+            </div>
+          )}
+
           {tab === "text" &&
             (selected ? (
               <TextControls
@@ -640,20 +682,21 @@ function ProEditor({
         </div>
 
         {/* tabs */}
-        <div className="mt-1 grid grid-cols-4 border-t border-white/10 pb-[calc(env(safe-area-inset-bottom)+0.25rem)]">
+        <div className="mt-1 grid grid-cols-5 border-t border-white/10 pb-[calc(env(safe-area-inset-bottom)+0.25rem)]">
           {(
             [
               ["filters", Wand2, t("editor.tabFilters", "Filters")],
               ["adjust", SlidersHorizontal, t("editor.tabAdjust", "Adjust")],
               ["crop", CropIcon, t("editor.tabCrop", "Crop")],
               ["text", Type, t("editor.tabText", "Text")],
+              ["stickers", Sticker, t("sticker.title", "Stickers")],
             ] as const
           ).map(([id, Icon, label]) => (
             <button
               key={id}
               onClick={() => {
                 setTab(id);
-                if (id !== "text") setSelectedId(null);
+                setSelectedId(null);
               }}
               className={cn(
                 "flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
@@ -667,6 +710,16 @@ function ProEditor({
           ))}
         </div>
       </div>
+      {picking && (
+        <StickerPicker
+          onSelect={(k) => {
+            const o = newSticker(nextId.current++, k);
+            setOverlays((prev) => [...prev, o]);
+            setSelectedId(o.id);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </div>,
     document.body,
   );

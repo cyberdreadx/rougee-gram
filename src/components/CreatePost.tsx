@@ -647,6 +647,7 @@ export default function CreatePostDialog({
     const tags = [...new Set([...storyTags, ...e.mentions])];
     return {
       txts: e.txts.length ? e.txts : undefined,
+      stk: e.stk.length ? e.stk : undefined,
       flt: e.flt,
       fx: e.fx,
       audio: e.audio,

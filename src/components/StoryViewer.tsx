@@ -31,6 +31,7 @@ import StoryMusic from "./StoryMusic";
 import { useFeedMuted } from "@/lib/mute";
 import RichText from "./RichText";
 import TagStickers from "./TagStickers";
+import { cleanStickers } from "@/lib/stickers";
 import StoryOverlay, { StoryFrame, cleanStoryTexts } from "./StoryOverlay";
 import { storyLookById } from "@/lib/storyLooks";
 import { useMyUsername, useUsername } from "@/hooks/useUsername";
@@ -694,7 +695,7 @@ function SeenByRow({ viewer, at, emoji }: { viewer: string; at: number; emoji?: 
  * as before. Texts with an @mention open that profile.
  */
 function EditedFrame({ data, onTag, children }: { data: StoryEnvelope; onTag: (h: string) => void; children: React.ReactNode }) {
-  const edited = !!((Array.isArray(data.txts) && data.txts.length) || data.flt || data.fx);
+  const edited = !!((Array.isArray(data.txts) && data.txts.length) || (Array.isArray(data.stk) && data.stk.length) || data.flt || data.fx);
   if (!edited) return <>{children}</>;
   return (
     <StoryFrame className="relative overflow-hidden">
@@ -704,6 +705,7 @@ function EditedFrame({ data, onTag, children }: { data: StoryEnvelope; onTag: (h
       <StoryOverlay
         flt={data.flt}
         fx={data.fx}
+        stk={cleanStickers(data.stk)}
         txts={cleanStoryTexts(data.txts)}
         onTextTap={(tx) => {
           const m = /@([a-z0-9_]{3,20})/i.exec(tx.t);

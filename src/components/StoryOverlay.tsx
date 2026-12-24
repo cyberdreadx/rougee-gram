@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { StoryText } from "@/lib/envelope";
 import { storyLookById } from "@/lib/storyLooks";
+import type { StorySticker } from "@/lib/stickers";
+import { StickerArt } from "./Sticker";
 import StoryEffect from "./StoryEffect";
 
 export const STORY_TEXT_STYLES = [
@@ -85,13 +87,17 @@ export const storyTextClass = (st?: string) =>
 export default function StoryOverlay({
   flt,
   fx,
+  stk,
   txts,
+  renderSticker,
   renderText,
   onTextTap,
 }: {
   flt?: string;
   fx?: string;
+  stk?: StorySticker[];
   txts?: StoryText[];
+  renderSticker?: (st: StorySticker, i: number, node: ReactNode) => ReactNode;
   renderText?: (tx: StoryText, i: number, node: ReactNode) => ReactNode;
   onTextTap?: (tx: StoryText) => void;
 }) {
@@ -105,6 +111,21 @@ export default function StoryOverlay({
         />
       )}
       <StoryEffect id={fx} />
+      {(stk ?? []).map((st, i) => {
+        const node = <StickerArt k={st.k} width={`${st.s}cqw`} rot={st.r} />;
+        return renderSticker ? (
+          renderSticker(st, i, node)
+        ) : (
+          <div
+            key={i}
+            data-testid="story-sticker"
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${st.x}%`, top: `${st.y}%` }}
+          >
+            {node}
+          </div>
+        );
+      })}
       {(txts ?? []).map((tx, i) => {
         const node = (
           <span className={storyTextClass(tx.st)} style={storyTextStyle(tx)}>

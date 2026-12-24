@@ -8,7 +8,7 @@ import Modal from "./Modal";
  * the same GIPHY key. Selecting a GIF returns its URL, which the caller attaches
  * to a comment (stored as `gif` in the comment envelope, rendered inline).
  */
-const GIPHY_KEY = "jzWGk9fn3u9fcckMiyqYNekZOBHQCDYg";
+export const GIPHY_KEY = "jzWGk9fn3u9fcckMiyqYNekZOBHQCDYg";
 const GIPHY_SEARCH = "https://api.giphy.com/v1/gifs/search";
 const GIPHY_TRENDING = "https://api.giphy.com/v1/gifs/trending";
 

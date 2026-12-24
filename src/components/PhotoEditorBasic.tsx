@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Type, Trash2, Loader2, Check, X } from "lucide-react";
+import { Sticker, Type, Trash2, Loader2, Check, X } from "lucide-react";
+import { loadSticker, stickerEmoji, stickerGesture, stickerLabel } from "@/lib/stickers";
+import { useToast } from "./Toast";
+import StickerPicker, { StickerArt, StickerControls } from "./Sticker";
 import type { EditParams } from "@/lib/photoGL";
 import { cn } from "@/lib/utils";
 
@@ -103,7 +106,14 @@ export interface Overlay {
   size: number;
   fontId: string;
   color: string;
+  /** A sticker instead of text (see stickers.ts); `size` is then its width. */
+  sticker?: string;
+  /** Sticker rotation in degrees. */
+  rot?: number;
 }
+
+/** Stickers, and texts with something in them. */
+export const hasContent = (o: Overlay) => !!o.sticker || !!o.text.trim();
 
 /** Everything done to a photo, so opening the editor again picks up where you left off. */
 export interface PhotoEdit {
@@ -134,6 +144,8 @@ export default function PhotoEditorBasic({
   const [overlays, setOverlays] = useState<Overlay[]>(initial?.overlays ?? []);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const { toast } = useToast();
   const [stageH, setStageH] = useState(0);
   const nextId = useRef(Math.max(0, ...overlays.map((o) => o.id)) + 1);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -207,7 +219,9 @@ export default function PhotoEditorBasic({
     setSaving(true);
     try {
       const blob = await renderToBlob(src, filter.ops, overlays);
-      onSave(blob, { overlays: overlays.filter((o) => o.text.trim()), filterId: filter.id });
+      onSave(blob, { overlays: overlays.filter(hasContent), filterId: filter.id });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't save the photo", "error");
     } finally {
       setSaving(false);
     }
@@ -251,6 +265,18 @@ export default function PhotoEditorBasic({
             onLoad={() => setStageH(imgRef.current?.clientHeight ?? 0)}
           />
           {overlays.map((o) => {
+            if (o.sticker)
+              return (
+                <PhotoSticker
+                  key={o.id}
+                  o={o}
+                  stage={stageRef}
+                  height={stageH}
+                  selected={selectedId === o.id}
+                  onSelect={() => setSelectedId(o.id)}
+                  onChange={(patch) => update(o.id, patch)}
+                />
+              );
             const f = fontById(o.fontId);
             return (
               <div
@@ -286,7 +312,9 @@ export default function PhotoEditorBasic({
 
       {/* controls */}
       <div className="space-y-3 bg-black/95 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
-        {selected ? (
+        {selected?.sticker ? (
+          <StickerControls size={selected.size} rot={selected.rot ?? 0} onChange={(patch) => update(selected.id, patch)} onDelete={() => remove(selected.id)} />
+        ) : selected ? (
           <TextControls
             overlay={selected}
             onChange={(patch) => update(selected.id, patch)}
@@ -321,17 +349,81 @@ export default function PhotoEditorBasic({
                 </button>
               ))}
             </div>
-            <button
-              onClick={addText}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 py-2.5 text-sm font-semibold text-white"
-            >
-              <Type className="h-4 w-4" /> {t("editor.addText")}
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={addText}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 py-2.5 text-sm font-semibold text-white"
+              >
+                <Type className="h-4 w-4" /> {t("editor.addText")}
+              </button>
+              <button
+                onClick={() => setPicking(true)}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 py-2.5 text-sm font-semibold text-white"
+              >
+                <Sticker className="h-4 w-4" /> {t("sticker.title", "Stickers")}
+              </button>
+            </div>
           </>
         )}
       </div>
+      {picking && (
+        <StickerPicker
+          onSelect={(k) => {
+            const o = newSticker(nextId.current++, k);
+            setOverlays((prev) => [...prev, o]);
+            setSelectedId(o.id);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </div>,
     document.body,
+  );
+}
+
+export const newSticker = (id: number, k: string): Overlay => ({ id, text: "", x: 50, y: 50, size: 25, fontId: "classic", color: "#ffffff", sticker: k, rot: 0 });
+
+/** A sticker on the photo: drag, pinch, tap to pick. */
+export function PhotoSticker({
+  o,
+  stage,
+  height,
+  selected,
+  onSelect,
+  onChange,
+}: {
+  o: Overlay;
+  stage: React.RefObject<HTMLElement | null>;
+  /** Height of the photo on screen. */
+  height: number;
+  selected: boolean;
+  onSelect: () => void;
+  onChange: (patch: Partial<Overlay>) => void;
+}) {
+  return (
+    <div
+      role="button"
+      aria-label={stickerLabel(o.sticker!)}
+      data-testid="photo-sticker"
+      className={cn(
+        "absolute -translate-x-1/2 -translate-y-1/2 cursor-move touch-none select-none",
+        selected && "outline-dashed outline-1 outline-offset-4 outline-white/60",
+      )}
+      style={{ left: `${o.x}%`, top: `${o.y}%` }}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        onSelect();
+        const frame = stage.current?.getBoundingClientRect();
+        if (!frame) return;
+        stickerGesture(e, frame, { x: o.x, y: o.y, s: o.size, r: o.rot }, {
+          move: (n) => onChange({ x: n.x, y: n.y, size: n.s, rot: n.r }),
+          end: () => {},
+        });
+      }}
+    >
+      <StickerArt k={o.sticker!} width={`${(o.size / 100) * height}px`} rot={o.rot} still />
+    </div>
   );
 }
 
@@ -431,19 +523,50 @@ async function renderToBlob(src: string, ops: FilterOp[], overlays: Overlay[]): 
   // Ensure the fonts we use are loaded before drawing text to canvas.
   await ensureFonts(overlays, h);
 
-  drawOverlays(ctx, overlays, w, h);
+  drawOverlays(ctx, overlays, w, h, await stickerImages(overlays));
 
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Export failed"))), "image/webp", 0.92),
   );
 }
 
+type StickerImages = Map<string, HTMLImageElement>;
+
+/** The pictures of the stickers used, ready to draw. Throws if one won't load. */
+export async function stickerImages(overlays: Overlay[]): Promise<StickerImages> {
+  const out: StickerImages = new Map();
+  await Promise.all(
+    [...new Set(overlays.flatMap((o) => o.sticker ?? []))].map(async (k) => {
+      const img = await loadSticker(k);
+      if (img) out.set(k, img);
+    }),
+  );
+  return out;
+}
+
 /** Burn text overlays into a 2D canvas of size w×h (positions are % of it). */
-export function drawOverlays(ctx: CanvasRenderingContext2D, overlays: Overlay[], w: number, h: number) {
+export function drawOverlays(ctx: CanvasRenderingContext2D, overlays: Overlay[], w: number, h: number, art: StickerImages) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const o of overlays) {
-    if (!o.text.trim()) continue;
+    if (!hasContent(o)) continue;
+    if (o.sticker) {
+      const side = (o.size / 100) * h;
+      const img = art.get(o.sticker);
+      ctx.save();
+      ctx.translate((o.x / 100) * w, (o.y / 100) * h);
+      ctx.rotate(((o.rot ?? 0) * Math.PI) / 180);
+      if (img) {
+        const ih = side * (img.naturalHeight / img.naturalWidth);
+        ctx.drawImage(img, -side / 2, -ih / 2, side, ih);
+      } else {
+        ctx.font = `${side}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        ctx.fillStyle = "#000";
+        ctx.fillText(stickerEmoji(o.sticker), 0, 0);
+      }
+      ctx.restore();
+      continue;
+    }
     const f = fontById(o.fontId);
     const px = (o.size / 100) * h;
     ctx.font = `${f.weight} ${px}px ${f.family}`;
