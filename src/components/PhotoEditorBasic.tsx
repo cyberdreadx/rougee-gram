@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Type, Trash2, Loader2, Check, X } from "lucide-react";
+import type { EditParams } from "@/lib/photoGL";
 import { cn } from "@/lib/utils";
 
 /**
@@ -104,26 +105,37 @@ export interface Overlay {
   color: string;
 }
 
+/** Everything done to a photo, so opening the editor again picks up where you left off. */
+export interface PhotoEdit {
+  overlays: Overlay[];
+  /** Full editor. */
+  params?: EditParams;
+  /** Basic editor (no WebGL). */
+  filterId?: string;
+}
+
 export function fontById(id: string): FontStyle {
   return FONTS.find((f) => f.id === id) ?? FONTS[0];
 }
 
 export default function PhotoEditorBasic({
   src,
+  initial,
   onSave,
   onClose,
 }: {
   src: string;
-  onSave: (blob: Blob) => void;
+  initial?: PhotoEdit;
+  onSave: (blob: Blob, edit: PhotoEdit) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<Filter>(FILTERS[0]);
-  const [overlays, setOverlays] = useState<Overlay[]>([]);
+  const [filter, setFilter] = useState<Filter>(() => FILTERS.find((f) => f.id === initial?.filterId) ?? FILTERS[0]);
+  const [overlays, setOverlays] = useState<Overlay[]>(initial?.overlays ?? []);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [stageH, setStageH] = useState(0);
-  const nextId = useRef(1);
+  const nextId = useRef(Math.max(0, ...overlays.map((o) => o.id)) + 1);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const dragRef = useRef<{ id: number; dx: number; dy: number } | null>(null);
@@ -195,7 +207,7 @@ export default function PhotoEditorBasic({
     setSaving(true);
     try {
       const blob = await renderToBlob(src, filter.ops, overlays);
-      onSave(blob);
+      onSave(blob, { overlays: overlays.filter((o) => o.text.trim()), filterId: filter.id });
     } finally {
       setSaving(false);
     }

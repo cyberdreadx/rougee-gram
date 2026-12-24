@@ -53,6 +53,7 @@ import PhotoEditorBasic, {
   fontById,
   loadImage,
   type Overlay,
+  type PhotoEdit,
 } from "./PhotoEditorBasic";
 
 /**
@@ -61,8 +62,10 @@ import PhotoEditorBasic, {
  * Falls back to the basic editor when WebGL isn't available.
  */
 export default function PhotoEditor(props: {
+  /** The untouched photo, even when `initial` holds earlier edits of it. */
   src: string;
-  onSave: (blob: Blob) => void;
+  initial?: PhotoEdit;
+  onSave: (blob: Blob, edit: PhotoEdit) => void;
   onClose: () => void;
 }) {
   const [gl] = useState(webglSupported);
@@ -94,18 +97,20 @@ const EXPORT_LONG = 2048;
 
 function ProEditor({
   src,
+  initial,
   onSave,
   onClose,
 }: {
   src: string;
-  onSave: (blob: Blob) => void;
+  initial?: PhotoEdit;
+  onSave: (blob: Blob, edit: PhotoEdit) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [params, setParams] = useState<EditParams>(DEFAULT_PARAMS);
-  const [tab, setTab] = useState<Tab>("filters");
+  const [params, setParams] = useState<EditParams>(initial?.params ?? DEFAULT_PARAMS);
+  const [tab, setTab] = useState<Tab>(initial?.overlays.length ? "text" : "filters");
   const [tool, setTool] = useState<AdjustKey>("exposure");
-  const [overlays, setOverlays] = useState<Overlay[]>([]);
+  const [overlays, setOverlays] = useState<Overlay[]>(initial?.overlays ?? []);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -120,7 +125,7 @@ function ProEditor({
   const scaleRef = useRef(1);
   const areaRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const nextId = useRef(1);
+  const nextId = useRef(Math.max(0, ...overlays.map((o) => o.id)) + 1);
   const dragRef = useRef<{ id: number; dx: number; dy: number } | null>(null);
 
   const geo = params.geo;
@@ -328,7 +333,7 @@ function ProEditor({
         const blob = await new Promise<Blob>((resolve, reject) =>
           cv.toBlob((b) => (b ? resolve(b) : reject(new Error("Export failed"))), "image/webp", 0.92),
         );
-        onSave(blob);
+        onSave(blob, { params, overlays: overlays.filter((o) => o.text.trim()) });
       } finally {
         g.dispose();
       }
@@ -343,7 +348,7 @@ function ProEditor({
     geo.aspect !== "original" || geo.quarter !== 0 || geo.straighten !== 0 || geo.flip || geo.zoom !== 1;
 
   if (failed) {
-    return <PhotoEditorBasic src={src} onSave={onSave} onClose={onClose} />;
+    return <PhotoEditorBasic src={src} initial={initial} onSave={onSave} onClose={onClose} />;
   }
 
   return createPortal(

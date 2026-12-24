@@ -3,7 +3,7 @@ import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
 import { useMyUsername } from "@/hooks/useUsername";
 import { getSigner, ensureNostrProfile } from "@/lib/nostrAuth";
-import { getMirrorPref } from "@/lib/nostrMirror";
+import { getMirrorPref, resumeNostrShares } from "@/lib/nostrMirror";
 import { resolveMediaUrl } from "@/lib/media";
 import { repairBskyAvatar, ensureBlueskyAccount, syncBskyHandle } from "@/lib/bskyAuto";
 import { refreshSessionProfile } from "@/lib/bsky";
@@ -39,6 +39,8 @@ export function useAutoIdentity(enabled: boolean) {
             picture: pic && /^https:\/\//.test(pic) ? pic : undefined,
           });
         })().catch(() => {});
+        // Videos whose Nostr copy was still being made when the app closed.
+        void resumeNostrShares(owner).catch(() => {});
       }
       // Bluesky: sign in to (or create) the automatic account.
       ensureBlueskyAccount({

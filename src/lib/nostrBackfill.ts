@@ -112,18 +112,20 @@ export async function runBackfill(
   for (let i = 0; i < jobs.length; i++) {
     const { post, old } = jobs[i];
     try {
-      if (old.length) {
-        // NIP-09: retire the copy that lacks the back-link before replacing it.
-        const del = await signer.sign({
-          kind: 5,
-          created_at: Math.floor(Date.now() / 1000),
-          content: "Replaced with a linked copy",
-          tags: [...old.map((id) => ["e", id]), ["k", "1"]],
-        });
-        await Promise.allSettled(pool.publish(NOSTR_RELAYS, del));
-      }
       const createdAt = Math.floor(new Date(post.created_at).getTime() / 1000);
-      if (await mirrorPostToNostr(owner, post.body, meta, post.id, createdAt)) ok++;
+      if (await mirrorPostToNostr(owner, post.body, meta, post.id, createdAt)) {
+        ok++;
+        if (old.length) {
+          // NIP-09: retire the copy that lacks the back-link, now it is replaced.
+          const del = await signer.sign({
+            kind: 5,
+            created_at: Math.floor(Date.now() / 1000),
+            content: "Replaced with a linked copy",
+            tags: [...old.map((id) => ["e", id]), ["k", "1"]],
+          });
+          await Promise.allSettled(pool.publish(NOSTR_RELAYS, del));
+        }
+      }
     } catch {
       /* skip this one, keep going */
     }

@@ -211,6 +211,30 @@ export default {
       );
     }
 
+    // A plain MP4 of a Stream video, for places that can't play HLS (Nostr apps).
+    // Asking the first time makes Stream build it; ask again until it's ready.
+    if (request.method === "POST" && url.pathname === "/stream/mp4") {
+      if (env.UPLOAD_SECRET && request.headers.get("X-Upload-Secret") !== env.UPLOAD_SECRET) {
+        return json({ error: "unauthorized" }, 401, env);
+      }
+      if (!env.CF_ACCOUNT_ID || !env.CF_STREAM_TOKEN) {
+        return json({ error: "stream not configured" }, 501, env);
+      }
+      const uid = (url.searchParams.get("uid") || "").replace(/[^a-z0-9]/gi, "").slice(0, 64);
+      if (!uid) return json({ error: "missing uid" }, 400, env);
+      const api = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/stream/${uid}/downloads`;
+      const ask = async (method: "GET" | "POST") => {
+        const r = await fetch(api, { method, headers: { Authorization: `Bearer ${env.CF_STREAM_TOKEN}` } });
+        const d = (await r.json().catch(() => ({}))) as {
+          result?: { default?: { status?: string; url?: string } };
+        };
+        return r.ok ? d.result?.default : undefined;
+      };
+      const mp4 = (await ask("GET")) ?? (await ask("POST"));
+      if (!mp4) return json({ error: "mp4 unavailable" }, 502, env);
+      return json({ ready: mp4.status === "ready", failed: mp4.status === "error", url: mp4.url }, 200, env);
+    }
+
     // ── Serve ─────────────────────────────────────────────────
     if (request.method === "GET" && url.pathname.startsWith("/f/")) {
       const objectKey = decodeURIComponent(url.pathname.slice(3));
