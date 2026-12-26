@@ -1,5 +1,5 @@
 import { rc } from "./rouge";
-import { resolveAddress, handleFromAddress } from "./format";
+import { keyForAddress, resolveAddress, handleFromAddress } from "./format";
 import { decodeBody, sanitizeLinks, type ProfileEnvelope, type ProfileLink } from "./envelope";
 
 /**
@@ -132,6 +132,11 @@ function rememberProfile(p: Profile): void {
 /** The last-known profile saved on this device (placeholder while refreshing). */
 export function savedProfile(pubkey: string): Profile | undefined {
   return savedMap()[pubkey];
+}
+
+/** The public key behind an address, if this device has come across them. */
+export function knownKeyFor(address: string): string | undefined {
+  return keyForAddress(address) ?? Object.values(savedMap()).find((p) => p.address === address)?.pubkey;
 }
 
 export function invalidateProfile(pubkey: string): void {

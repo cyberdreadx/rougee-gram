@@ -10,6 +10,11 @@ export function shortAddress(addr: string, lead = 8, tail = 4): string {
 // Resolving a ~3900-char pubkey to a bech32m address is pure crypto (hashing),
 // but not free — cache results for the session.
 const addrCache = new Map<string, string>();
+// …and the way back: an address is a one-way hash, so remember whose it is.
+const keyByAddr = new Map<string, string>();
+
+/** The public key behind an address already worked out this session. */
+export const keyForAddress = (addr: string): string | undefined => keyByAddr.get(addr);
 
 export async function resolveAddress(pubkey: string): Promise<string> {
   if (!pubkey) return "";
@@ -18,6 +23,7 @@ export async function resolveAddress(pubkey: string): Promise<string> {
   try {
     const addr = await pubkeyToAddress(pubkey);
     addrCache.set(pubkey, addr);
+    keyByAddr.set(addr, pubkey);
     return addr;
   } catch {
     // Fall back to a short slice of the hex pubkey.
