@@ -1,5 +1,5 @@
 /**
- * Push notifications for the iPhone app.
+ * Push notifications for the phone apps.
  *
  * The RougeChain node already sends pushes for likes, comments, reposts,
  * follows, new messages and tips (core/daemon/src/push.rs + social_push.rs),
@@ -10,11 +10,13 @@
  *      the RouGee Expo project that holds the APNs key),
  *   3. register that token with the node, signed by the account key.
  *
- * Web: no-op. Android: off until Firebase is set up (FCM), since registering
- * without it crashes the app.
+ * Web: no-op. Android works the same way through Firebase (FCM), but only in
+ * builds that include it (VITE_ANDROID_PUSH_BUILD and later): registering
+ * without it crashes the app, and older installs get this code over the air.
  */
 import type { WalletKeys } from "@rougechain/sdk";
-import { isNativeIOS } from "./native";
+import { alertsSupported, startAlerts, stopAlerts } from "./alerts";
+import { isNativeIOS, nativePlatform } from "./native";
 import { rc } from "./rouge";
 
 /** The RouGee project on expo.dev (holds the APNs key for com.rougee.io). */
@@ -26,8 +28,18 @@ const ASKED_KEY = "rougee:push-asked";
 
 export type PushState = "unsupported" | "prompt" | "granted" | "denied";
 
+const ANDROID_FROM = Number(import.meta.env.VITE_ANDROID_PUSH_BUILD) || 0;
+
 export function pushSupported(): boolean {
-  return isNativeIOS && Boolean(EXPO_PROJECT_ID);
+  if (!EXPO_PROJECT_ID) return false;
+  return isNativeIOS || (nativePlatform === "android" && ANDROID_FROM > 0);
+}
+
+/** False on an Android install from before Firebase was added. */
+async function buildHasPush(): Promise<boolean> {
+  if (isNativeIOS) return true;
+  const { App } = await import("@capacitor/app");
+  return Number((await App.getInfo()).build) >= ANDROID_FROM;
 }
 
 function lsGet(k: string): string | null {
@@ -55,7 +67,7 @@ function deviceId(): string {
 }
 
 export async function getPushState(): Promise<PushState> {
-  if (!pushSupported()) return "unsupported";
+  if (!pushSupported() || !(await buildHasPush())) return "unsupported";
   const { PushNotifications } = await import("@capacitor/push-notifications");
   const p = await PushNotifications.checkPermissions();
   if (p.receive === "granted") return "granted";
@@ -68,16 +80,16 @@ export function pushAsked(): boolean {
   return lsGet(ASKED_KEY) === "1";
 }
 
-async function expoTokenFor(apnsToken: string): Promise<string> {
+async function expoTokenFor(deviceToken: string): Promise<string> {
   const res = await fetch("https://exp.host/--/api/v2/push/getExpoPushToken", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
-      type: "apns",
+      type: isNativeIOS ? "apns" : "fcm",
       deviceId: deviceId(),
       development: import.meta.env.DEV,
       appId: APP_ID,
-      deviceToken: apnsToken,
+      deviceToken,
       projectId: EXPO_PROJECT_ID,
     }),
   });
@@ -106,9 +118,10 @@ async function ensureListeners(navigate: (path: string) => void) {
     if (!wallet) return;
     try {
       const expoToken = await expoTokenFor(value);
+      if (alertsSupported()) startAlerts(expoToken);
       const mark = `${wallet.publicKey}|${expoToken}`;
       if (lsGet(REGISTERED_KEY) === mark) return; // already registered with the node
-      const res = await rc().registerPushToken(wallet, expoToken, "ios");
+      const res = await rc().registerPushToken(wallet, expoToken, isNativeIOS ? "ios" : "android");
       if (res.success) lsSet(REGISTERED_KEY, mark);
       else console.warn("[push] node rejected token:", res.error);
     } catch (e) {
@@ -155,7 +168,7 @@ export async function startPush(
   navigate: (path: string) => void,
   { ask = false }: { ask?: boolean } = {},
 ): Promise<PushState> {
-  if (!pushSupported()) return "unsupported";
+  if (!pushSupported() || !(await buildHasPush())) return "unsupported";
   currentWallet = wallet;
   await ensureListeners(navigate);
   const { PushNotifications } = await import("@capacitor/push-notifications");
@@ -165,6 +178,8 @@ export async function startPush(
     perm = await PushNotifications.requestPermissions();
   }
   if (perm.receive !== "granted") return perm.receive === "denied" ? "denied" : "prompt";
+  if (!isNativeIOS)
+    await PushNotifications.createChannel({ id: "default", name: "RouGee", importance: 4, visibility: 0 }).catch(() => {});
   await PushNotifications.register(); // → "registration" listener above
   return "granted";
 }
@@ -173,6 +188,7 @@ export async function startPush(
 export async function stopPush(wallet: WalletKeys | null): Promise<void> {
   if (!pushSupported() || !wallet) return;
   currentWallet = null;
+  await stopAlerts();
   try {
     lsSet(REGISTERED_KEY, "");
     await rc().unregisterPushToken(wallet);

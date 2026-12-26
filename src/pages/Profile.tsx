@@ -41,6 +41,8 @@ import { AddToFeedButton } from "@/components/CustomFeeds";
 import NoteEditor from "@/components/NoteEditor";
 import { FollowingModal, FollowersModal } from "@/components/FollowListModal";
 import { latestActiveNote, type Note } from "@/hooks/useNotes";
+import FoundingBadge from "@/components/FoundingBadge";
+import { useMember } from "@/hooks/useMembership";
 import { useVerified } from "@/hooks/useVerified";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import Handle from "@/components/Handle";
@@ -93,6 +95,7 @@ export default function Profile() {
   const stats = useArtistStats(pubkey || undefined);
   const posts = useUserPosts(pubkey || undefined);
   const verified = useVerified(pubkey || undefined);
+  const { data: member } = useMember(pubkey);
   const [tab, setTab] = useState<ProfileTab>("posts");
   const [followList, setFollowList] = useState<null | "following" | "followers">(null);
   const followersX = useCombinedFollows(pubkey, "followers");
@@ -210,6 +213,7 @@ export default function Profile() {
           <div className="flex items-center gap-1 font-semibold">
             <span>{profile ? displayName(profile) : shortAddress(address ?? "")}</span>
             {verified && <VerifiedBadge size={18} />}
+            {member?.founder && member.n && <FoundingBadge n={member.n} />}
           </div>
           <Handle pubkey={pubkey} className="text-sm" />
           <CopyAddress address={profile?.address ?? address ?? ""} />

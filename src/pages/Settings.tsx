@@ -76,7 +76,7 @@ import {
 } from "@/hooks/usePromote";
 import { promoteEnabled } from "@/lib/promote";
 import { Rocket, QrCode, UserPlus } from "lucide-react";
-import ProfileQrSheet, { profileShareUrl, shareInvite } from "@/components/ProfileQr";
+import ProfileQrSheet, { inviteUrl, shareInvite } from "@/components/ProfileQr";
 import { LANGUAGES } from "@/i18n";
 import BoostModal from "@/components/BoostModal";
 import DeleteAccountButton from "@/components/DeleteAccount";
@@ -88,6 +88,9 @@ import UserLink from "@/components/UserLink";
 import { replayTutorial } from "@/components/Tutorial";
 import { resetTips } from "@/components/CoachMarks";
 import { useDmGate } from "@/hooks/useMessenger";
+import { alertsOn, alertsSupported, setAlertsOn } from "@/lib/alerts";
+import FoundingBadge from "@/components/FoundingBadge";
+import { useMember, useNameInviter } from "@/hooks/useMembership";
 import { getPushState, pushSupported, startPush, type PushState } from "@/lib/push";
 
 /** Operator-only sections (media backend config, network switcher) are hidden
@@ -1735,11 +1738,12 @@ function SafetySection() {
   );
 }
 
-/** iPhone app: push notification status + turn on. Hidden elsewhere. */
+/** Phone apps: push notification status + turn on. Hidden elsewhere. */
 function NotificationsSection() {
   const { wallet, isExtensionWallet } = useAuth();
   const navigate = useNavigate();
   const [state, setState] = useState<PushState>("unsupported");
+  const [everywhere, setEverywhere] = useState(alertsOn);
   useEffect(() => {
     getPushState().then(setState).catch(() => {});
   }, []);
@@ -1747,12 +1751,34 @@ function NotificationsSection() {
   return (
     <Section icon={<Bell className="h-4 w-4" />} title="Notifications">
       {state === "granted" ? (
-        <p className="text-sm text-ink-muted">
-          On. You'll get likes, comments, follows, reposts, messages and tips.
-        </p>
+        <>
+          <p className="text-sm text-ink-muted">
+            On. You'll get likes, comments, follows, reposts, messages and tips.
+          </p>
+          {alertsSupported() && (
+            <label className="mt-3 flex items-start justify-between gap-3 text-sm">
+              <span>
+                Bluesky and Nostr too
+                <span className="block text-xs text-ink-muted">
+                  Our server checks your public Bluesky and Nostr activity about once a minute. It never gets your
+                  logins or keys.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-rouge-500"
+                checked={everywhere}
+                onChange={(e) => {
+                  setEverywhere(e.target.checked);
+                  void setAlertsOn(e.target.checked);
+                }}
+              />
+            </label>
+          )}
+        </>
       ) : state === "denied" ? (
         <p className="text-sm text-ink-muted">
-          Off. Turn them on in the iPhone Settings app → RouGee → Notifications.
+          Off. Turn them on in your phone's Settings app → RouGee → Notifications.
         </p>
       ) : (
         <button
@@ -1767,6 +1793,54 @@ function NotificationsSection() {
 }
 
 
+/** Your founding number, how many people you brought, and who brought you. */
+function InviteStatus() {
+  const { publicKey, isExtensionWallet } = useAuth();
+  const { data: m } = useMember(publicKey);
+  const nameInviter = useNameInviter();
+  const { toast } = useToast();
+  const [who, setWho] = useState("");
+  if (!m?.n) return null;
+  const canName = !m.ref && m.canName && !isExtensionWallet;
+  return (
+    <div className="mt-3 space-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        {m.founder && <FoundingBadge n={m.n} />}
+        <span className="text-ink-muted">
+          {m.invited === 0 ? "Nobody has joined from your link yet." : `${m.invited} ${m.invited === 1 ? "person" : "people"} joined through you.`}
+          {m.ref && ` Invited by @${m.ref}.`}
+        </span>
+      </div>
+      {canName && (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            nameInviter.mutate(who, {
+              onSuccess: (r) =>
+                r.ref ? toast(`Thanks! @${r.ref} gets the credit.`, "success") : toast("No earlier member has that username.", "error"),
+              onError: () => toast("That didn't go through. Try again.", "error"),
+            });
+          }}
+        >
+          <input
+            className="input min-w-0 flex-1 py-2"
+            placeholder="Who invited you? @username"
+            aria-label="Who invited you"
+            autoCapitalize="none"
+            autoCorrect="off"
+            value={who}
+            onChange={(e) => setWho(e.target.value)}
+          />
+          <button className="btn-soft px-4 py-2" disabled={!who.trim() || nameInviter.isPending}>
+            Save
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 /** "Invite friends" + your QR code, at the top of Settings. */
 function InviteCard() {
   const { address, publicKey } = useAuth();
@@ -1775,13 +1849,14 @@ function InviteCard() {
   const { toast } = useToast();
   const [qr, setQr] = useState(false);
   if (!address) return null;
-  const link = profileShareUrl(address, username, publicKey);
+  const link = inviteUrl(address, username, publicKey);
   return (
     <div className="overflow-hidden rounded-2xl border border-rouge-500/30 bg-gradient-to-br from-rouge-600/25 via-ink-card to-fuchsia-600/15 p-4">
       <div className="text-base font-semibold">Invite friends to RouGee</div>
       <p className="mt-1 text-sm text-ink-muted">
         Send your link, or let them scan your QR code. They land on your profile and can join in a tap.
       </p>
+      <InviteStatus />
       <div className="mt-3 flex gap-2">
         <button
           className="btn-primary flex-1 py-2.5"

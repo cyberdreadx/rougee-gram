@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import PullToRefresh from "@/components/PullToRefresh";
 import WelcomeSetup from "@/components/WelcomeSetup";
+import { useMembership } from "@/hooks/useMembership";
 import { useQueuedBskyFollows } from "@/hooks/useStarterFollows";
 import { useAutoIdentity } from "@/hooks/useAutoIdentity";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -72,6 +73,7 @@ export default function App() {
   usePreloadScreens(status === "ready");
   useAutoIdentity(status === "ready");
   useQueuedBskyFollows();
+  useMembership(status);
   // Native app shell (status bar, splash, deep links); no-op on the web.
   useEffect(() => {
     initNative(navigate);

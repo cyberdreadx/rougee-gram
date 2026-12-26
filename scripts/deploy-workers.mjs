@@ -3,7 +3,7 @@
 //   npm run workers:deploy -- shares  -> just the ones named
 import { spawnSync } from "node:child_process";
 
-const ALL = ["shares", "story", "promote", "translate", "mentions", "directory", "tips", "verify", "sounds"];
+const ALL = ["shares", "story", "promote", "translate", "mentions", "directory", "tips", "verify", "sounds", "alerts", "invites"];
 const picked = process.argv.slice(2);
 const workers = picked.length ? picked : ALL;
 

@@ -51,7 +51,16 @@ The version must be higher than the last App Store version. The build appears in
   - `ANDROID_KEY_ALIAS`
   - `ANDROID_KEY_PASS`
 
-Push notifications are iOS only for now; `src/lib/push.ts` keeps them off on Android until Firebase is set up. iOS push also needs `VITE_EXPO_PROJECT_ID`, which is empty in `netlify.toml`.
+### Push notifications
+
+Nothing is sent to any phone until `VITE_EXPO_PROJECT_ID` in `netlify.toml` holds the ID of an Expo project (it isn't a secret). That project needs an Apple push key for `com.rougee.io` (expo.dev, project, Credentials, iOS).
+
+**Android push** also needs Firebase:
+
+1. In the Firebase console, add an Android app with package `com.rougee.io` and download `google-services.json`. Put its contents in the GitHub secret `GOOGLE_SERVICES_JSON`.
+2. In Firebase, Project settings, Service accounts, generate a key. Upload that file on expo.dev (project, Credentials, Android, FCM V1). Never commit it.
+3. Run the Android workflow. It prints the build number that has Firebase in it.
+4. Set `VITE_ANDROID_PUSH_BUILD` to that number. Older installs stay off, because starting push without Firebase crashes them.
 
 ## Workers
 

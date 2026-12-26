@@ -4,15 +4,17 @@ import { useNavigate } from "react-router-dom";
 import { Bell } from "lucide-react";
 import { useAuth } from "@/store/auth";
 import { welcomePending } from "@/lib/starter";
+import { ALERTS_EVENT, syncAlerts } from "@/lib/alerts";
+import { useBskySession } from "@/lib/bsky";
 import { getPushState, pushAsked, pushSupported, startPush } from "@/lib/push";
 
 /**
- * iPhone app only. Registers this device for push when permission is already
- * granted, and once per device asks nicely (before the iOS prompt) whether to
+ * Phone apps only. Registers this device for push when permission is already
+ * granted, and once per device asks nicely (before the system prompt) whether to
  * turn notifications on, a little while after the intro and Terms are done.
  */
 export default function PushPrompt() {
-  const { wallet, isExtensionWallet, status } = useAuth();
+  const { wallet, isExtensionWallet, status, address } = useAuth();
   const navigate = useNavigate();
   const [show, setShow] = useState(false);
   const ready = status === "ready" && !!wallet && !isExtensionWallet && pushSupported();
@@ -23,6 +25,20 @@ export default function PushPrompt() {
     startPush(wallet, navigate).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, wallet?.publicKey]);
+
+  // Bluesky and Nostr alerts, once this phone has its token (see lib/alerts).
+  const did = useBskySession(address)?.did ?? "";
+  useEffect(() => {
+    if (!ready || !address) return;
+    const sync = () => void syncAlerts(address, did);
+    // The Bluesky account and block list load a few seconds after opening.
+    const t = window.setTimeout(sync, 8000);
+    window.addEventListener(ALERTS_EVENT, sync);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener(ALERTS_EVENT, sync);
+    };
+  }, [ready, address, did]);
 
   // The one-time soft ask.
   useEffect(() => {
@@ -56,7 +72,7 @@ export default function PushPrompt() {
         <h2 className="text-xl font-bold">Turn on notifications?</h2>
         <p className="mt-2 text-sm leading-relaxed text-white/75">
           Know when someone likes or comments on your posts, follows you, sends you a message or a
-          tip.
+          tip, on RouGee, Bluesky and Nostr.
         </p>
         <button
           className="btn-primary mt-5 w-full py-3"

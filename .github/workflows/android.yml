@@ -9,6 +9,9 @@ name: Android app
 #   ANDROID_KEYSTORE_PASS  keystore password
 #   ANDROID_KEY_ALIAS      key alias
 #   ANDROID_KEY_PASS       key password
+#
+# Optional, for push notifications (docs/deploy.md, "Android push"):
+#   GOOGLE_SERVICES_JSON   contents of google-services.json from Firebase
 
 on:
   workflow_dispatch:
@@ -53,6 +56,15 @@ jobs:
           npm run build
 
       - run: npx cap sync android
+
+      - name: Add Firebase (push notifications)
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GS" ]; then echo "No GOOGLE_SERVICES_JSON secret: push stays off in this build."; exit 0; fi
+          printf '%s' "$GS" > android/app/google-services.json
+          node -e 'const j=require("./android/app/google-services.json");if(!j.client.some(c=>c.client_info.android_client_info.package_name==="com.rougee.io"))throw new Error("google-services.json is not for com.rougee.io")'
+          echo "::notice::Firebase is in build ${{ github.run_number }}. Set VITE_ANDROID_PUSH_BUILD to that number to switch Android push on."
 
       - name: Version
         id: ver
