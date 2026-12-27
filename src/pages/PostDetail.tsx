@@ -160,7 +160,7 @@ export default function PostDetail() {
           {/* Thread context: posts above this one (when opened mid-thread). */}
           {ancestors.data && ancestors.data.length > 0 && (
             <div>
-              {ancestors.data.map((a) => (
+              {ancestors.data.filter((a) => !filter.hidesNsfw(a)).map((a) => (
                 <PostCard key={a.id} post={a} />
               ))}
             </div>
@@ -170,7 +170,9 @@ export default function PostDetail() {
             <div className="px-4 py-16 text-center text-sm text-ink-muted">
               {filter.isHiddenPost(data.post.id)
                 ? "This post was removed for breaking our Terms of Use."
-                : "This post is hidden because you blocked or removed its author."}
+                : filter.hidesNsfw(data.post)
+                  ? "This post is NSFW (18+). NSFW posts are turned off for your account."
+                  : "This post is hidden because you blocked or removed its author."}
             </div>
           ) : (
             <PostCard post={data.post} />

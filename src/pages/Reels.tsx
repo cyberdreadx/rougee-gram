@@ -35,6 +35,8 @@ import MediaVideo from "@/components/MediaVideo";
 import VideoScrubber, { useScrubReveal } from "@/components/VideoScrubber";
 import UserLink from "@/components/UserLink";
 import SaveButton from "@/components/SaveButton";
+import { useNsfwHider } from "@/hooks/useNsfwHider";
+import { captionLooksMature, isNsfwNostrReel, postedMature } from "@/lib/nsfw";
 import { MatureCover, useMature } from "@/hooks/useMature";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -196,9 +198,20 @@ export function useReelFeed(tab: ReelsMode, enabled = true, active = 0) {
   const [heads] = useState(() => new Map<ReelsMode, FeedItem[]>());
   if (!heads.has(tab)) heads.set(tab, loadReelSnap(tab));
   const head = heads.get(tab)!;
-  const withHead = head.length
+  const all = head.length
     ? [...head, ...feed.filter((x) => !head.some((h) => feedItemId(h) === feedItemId(x)))]
     : feed;
+  // iPhone app: NSFW reels are left out (unless turned on at rougee.app).
+  const nsfw = useNsfwHider();
+  const shownFeed = nsfw.active
+    ? all.filter((x) =>
+        x.type === "rouge"
+          ? !nsfw.hidesNsfw(x.post)
+          : x.type === "bsky"
+            ? !x.reel.adult && !nsfw.marked(x.reel.uri)
+            : !isNsfwNostrReel(x.reel, nsfw.marked),
+      )
+    : all;
 
   useEffect(() => {
     if (freshLoading || !feed.length) return;
@@ -212,8 +225,8 @@ export function useReelFeed(tab: ReelsMode, enabled = true, active = 0) {
   }, [freshLoading, feed.length, tab]);
 
   return {
-    feed: withHead,
-    loading: head.length ? false : freshLoading,
+    feed: shownFeed,
+    loading: shownFeed.length && head.length ? false : freshLoading,
     profiles: nostr.profiles,
   };
 }
@@ -239,7 +252,7 @@ export async function warmFirstReel(client: QueryClient): Promise<void> {
   } else {
     const post = head?.post ?? client.getQueryData<SocialPost[]>(qk.timeline)?.find(isReel);
     const d = post ? decodeBody(post.body) : null;
-    if (d?.kind === "video" && !d.data.m18) {
+    if (post && d?.kind === "video" && !postedMature(post) && !captionLooksMature(post)) {
       ref = d.data.cid;
       poster = d.data.poster;
     }

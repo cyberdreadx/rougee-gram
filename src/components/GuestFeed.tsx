@@ -8,7 +8,7 @@ import { rc } from "@/lib/rouge";
 import { getConfig } from "@/lib/config";
 import { decodeBody, isAdPost } from "@/lib/envelope";
 import { isGatedRef } from "@/lib/subs";
-import { captionLooksMature, postedMature } from "@/hooks/useMature";
+import { captionLooksMature, postedMature } from "@/lib/nsfw";
 import FeedList from "./FeedList";
 import Logo from "./Logo";
 import Modal from "./Modal";

@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { restoreNostrKey } from "@/lib/nostrVault";
+import { useNsfwSync } from "@/hooks/useNsfwHider";
 import { startPrefsBackup } from "@/lib/prefsBackup";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
@@ -38,6 +39,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { address, publicKey, wallet, isExtensionWallet } = useAuth();
   // "@you" alert while the app is open (tags + caption mentions).
   const { toast } = useToast();
+  useNsfwSync(address, !!publicKey);
   const onNewMentions = useCallback(
     (n: number) =>
       toast(n > 1 ? `You were tagged or mentioned in ${n} posts — see Activity` : "Someone tagged or mentioned you — see Activity"),

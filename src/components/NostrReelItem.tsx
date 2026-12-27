@@ -32,6 +32,7 @@ import ViewCount from "./ViewCount";
 import { useTrackView } from "@/hooks/useViews";
 
 import { useAdultMode } from "@/lib/contentPrefs";
+import { isNsfwNostrReel } from "@/lib/nsfw";
 import { useNsfwMark } from "@/lib/nsfwMarks";
 import { MatureCover } from "@/hooks/useMature";
 
@@ -66,7 +67,9 @@ export default function NostrReelItem({
   /** Covered without you marking it. */
   const alreadyNsfw = !nsfw.mine && nsfw.marked;
   const [revealed, setRevealed] = useState(false);
-  const blurred = useAdultMode() === "blur" && nsfw.marked && !revealed;
+  const adultMode = useAdultMode();
+  const hiding = adultMode === "hide";
+  const blurred = hiding ? isNsfwNostrReel(reel, () => nsfw.marked) : adultMode === "blur" && nsfw.marked && !revealed;
   useTrackView(videoRef, blurred ? undefined : reel.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
@@ -195,7 +198,7 @@ export default function NostrReelItem({
       className="relative flex h-full w-full snap-start snap-always items-center justify-center bg-black"
     >
       {blurred ? (
-        <MatureCover onReveal={() => setRevealed(true)} className="relative z-[5] bg-transparent py-12" />
+        <MatureCover onReveal={hiding ? undefined : () => setRevealed(true)} className="relative z-[5] bg-transparent py-12" />
       ) : broken ? (
         <p className="px-8 text-center text-sm text-white/60">This video couldn't be loaded.</p>
       ) : (

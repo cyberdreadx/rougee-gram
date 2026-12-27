@@ -8,6 +8,8 @@ import { useCommentOrder, useNostrLikeCounts } from "@/hooks/useCommentOrder";
 import { useNoteThread } from "@/hooks/useNostrFeed";
 import { useAuth } from "@/store/auth";
 import { useMyProfile } from "@/hooks/useProfile";
+import { looksAdultText } from "@/lib/nostrReels";
+import { useAdultMode } from "@/lib/contentPrefs";
 import { resolveMediaUrl } from "@/lib/media";
 import { buildReply, publishEvent, shortNpub } from "@/lib/nostrAuth";
 import { isLikelySpam } from "@/lib/spam";
@@ -40,11 +42,13 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
   const list = useRef<HTMLDivElement>(null);
   useScrollToSent(list, mine.at(-1)?.id);
 
+  const hiding = useAdultMode() === "hide";
   const rows = useMemo(() => {
     const real = new Set(replies.map((r) => r.id));
     return [
       ...replies
         .filter((r) => !isLikelySpam({ content: r.content, name: profiles.get(r.pubkey)?.name }))
+        .filter((r) => !hiding || !looksAdultText(r.content))
         .map((r) => {
           const images = imagesOf(r);
           return { id: r.id, pubkey: r.pubkey, content: textWithout(r.content, images), created_at: r.created_at, images };
@@ -53,7 +57,7 @@ export default function NostrThreadPanel({ eventId, authorPubkey }: { eventId: s
         .filter((m) => !m.realId || !real.has(m.realId))
         .map((m) => ({ ...m, pubkey: "", images: m.images ?? [] })),
     ];
-  }, [replies, profiles, mine]);
+  }, [replies, profiles, mine, hiding]);
   const likes = useNostrLikeCounts(replies.map((r) => r.id));
   const { ordered } = useCommentOrder(
     rows,

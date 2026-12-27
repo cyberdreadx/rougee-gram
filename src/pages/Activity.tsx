@@ -19,7 +19,7 @@ import { useNostrNotifications } from "@/hooks/useNostrFeed";
 import { useBskyNotifications } from "@/hooks/useBskyNotifications";
 import { bskyPostRoute, bskyProfileRoute, classify, getPosts, type BskyNotification, type BskyPostView } from "@/lib/bsky";
 import { toBskyReel } from "@/hooks/useBskyReels";
-import { useHiddenList } from "@/hooks/useModeration";
+import { useHiddenList } from "@/hooks/useHiddenList";
 import { eventToFeedPost } from "@/lib/nostrFeed";
 import { rougeePostIdFromEvent } from "@/lib/nostrMirror";
 import { looksAdultText } from "@/lib/nostrReels";

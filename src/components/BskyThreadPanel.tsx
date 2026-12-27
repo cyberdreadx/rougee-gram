@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Heart, Loader2, X } from "lucide-react";
 import { useAuth } from "@/store/auth";
+import { useAdultMode } from "@/lib/contentPrefs";
 import * as bsky from "@/lib/bsky";
 import type { BskyPostView, StrongRef, ThreadNode } from "@/lib/bsky";
 import { isLikelySpam } from "@/lib/spam";
@@ -97,6 +98,7 @@ export default function BskyThreadPanel({
     known: true,
     mine: n.fresh || sentUris.includes(n.post?.uri ?? ""),
   }));
+  const hiding = useAdultMode() === "hide";
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
     const add = (node: ThreadNode, level: number, to?: string) => {
@@ -107,7 +109,7 @@ export default function BskyThreadPanel({
       const name = nameOf(p.author);
       const own = p.author.did === myDid;
       // A hidden comment takes the replies under it along.
-      if (!own && (bsky.classify(p) === "hidden" || isLikelySpam({ content: text, name: p.author.displayName }))) return;
+      if (!own && (bsky.classify(p) === "hidden" || (hiding && bsky.classify(p) === "adult") || isLikelySpam({ content: text, name: p.author.displayName }))) return;
       out.push({
         post: p,
         name,
@@ -123,7 +125,7 @@ export default function BskyThreadPanel({
     return out;
   // `top` is a new array each render: its order is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q.data, myDid, top.map((n) => n.post?.uri).join()]);
+  }, [q.data, myDid, hiding, top.map((n) => n.post?.uri).join()]);
 
   function answer(r: Row) {
     if (!session) return onNeedConnect("reply to comments");

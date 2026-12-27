@@ -12,6 +12,7 @@ import * as bsky from "@/lib/bsky";
 import { decodeBody } from "@/lib/envelope";
 import type { SharedPost } from "@/lib/internalLinks";
 import { looksAdultText } from "@/lib/nostrReels";
+import { useNsfwMark } from "@/lib/nsfwMarks";
 import { displayName } from "@/lib/profile";
 import { openReelViewer, type ReelOpen } from "@/lib/reelViewer";
 import { bskyReplyImages } from "@/lib/replyMedia";
@@ -51,12 +52,13 @@ function RougeCard({ id, route, className }: { id: string; route: string; classN
 
 function NostrCard({ id, route, className }: { id: string; route: string; className?: string }) {
   const { post, loading, rougeeId } = useNostrPost(id);
+  const { marked } = useNsfwMark(id);
   // A RouGee post's copy on Nostr: show the original.
   if (rougeeId) return <RougeCard id={rougeeId} route={`/p/${rougeeId}`} className={className} />;
   const n = post?.nostr;
   if (!post || !n) return <Card className={className} route={route} loading={loading} />;
   const video = n.videos[0];
-  const adult = looksAdultText(`${post.body}\n${n.name}`);
+  const adult = marked || !!n.sensitive || looksAdultText(`${post.body}\n${n.name}`);
   return (
     <Card
       className={className}
@@ -89,6 +91,7 @@ function NostrCard({ id, route, className }: { id: string; route: string; classN
 
 function BskyCard({ uri, route, className }: { uri: string; route: string; className?: string }) {
   const { address } = useAuth();
+  const nsfwMark = useNsfwMark(uri);
   const { data: p, isLoading } = useQuery({
     queryKey: ["bsky-shared", uri],
     staleTime: 5 * 60_000,
@@ -96,7 +99,7 @@ function BskyCard({ uri, route, className }: { uri: string; route: string; class
   });
   if (!p) return <Card className={className} route={route} loading={isLoading} />;
   const reel = toBskyReel(p);
-  const safe = bsky.classify(p) === "ok";
+  const safe = bsky.classify(p) === "ok" && !nsfwMark.marked;
   return (
     <Card
       className={className}

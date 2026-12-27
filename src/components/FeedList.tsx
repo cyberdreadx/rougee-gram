@@ -91,6 +91,7 @@ function FeedBody({
   showSponsored?: boolean;
 }) {
   const { data: sponsored } = useSponsoredPosts();
+  const filter = useContentFilter();
   // Only mount the first `count` posts; a sentinel below them grows the window.
   const [count, setCount] = useState(BATCH);
   const visible = all.length > count ? all.slice(0, count) : all;
@@ -126,7 +127,7 @@ function FeedBody({
   const sentinel = hasMore ? <div ref={sentinelRef} className="h-px" aria-hidden /> : null;
   const shownIds = new Set(visible.map((p) => p.id));
   // Don't double-show a boosted post that's already organically in the feed.
-  const ads = showSponsored ? (sponsored ?? []).filter((p) => !shownIds.has(p.id)) : [];
+  const ads = showSponsored ? (sponsored ?? []).filter((p) => !shownIds.has(p.id) && !filter.hides(p)) : [];
 
   // Warm the first few posts' media up front (what the viewer sees + a little
   // below the fold). A stable signature avoids re-warming on unrelated renders.

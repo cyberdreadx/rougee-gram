@@ -45,7 +45,7 @@ export default function NotifRow({
   post?: PostPreview;
   fresh?: boolean;
 }) {
-  const hide = useAdultMode() === "blur" && !!post?.mature;
+  const hide = useAdultMode() !== "show" && !!post?.mature;
   const { first, rest } = peopleText(people.map((p) => p.name));
   const text = post?.text?.replace(/\s+/g, " ").trim();
   const about = hide ? "Mature content (18+)" : text && `“${text}”`;

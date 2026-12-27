@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { useHiddenList } from "@/hooks/useModeration";
+import { useHiddenList } from "@/hooks/useHiddenList";
 import { useAuth } from "@/store/auth";
 import { useToast } from "@/components/Toast";
 import { useAdultMode } from "./contentPrefs";
@@ -14,6 +14,7 @@ const KEY = "rougee:nsfw-marks";
 const MAX = 500;
 const listeners = new Set<() => void>();
 let marks: Set<string> | null = null;
+let version = 0;
 
 function all(): Set<string> {
   if (marks) return marks;
@@ -36,16 +37,19 @@ function setMark(id: string, on: boolean): void {
   } catch {
     /* storage full: lasts until the app closes */
   }
+  version++;
   listeners.forEach((l) => l());
 }
 
-const subscribe = (l: () => void) => {
+export const isMarkedNsfw = (id: string): boolean => all().has(id);
+export const marksVersion = (): number => version;
+export const subscribeMarks = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
 
 export function useNsfwMark(id: string) {
-  const mine = useSyncExternalStore(subscribe, () => all().has(id));
+  const mine = useSyncExternalStore(subscribeMarks, () => all().has(id));
   const byModerator = useHiddenList().mature.has(id);
   const mode = useAdultMode();
   const { publicKey } = useAuth();
@@ -59,7 +63,7 @@ export function useNsfwMark(id: string) {
     toggle: async (report?: ReportTarget) => {
       setMark(id, !mine);
       if (mine) return toast("No longer marked NSFW", "success");
-      const done = mode === "blur" ? "Covered for you" : "Marked NSFW. You have blurring turned off in Settings";
+      const done = mode === "hide" ? "Hidden for you" : mode === "blur" ? "Covered for you" : "Marked NSFW. You have blurring turned off in Settings";
       if (!report || !moderationEnabled()) return toast(done, "success");
       try {
         await sendReport(report, "nudity", "Marked NSFW", publicKey || undefined);
