@@ -41,7 +41,7 @@ import { AddToFeedButton } from "@/components/CustomFeeds";
 import NoteEditor from "@/components/NoteEditor";
 import { FollowingModal, FollowersModal } from "@/components/FollowListModal";
 import { latestActiveNote, type Note } from "@/hooks/useNotes";
-import FoundingBadge from "@/components/FoundingBadge";
+import OgBadge from "@/components/OgBadge";
 import { useMember } from "@/hooks/useMembership";
 import { useVerified } from "@/hooks/useVerified";
 import VerifiedBadge from "@/components/VerifiedBadge";
@@ -213,7 +213,7 @@ export default function Profile() {
           <div className="flex items-center gap-1 font-semibold">
             <span>{profile ? displayName(profile) : shortAddress(address ?? "")}</span>
             {verified && <VerifiedBadge size={18} />}
-            {member?.founder && member.n && <FoundingBadge n={member.n} />}
+            {member?.founder && member.n && <OgBadge n={member.n} />}
           </div>
           <Handle pubkey={pubkey} className="text-sm" />
           <CopyAddress address={profile?.address ?? address ?? ""} />

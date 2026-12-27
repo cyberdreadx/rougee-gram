@@ -89,7 +89,7 @@ import { replayTutorial } from "@/components/Tutorial";
 import { resetTips } from "@/components/CoachMarks";
 import { useDmGate } from "@/hooks/useMessenger";
 import { alertsOn, alertsSupported, setAlertsOn } from "@/lib/alerts";
-import FoundingBadge from "@/components/FoundingBadge";
+import OgBadge from "@/components/OgBadge";
 import { useMember, useNameInviter } from "@/hooks/useMembership";
 import { getPushState, pushSupported, startPush, type PushState } from "@/lib/push";
 
@@ -1793,7 +1793,7 @@ function NotificationsSection() {
 }
 
 
-/** Your founding number, how many people you brought, and who brought you. */
+/** Your OG number, how many people you brought, and who brought you. */
 function InviteStatus() {
   const { publicKey, isExtensionWallet } = useAuth();
   const { data: m } = useMember(publicKey);
@@ -1805,7 +1805,7 @@ function InviteStatus() {
   return (
     <div className="mt-3 space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        {m.founder && <FoundingBadge n={m.n} />}
+        {m.founder && <OgBadge n={m.n} />}
         <span className="text-ink-muted">
           {m.invited === 0 ? "Nobody has joined from your link yet." : `${m.invited} ${m.invited === 1 ? "person" : "people"} joined through you.`}
           {m.ref && ` Invited by @${m.ref}.`}
