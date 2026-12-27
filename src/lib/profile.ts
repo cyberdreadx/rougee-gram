@@ -57,8 +57,7 @@ export async function getProfile(pubkey: string): Promise<Profile> {
   };
 
   try {
-    const { posts } = await rc().social.getUserPosts(pubkey, 30, 0);
-    const latest = findLatestProfile(posts);
+    const latest = await latestProfile(pubkey);
     if (latest) {
       base.name = latest.name?.trim() || "";
       base.bio = latest.bio?.trim() || "";
@@ -90,8 +89,33 @@ export async function getProfile(pubkey: string): Promise<Profile> {
   }
 
   cache.set(pubkey, { at: Date.now(), profile: base });
+  noteMature(base);
   rememberProfile(base);
   return base;
+}
+
+// ── Posts authors marked NSFW after posting, for hiding them from lists ──
+const matureBy = new Map<string, Set<string>>();
+const matureListeners = new Set<() => void>();
+let matureChanges = 0;
+
+function noteMature(p: Profile): void {
+  const old = matureBy.get(p.pubkey);
+  if (p.matureIds.length === (old?.size ?? 0) && p.matureIds.every((id) => old?.has(id))) return;
+  matureBy.set(p.pubkey, new Set(p.matureIds));
+  matureChanges++;
+  matureListeners.forEach((l) => l());
+}
+
+export const matureVersion = (): number => matureChanges;
+export const subscribeMature = (l: () => void) => {
+  matureListeners.add(l);
+  return () => void matureListeners.delete(l);
+};
+/** True once the author's profile (this visit's or the saved copy) lists the post. */
+export function markedMatureByAuthor(pubkey: string, id: string): boolean {
+  const ids = matureBy.get(pubkey);
+  return ids ? ids.has(id) : !!savedMap()[pubkey]?.matureIds?.includes(id);
 }
 
 // ── On-device copy, so names + avatars paint instantly on the next open ──
@@ -156,6 +180,19 @@ export function clearProfileCache(): void {
 
 export function displayName(p: Profile): string {
   return p.name || p.handle;
+}
+
+/** The newest profile post. Usually recent; for someone who has posted a lot since, look further back. */
+async function latestProfile(pubkey: string): Promise<ProfileEnvelope | null> {
+  let size = 30;
+  for (let offset = 0; offset < 1500; ) {
+    const { posts } = await rc().social.getUserPosts(pubkey, size, offset);
+    const found = findLatestProfile(posts);
+    if (found || posts.length < size) return found;
+    offset += size;
+    size = 100;
+  }
+  return null;
 }
 
 function findLatestProfile(

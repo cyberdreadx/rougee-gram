@@ -353,6 +353,7 @@ function useAuthorPosts(owner: string, actor: string, tab: Tab) {
 
 function AuthorFeed({ owner, actor, tab }: { owner: string; actor: string; tab: Tab }) {
   const q = useAuthorPosts(owner, actor, tab);
+  const hiding = useAdultMode() === "hide";
   const items = useMemo<BskyFeedItem[]>(() => q.data?.pages.flatMap((pg) => pg.feed) ?? [], [q.data]);
   // Their own posts only (no reposts of other people), minus replies/removed.
   const own = useMemo(() => items.filter((it) => it.post.author.did === actor && !it.reason), [items, actor]);
@@ -388,7 +389,9 @@ function AuthorFeed({ owner, actor, tab }: { owner: string; actor: string; tab: 
       <p className="px-6 py-16 text-center text-sm text-ink-muted">No posts yet.</p>
     );
   } else {
-    const media = own.map((it) => it.post).filter((p) => thumbOf(p) && bsky.classify(p) !== "hidden");
+    const media = own
+      .map((it) => it.post)
+      .filter((p) => thumbOf(p) && bsky.classify(p) !== "hidden" && !(hiding && bsky.classify(p) === "adult"));
     body = media.length ? (
       <Grid posts={media} tall={tab === "videos"} />
     ) : (
@@ -451,7 +454,7 @@ function Grid({ posts, tall }: { posts: BskyPostView[]; tall: boolean }) {
       <div className="grid grid-cols-3 gap-0.5 p-0.5" data-testid="bsky-grid">
         {posts.map((p) => {
           const th = thumbOf(p)!;
-          const blur = adultMode === "blur" && bsky.classify(p) === "adult";
+          const blur = adultMode !== "show" && bsky.classify(p) === "adult";
           return (
             <button
               key={p.uri}

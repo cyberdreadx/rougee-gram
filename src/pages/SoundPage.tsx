@@ -1,3 +1,4 @@
+import { useContentFilter } from "@/hooks/useModeration";
 import { MatureTile, useMature } from "@/hooks/useMature";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -109,6 +110,7 @@ export default function SoundPage() {
 function ReelTile({ postId }: { postId: string }) {
   const { data } = usePost(postId);
   const { blurred } = useMature(data?.post);
+  const filter = useContentFilter();
   const poster = (() => {
     if (!data?.post) return undefined;
     const d = decodeBody(data.post.body);
@@ -117,6 +119,7 @@ function ReelTile({ postId }: { postId: string }) {
     if (d.kind === "carousel") return d.data.items[0]?.cid;
     return undefined;
   })();
+  if (data?.post && filter.hides(data.post)) return null;
   return (
     <Link to={`/p/${postId}`} className="relative block aspect-[9/16] overflow-hidden rounded-lg bg-ink-soft">
       {blurred ? <MatureTile /> : poster && <MediaImage refUri={poster} alt="" width={400} className="h-full w-full object-cover" />}

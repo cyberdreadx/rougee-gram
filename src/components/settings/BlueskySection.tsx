@@ -6,7 +6,9 @@ import { connectBluesky, disconnectBluesky, useBskySession } from "@/lib/bsky";
 import { bskyAutoEnabled, bskyAutoOff, ensureBlueskyAccount, setBskyAutoOff } from "@/lib/bskyAuto";
 import { useMyProfile } from "@/hooks/useProfile";
 import { useMyUsername } from "@/hooks/useUsername";
-import { setAdultMode, useAdultMode } from "@/lib/contentPrefs";
+import { setAdultMode, useAdultMode, useIphoneNsfw } from "@/lib/contentPrefs";
+import { isNative } from "@/lib/native";
+import { readIphoneNsfw, saveIphoneNsfw } from "@/lib/nsfwSync";
 import { cn } from "@/lib/utils";
 
 function Card({
@@ -226,25 +228,109 @@ export function BlueskySection() {
   );
 }
 
-/** Labelled adult content (e.g. from Bluesky): blurred by default; adults can
- *  opt in to see it unblurred. */
+/**
+ * NSFW posts: covered by default, and adults can turn the covers off. In the
+ * iPhone app they're hidden instead, until switched on here on the website.
+ */
 export function SensitiveContentSection() {
   const mode = useAdultMode();
-  const [confirming, setConfirming] = useState(false);
   return (
     <Card icon={<EyeOff className="h-4 w-4" />} title="Sensitive content">
+      {mode === "hide" ? (
+        <HiddenOnIphone />
+      ) : (
+        <>
+          <AdultSwitch
+            title="Show NSFW posts without a cover"
+            about="NSFW posts (nudity, sexual, graphic) are covered until you tap them, unless this is on."
+            on={mode === "show"}
+            onChange={(v) => setAdultMode(v ? "show" : "blur")}
+          />
+          {!isNative && <IphoneSwitch />}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** The iPhone app, while NSFW is off: says so, and can look for the website's switch again. */
+function HiddenOnIphone() {
+  const { address } = useAuth();
+  const { toast } = useToast();
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    if (!address) return;
+    setChecking(true);
+    const on = await readIphoneNsfw(address);
+    setChecking(false);
+    if (on) toast("NSFW posts are on. They stay behind a cover until you tap them.", "success");
+    else toast(on === false ? "NSFW posts are still off for this account." : "No change found for this account.");
+  };
+  return (
+    <div data-testid="nsfw-iphone-off">
+      <div className="text-sm font-medium">NSFW posts are hidden</div>
+      <div className="mt-0.5 text-xs text-ink-muted">
+        This is set for your account on the website: rougee.app, Settings, Sensitive content.
+      </div>
+      <button className="btn-soft mt-3 w-full py-2 text-sm" disabled={checking} onClick={() => void check()}>
+        {checking ? "Checking…" : "Check again"}
+      </button>
+    </div>
+  );
+}
+
+/** Website only: the account's setting for the iPhone app. */
+function IphoneSwitch() {
+  const { address, publicKey } = useAuth();
+  const { toast } = useToast();
+  const on = useIphoneNsfw(address);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (address) void readIphoneNsfw(address);
+  }, [address]);
+  const save = async (v: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await saveIphoneNsfw(address, publicKey, v);
+      toast(v ? "NSFW posts are on in your iPhone app. Reopen it to see them." : "NSFW posts are hidden in your iPhone app.", "success");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <AdultSwitch
+      title="Show NSFW posts in the iPhone app"
+      about={busy ? "Saving…" : "The iPhone app hides them unless this is on. They still have a cover. Only you can see this setting."}
+      on={on}
+      onChange={(v) => void save(v)}
+    />
+  );
+}
+
+/** A switch that asks for 18+ before turning on. */
+function AdultSwitch({
+  title,
+  about,
+  on,
+  onChange,
+}: {
+  title: string;
+  about: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-medium">Show adult content unblurred</div>
-          <div className="text-xs text-ink-muted">
-            Mature posts (nudity, sexual, graphic) are blurred unless this is on.
-          </div>
+          <div className="text-sm font-medium">{title}</div>
+          <div className="text-xs text-ink-muted">{about}</div>
         </div>
-        <Switch
-          label="Show adult content unblurred"
-          on={mode === "show"}
-          onChange={(v) => (v ? setConfirming(true) : setAdultMode("blur"))}
-        />
+        <Switch label={title} on={on} onChange={(v) => (v ? setConfirming(true) : onChange(false))} />
       </div>
       {confirming && (
         <div className="rounded-lg border border-rouge-500/30 bg-rouge-500/10 p-3 text-sm">
@@ -253,7 +339,7 @@ export function SensitiveContentSection() {
             <button
               className="btn-primary flex-1 py-1.5 text-xs"
               onClick={() => {
-                setAdultMode("show");
+                onChange(true);
                 setConfirming(false);
               }}
             >
@@ -265,6 +351,6 @@ export function SensitiveContentSection() {
           </div>
         </div>
       )}
-    </Card>
+    </>
   );
 }

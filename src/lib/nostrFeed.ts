@@ -41,6 +41,7 @@ export interface NostrMeta {
   avatar?: string; // avatar url from kind-0, if any
   images: string[]; // image urls pulled from the note
   videos: string[]; // video urls pulled from the note (played inline)
+  sensitive?: boolean; // its author put a content warning on it
   noteUrl: string; // link out to a Nostr web client
   likeCount?: number; // live interaction counts (kind-7/1/6 referencing this note); likes exclude your own
   replyCount?: number;
@@ -236,6 +237,7 @@ export function eventToFeedPost(e: Event, prof?: NostrProfile): FeedPost {
       avatar: prof?.picture,
       images,
       videos,
+      sensitive: e.tags.some((t) => t[0] === "content-warning") || undefined,
       noteUrl: `https://njump.me/${e.id}`,
     },
   };

@@ -116,7 +116,7 @@ export default function PhotoGrid({
     );
   }
 
-  let cells = toMediaCells(posts).filter((c) => !filter.isHiddenPost(c.post.id));
+  let cells = toMediaCells(posts).filter((c) => !filter.isHiddenPost(c.post.id) && !filter.hidesNsfw(c.post));
   if (only === "reels") cells = cells.filter((c) => c.isReel);
   if (cells.length === 0) {
     return (

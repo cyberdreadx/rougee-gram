@@ -22,6 +22,7 @@ import { hideBskyAuthor } from "@/hooks/useBskyReels";
 import * as bsky from "@/lib/bsky";
 import { useAdultMode } from "@/lib/contentPrefs";
 import { useNsfwMark } from "@/lib/nsfwMarks";
+import { NsfwHidden } from "@/hooks/useMature";
 import { useAuth } from "@/store/auth";
 import { useToast } from "./Toast";
 import { useTapGestures } from "@/hooks/useTapGestures";
@@ -97,7 +98,7 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
   const nsfw = useNsfwMark(reel.uri);
   /** Covered without you marking it. */
   const alreadyNsfw = !nsfw.mine && (reel.adult || nsfw.marked);
-  const blurred = (reel.adult || nsfw.marked) && adultMode === "blur" && !revealed;
+  const blurred = (reel.adult || nsfw.marked) && adultMode !== "show" && !revealed;
   const { data: stats } = useBskyStats(reel);
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -267,7 +268,9 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
       ref={containerRef}
       className="relative flex h-full w-full snap-start snap-always items-center justify-center overflow-hidden bg-black"
     >
-      {blurred ? (
+      {blurred && adultMode === "hide" ? (
+        <NsfwHidden className="bg-transparent py-12" />
+      ) : blurred ? (
         <>
           {reel.thumb && (
             <img src={reel.thumb} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover blur-3xl" />

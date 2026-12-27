@@ -25,6 +25,7 @@ import type { FeedPost } from "@/lib/nostrFeed";
 import { hideBskyAuthor, toBskyReel } from "@/hooks/useBskyReels";
 import { useAdultMode } from "@/lib/contentPrefs";
 import { useNsfwMark } from "@/lib/nsfwMarks";
+import { NsfwHidden } from "@/hooks/useMature";
 import { openReelViewer } from "@/lib/reelViewer";
 import { useAuth } from "@/store/auth";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
@@ -122,6 +123,7 @@ interface QuoteView {
   $type?: string;
   uri?: string;
   author?: BskyAuthor;
+  labels?: BskyPostView["labels"];
   value?: { text?: string; facets?: BskyFacet[]; createdAt?: string };
   embeds?: Record<string, unknown>[];
   indexedAt?: string;
@@ -246,7 +248,9 @@ function ExternalCard({ ext }: { ext: ExternalView["external"] }) {
 }
 
 function QuoteCard({ q }: { q: QuoteView }) {
+  const hiding = useAdultMode() === "hide";
   if (!q.author || !q.uri) return null;
+  if (hiding && bsky.classify({ labels: q.labels, author: q.author, record: q.value ?? {} } as BskyPostView) !== "ok") return null;
   const inner = parts((q.embeds?.[0] ?? undefined) as BskyPostView["embed"]);
   const thumb = inner.images?.[0]?.thumb ?? inner.video?.thumbnail ?? inner.external?.external.thumb;
   return (
@@ -318,7 +322,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
   const embed = useMemo(() => parts(p.embed), [p.embed]);
   const adult = useMemo(() => bsky.classify(p) === "adult", [p]);
   const nsfw = useNsfwMark(p.uri);
-  const blurred = (adult || nsfw.marked) && adultMode === "blur" && !revealed;
+  const blurred = (adult || nsfw.marked) && adultMode !== "show" && !revealed;
   const hasMedia = !!(embed.images?.length || embed.video?.playlist);
   const isMe = session?.did === a.did;
 
@@ -443,6 +447,8 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
     });
   };
 
+  // Lists leave these out already; this is for opening one directly.
+  if (blurred && adultMode === "hide") return <NsfwHidden className="my-3 rounded-xl py-12" />;
   if (dismissed)
     return (
       <div className="flex items-center gap-2 border-b border-ink-border px-4 py-4 text-sm text-ink-muted">

@@ -53,6 +53,7 @@ import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import { looksAdultText } from "@/lib/nostrReels";
 import { useAdultMode } from "@/lib/contentPrefs";
 import { useNsfwMark } from "@/lib/nsfwMarks";
+import { NsfwHidden } from "@/hooks/useMature";
 
 const ReportModal = lazy(() => import("./ReportModal"));
 
@@ -123,6 +124,7 @@ export default function NostrPostCard({
       ...replies
         // hide scam/spam-bot replies (on-device heuristic, see lib/spam)
         .filter((r) => !isLikelySpam({ content: r.content, name: replyProfiles.get(r.pubkey)?.name }))
+        .filter((r) => adultMode !== "hide" || !looksAdultText(r.content))
         .map((r) => {
           const images = imagesOf(r);
           return { id: r.id, pubkey: r.pubkey, content: textWithout(r.content, images), created_at: r.created_at, images };
@@ -227,8 +229,10 @@ export default function NostrPostCard({
   const hasMedia = images.length > 0 || videos.length > 0;
   // Adult-looking notes (by text or the author's name) get their media blurred
   // unless the viewer turned blurring off in Settings → Sensitive content.
-  const adultLook = adultMode === "blur" && !revealed && (nsfw.marked || looksAdultText(`${post.body}\n${n.name}`));
+  const adultLook = adultMode !== "show" && !revealed && (nsfw.marked || !!n.sensitive || looksAdultText(`${post.body}\n${n.name}`));
   const blurred = hasMedia && adultLook;
+  // Lists leave these out already; this is for opening one directly.
+  if (adultMode === "hide" && adultLook) return <NsfwHidden className="my-3 rounded-xl py-12" />;
   const textBlock = (
     <>
       {post.body.trim() && (

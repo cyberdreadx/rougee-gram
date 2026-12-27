@@ -62,9 +62,10 @@ export default function ExploreGrid({
 
 function Grid({ cells, showSponsored }: { cells: Cell[]; showSponsored?: boolean }) {
   const { data: sponsored } = useSponsoredPosts();
+  const filter = useContentFilter();
   const have = new Set(cells.map((c) => c.post.id));
   const adCells = showSponsored
-    ? toMediaCells(sponsored).filter((c) => !have.has(c.post.id))
+    ? toMediaCells(sponsored).filter((c) => !have.has(c.post.id) && !filter.hides(c.post))
     : [];
 
   // Intersperse a sponsored tile after every 5th tile.

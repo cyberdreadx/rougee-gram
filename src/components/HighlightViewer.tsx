@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import StoryViewer from "./StoryViewer";
 import { useHighlightStories } from "@/hooks/useHighlights";
 import { type StoryGroup } from "@/hooks/useStories";
+import { useContentFilter } from "@/hooks/useModeration";
 import type { Highlight } from "@/lib/highlights";
 
 /**
@@ -20,7 +21,8 @@ export default function HighlightViewer({
   onClose: () => void;
 }) {
   const stories = useHighlightStories(highlight.items);
-  const posts = stories.data ?? [];
+  const filter = useContentFilter();
+  const posts = (stories.data ?? []).filter((p) => !filter.hides(p));
 
   useEffect(() => {
     if (!stories.isLoading && posts.length === 0) onClose();
