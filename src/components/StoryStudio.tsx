@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Loader2, Music2, Sparkles, Sticker, Trash2, Type, Wand2, X } from "lucide-react";
+import { Check, Loader2, Music2, ShieldAlert, Sparkles, Sticker, Trash2, Type, Wand2, X } from "lucide-react";
 import { STORY_MUSIC_SECONDS, type SoundRef, type StoryText } from "@/lib/envelope";
 import type { Sound } from "@/hooks/useSounds";
 import { STORY_LOOKS, storyLookById } from "@/lib/storyLooks";
@@ -38,6 +38,8 @@ export interface StoryEdits {
   stk: StorySticker[];
   flt?: string;
   fx?: string;
+  /** NSFW: covered until tapped. */
+  m18?: boolean;
   /** Music picked here. */
   audio?: SoundRef;
   /** @handles mentioned in the texts (for the mentions/notify worker). */
@@ -70,6 +72,7 @@ export default function StoryStudio({
   ready = true,
   music,
   musicInVideo,
+  nsfw: alreadyNsfw,
 }: {
   source: StudioSource;
   onClose: () => void;
@@ -82,6 +85,8 @@ export default function StoryStudio({
   music?: SoundRef;
   /** …and it's already part of the video file. */
   musicInVideo?: boolean;
+  /** The shared post is NSFW already: the story stays so. */
+  nsfw?: boolean;
 }) {
   const [txts, setTxts] = useState<StoryText[]>([]);
   const [stk, setStk] = useState<StorySticker[]>([]);
@@ -90,6 +95,7 @@ export default function StoryStudio({
   const [stkPicking, setStkPicking] = useState(false);
   const [flt, setFlt] = useState("none");
   const [fx, setFx] = useState("none");
+  const [nsfw, setNsfw] = useState(!!alreadyNsfw);
   const [tool, setTool] = useState<Tool>(null);
   const [editing, setEditing] = useState<null | { index: number; draft: StoryText }>(null);
   const [dragging, setDragging] = useState<null | { index: number; sticker?: boolean; overTrash: boolean }>(null);
@@ -226,6 +232,7 @@ export default function StoryStudio({
         stk,
         flt: flt !== "none" ? flt : undefined,
         fx: fx !== "none" ? fx : undefined,
+        m18: nsfw || undefined,
         audio: sound ? { id: sound.id, url: sound.audioUrl, title: sound.title, artist: sound.artist, start: soundStart || undefined } : undefined,
         mentions: mentionsIn(txts),
       });
@@ -452,6 +459,15 @@ export default function StoryStudio({
           </Strip>
         )}
         <div className="flex items-center justify-end gap-3">
+          <button
+            onClick={() => setNsfw((v) => !v)}
+            disabled={busy || alreadyNsfw}
+            aria-pressed={nsfw}
+            data-testid="studio-nsfw"
+            className={cn("mr-auto flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold", nsfw ? "bg-rouge-600" : "bg-white/10 text-white/80")}
+          >
+            <ShieldAlert className="h-4 w-4" /> {nsfw ? "NSFW (18+) on" : "NSFW (18+)"}
+          </button>
           {busy && busyLabel && <span className="truncate text-xs text-white/70">{busyLabel}</span>}
           <button
             onClick={share}

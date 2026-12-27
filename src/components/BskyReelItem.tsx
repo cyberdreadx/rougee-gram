@@ -9,6 +9,7 @@ import { Link2,
   VolumeX,
   Pause,
   MoreHorizontal,
+  ShieldAlert,
   EyeOff,
   Flag,
   UserPlus,
@@ -20,6 +21,7 @@ import type { BskyReel } from "@/hooks/useBskyReels";
 import { hideBskyAuthor } from "@/hooks/useBskyReels";
 import * as bsky from "@/lib/bsky";
 import { useAdultMode } from "@/lib/contentPrefs";
+import { useNsfwMark } from "@/lib/nsfwMarks";
 import { useAuth } from "@/store/auth";
 import { useToast } from "./Toast";
 import { useTapGestures } from "@/hooks/useTapGestures";
@@ -92,7 +94,8 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
   const session = bsky.useBskySession(owner);
   const adultMode = useAdultMode();
   const [revealed, setRevealed] = useState(false);
-  const blurred = reel.adult && adultMode === "blur" && !revealed;
+  const nsfw = useNsfwMark(reel.uri);
+  const blurred = (reel.adult || nsfw.marked) && adultMode === "blur" && !revealed;
   const { data: stats } = useBskyStats(reel);
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -274,7 +277,7 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
           >
             <EyeOff className="h-9 w-9 text-white/80" />
             <span className="text-base font-semibold">Adult content</span>
-            <span className="text-xs text-white/70">Labelled sensitive on Bluesky. Tap to view (18+).</span>
+            <span className="text-xs text-white/70">{nsfw.mine ? "You marked this NSFW." : "Labelled sensitive on Bluesky."} Tap to view (18+).</span>
             <span className="text-[11px] text-white/50">Turn off blurring in Settings → Sensitive content</span>
           </button>
         </>
@@ -380,6 +383,17 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
           <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
           <div className="glass absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-14 z-30 w-60 overflow-hidden rounded-xl text-white" role="menu">
             <AddToStoryItem build={() => storyBodyFromBskyReel(reel)} onClose={() => setMenuOpen(false)} label={`Sharing @${reel.handle}'s reel`} />
+            {(nsfw.mine || !reel.adult) && (<button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                setRevealed(false);
+                void nsfw.toggle();
+              }}
+            >
+              <ShieldAlert className="h-4 w-4 text-rouge-400" /> {nsfw.mine ? "Remove NSFW mark" : "Mark as NSFW (18+)"}
+            </button>)}
             <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"

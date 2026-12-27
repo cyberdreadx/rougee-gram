@@ -4,7 +4,7 @@ import { useAdultMode } from "@/lib/contentPrefs";
 import { decodeBody, type PostOptions } from "@/lib/envelope";
 import { looksAdultText } from "@/lib/nostrReels";
 import { cn } from "@/lib/utils";
-import { useHiddenList } from "./useModeration";
+import { useNsfwMark } from "@/lib/nsfwMarks";
 import { useProfile } from "./useProfile";
 
 /** Marked mature when it was posted (in the post itself, so permanent). */
@@ -32,17 +32,17 @@ const subscribe = (l: () => void) => {
 
 /**
  * Whether a RouGee post is mature: its author said so (when posting, or later
- * in their profile), a moderator did, or its caption reads that way.
+ * in their profile), a moderator did, you marked it NSFW, or its caption reads that way.
  * `blurred` is what to act on: mature, not tapped open, and blurring is on.
  */
 export function useMature(post: { id: string; author_pubkey: string; body: string } | undefined | null) {
   const mode = useAdultMode();
-  const marked = useHiddenList().mature;
   const { data: author } = useProfile(post?.author_pubkey);
   const id = post?.id ?? "";
+  const { marked } = useNsfwMark(id);
   const open = useSyncExternalStore(subscribe, () => revealed.has(id));
   const mature =
-    !!post && (postedMature(post) || marked.has(id) || !!author?.matureIds?.includes(id) || captionLooksMature(post));
+    !!post && (postedMature(post) || marked || !!author?.matureIds?.includes(id) || captionLooksMature(post));
   return {
     mature,
     blurred: mature && mode === "blur" && !open,

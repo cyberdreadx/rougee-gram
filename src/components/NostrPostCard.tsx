@@ -52,6 +52,7 @@ import TranslateText from "./TranslateText";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import { looksAdultText } from "@/lib/nostrReels";
 import { useAdultMode } from "@/lib/contentPrefs";
+import { useNsfwMark } from "@/lib/nsfwMarks";
 
 const ReportModal = lazy(() => import("./ReportModal"));
 
@@ -110,6 +111,7 @@ export default function NostrPostCard({
   const owner = address || "anon";
   const bodyLong = post.body.length > NOSTR_CLAMP;
   const eventId = eventIdOf(post.id);
+  const nsfw = useNsfwMark(eventId);
   const { replies, profiles: replyProfiles } = useNoteThread(eventId, showComments);
   const reactions = useNoteReactions(eventId, liveReactions);
 
@@ -225,7 +227,7 @@ export default function NostrPostCard({
   const hasMedia = images.length > 0 || videos.length > 0;
   // Adult-looking notes (by text or the author's name) get their media blurred
   // unless the viewer turned blurring off in Settings → Sensitive content.
-  const adultLook = adultMode === "blur" && !revealed && looksAdultText(`${post.body}\n${n.name}`);
+  const adultLook = adultMode === "blur" && !revealed && (nsfw.marked || looksAdultText(`${post.body}\n${n.name}`));
   const blurred = hasMedia && adultLook;
   const textBlock = (
     <>

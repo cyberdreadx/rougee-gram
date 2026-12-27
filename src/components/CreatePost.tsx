@@ -641,8 +641,8 @@ export default function CreatePostDialog({
 
   /** Editor overlays; @mentions typed in texts are tagged (and notified). */
   function storyEditFields() {
-    const m18 = mature || undefined;
     const e = storyEditsRef.current;
+    const m18 = mature || e?.m18 || undefined;
     if (!e) return { m18 };
     const tags = [...new Set([...storyTags, ...e.mentions])];
     return {
@@ -1397,7 +1397,7 @@ export default function CreatePostDialog({
 
           <div className="rounded-lg bg-ink-soft px-1">
             <OptionToggle
-              label="Mature (18+)"
+              label="NSFW (18+)"
               desc="Blurred until someone taps to view it. Use it for nudity, sexual or graphic content."
               checked={mature}
               onChange={setMature}
