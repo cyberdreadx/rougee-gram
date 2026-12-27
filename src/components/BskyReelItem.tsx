@@ -95,6 +95,8 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
   const adultMode = useAdultMode();
   const [revealed, setRevealed] = useState(false);
   const nsfw = useNsfwMark(reel.uri);
+  /** Covered without you marking it. */
+  const alreadyNsfw = !nsfw.mine && (reel.adult || nsfw.marked);
   const blurred = (reel.adult || nsfw.marked) && adultMode === "blur" && !revealed;
   const { data: stats } = useBskyStats(reel);
   const qc = useQueryClient();
@@ -383,17 +385,18 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
           <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
           <div className="glass absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-14 z-30 w-60 overflow-hidden rounded-xl text-white" role="menu">
             <AddToStoryItem build={() => storyBodyFromBskyReel(reel)} onClose={() => setMenuOpen(false)} label={`Sharing @${reel.handle}'s reel`} />
-            {(nsfw.mine || !reel.adult) && (<button
+            <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
               onClick={() => {
                 setMenuOpen(false);
                 setRevealed(false);
-                void nsfw.toggle();
+                if (alreadyNsfw) toast("Already NSFW: people see a cover until they tap to view.", "success");
+                else void nsfw.toggle();
               }}
             >
-              <ShieldAlert className="h-4 w-4 text-rouge-400" /> {nsfw.mine ? "Remove NSFW mark" : "Mark as NSFW (18+)"}
-            </button>)}
+              <ShieldAlert className="h-4 w-4 text-rouge-400" /> {nsfw.mine ? "Remove NSFW mark" : alreadyNsfw ? "Already NSFW (18+)" : "Mark as NSFW (18+)"}
+            </button>
             <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"

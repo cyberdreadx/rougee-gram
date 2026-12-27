@@ -63,6 +63,8 @@ export default function NostrReelItem({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   usePauseForStudio(videoRef);
   const nsfw = useNsfwMark(reel.eventId);
+  /** Covered without you marking it. */
+  const alreadyNsfw = !nsfw.mine && nsfw.marked;
   const [revealed, setRevealed] = useState(false);
   const blurred = useAdultMode() === "blur" && nsfw.marked && !revealed;
   useTrackView(videoRef, blurred ? undefined : reel.id);
@@ -294,17 +296,18 @@ export default function NostrReelItem({
           <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
           <div className="glass absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-14 z-30 w-56 overflow-hidden rounded-xl text-white" role="menu">
             <AddToStoryItem build={() => storyBodyFromNostrReel(reel, name)} onClose={() => setMenuOpen(false)} label={`Sharing ${name}'s reel`} />
-            {(nsfw.mine || !nsfw.marked) && (<button
+            <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
               onClick={() => {
                 setMenuOpen(false);
                 setRevealed(false);
-                void nsfw.toggle({ kind: "nostr", id: reel.eventId, author: reel.pubkey });
+                if (alreadyNsfw) toast("Already NSFW: people see a cover until they tap to view.", "success");
+                else void nsfw.toggle({ kind: "nostr", id: reel.eventId, author: reel.pubkey });
               }}
             >
-              <ShieldAlert className="h-4 w-4 text-rouge-400" /> {nsfw.mine ? "Remove NSFW mark" : "Mark as NSFW (18+)"}
-            </button>)}
+              <ShieldAlert className="h-4 w-4 text-rouge-400" /> {nsfw.mine ? "Remove NSFW mark" : alreadyNsfw ? "Already NSFW (18+)" : "Mark as NSFW (18+)"}
+            </button>
             <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"

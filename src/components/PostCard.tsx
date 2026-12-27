@@ -928,7 +928,7 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
     return (d.kind === "photo" || d.kind === "video" || d.kind === "carousel") && !!(d.data as PostOptions).nx;
   })();
   const matureMarks = useMatureMarks();
-  const { mature } = useMature(post);
+  const { mature, cover } = useMature(post);
   const markedMature = matureMarks.isMarked(post.id);
   // Already mature some other way (posted so, by a moderator, by its caption):
   // nothing to add or take back here.
@@ -940,6 +940,7 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
     setOpen(false);
     try {
       await matureMarks.set(post.id, !markedMature);
+      if (!markedMature) cover();
       toast(markedMature ? "No longer marked NSFW" : "Marked as NSFW (18+)", "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't mark this post", "error");
@@ -1045,11 +1046,26 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
                 <ShieldAlert className="h-4 w-4 text-rouge-400" /> {markedMature ? "Remove NSFW mark" : "Mark as NSFW (18+)"}
               </button>
             )}
+            {/* Covered already (by its caption, the author or a moderator): say so. */}
+            {!canMark && !canFlag && (
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+                onClick={() => {
+                  setOpen(false);
+                  cover();
+                  toast("Already NSFW: people see a cover until they tap to view.", "success");
+                }}
+              >
+                <ShieldAlert className="h-4 w-4 text-rouge-400" /> Already NSFW (18+)
+                <Check className="ml-auto h-4 w-4 text-rouge-400" />
+              </button>
+            )}
             {canFlag && (
               <button
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
                 onClick={() => {
                   setOpen(false);
+                  cover();
                   void nsfw.toggle({ kind: "post", id: post.id, author: post.author_pubkey });
                 }}
               >
