@@ -56,6 +56,7 @@ import MediaImage from "./MediaImage";
 import Carousel from "./Carousel";
 import { VerifiedName } from "./UserLink";
 import SaveButton from "./SaveButton";
+import { useNsfwMark } from "@/lib/nsfwMarks";
 import { MatureCover, useMature } from "@/hooks/useMature";
 import { SendToItem } from "./SendTo";
 import TipButton from "./TipButton";
@@ -932,11 +933,14 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
   // Already mature some other way (posted so, by a moderator, by its caption):
   // nothing to add or take back here.
   const canMark = isMine && (markedMature || !mature);
+  // Someone else's: covered for you, and sent to the moderators.
+  const nsfw = useNsfwMark(post.id);
+  const canFlag = !isMine && (nsfw.mine || !mature);
   const toggleMature = async () => {
     setOpen(false);
     try {
       await matureMarks.set(post.id, !markedMature);
-      toast(markedMature ? "No longer marked mature" : "Marked as mature (18+)", "success");
+      toast(markedMature ? "No longer marked NSFW" : "Marked as NSFW (18+)", "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't mark this post", "error");
     }
@@ -1038,7 +1042,18 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
                 disabled={matureMarks.busy || !matureMarks.loaded}
                 onClick={() => void toggleMature()}
               >
-                <ShieldAlert className="h-4 w-4 text-rouge-400" /> {markedMature ? "Remove mature mark" : "Mark as mature (18+)"}
+                <ShieldAlert className="h-4 w-4 text-rouge-400" /> {markedMature ? "Remove NSFW mark" : "Mark as NSFW (18+)"}
+              </button>
+            )}
+            {canFlag && (
+              <button
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+                onClick={() => {
+                  setOpen(false);
+                  void nsfw.toggle({ kind: "post", id: post.id, author: post.author_pubkey });
+                }}
+              >
+                <ShieldAlert className="h-4 w-4 text-rouge-400" /> {nsfw.mine ? "Remove NSFW mark" : "Mark as NSFW (18+)"}
               </button>
             )}
             {isMine && promoteEnabled() && (

@@ -24,6 +24,7 @@ import type { BskyAuthor, BskyFacet, BskyPostView } from "@/lib/bsky";
 import type { FeedPost } from "@/lib/nostrFeed";
 import { hideBskyAuthor, toBskyReel } from "@/hooks/useBskyReels";
 import { useAdultMode } from "@/lib/contentPrefs";
+import { useNsfwMark } from "@/lib/nsfwMarks";
 import { openReelViewer } from "@/lib/reelViewer";
 import { useAuth } from "@/store/auth";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
@@ -316,7 +317,8 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
   const long = text.length > CLAMP;
   const embed = useMemo(() => parts(p.embed), [p.embed]);
   const adult = useMemo(() => bsky.classify(p) === "adult", [p]);
-  const blurred = adult && adultMode === "blur" && !revealed;
+  const nsfw = useNsfwMark(p.uri);
+  const blurred = (adult || nsfw.marked) && adultMode === "blur" && !revealed;
   const hasMedia = !!(embed.images?.length || embed.video?.playlist);
   const isMe = session?.did === a.did;
 

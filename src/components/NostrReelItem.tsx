@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Link2, Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, MoreHorizontal, Ban, EyeOff, Flag } from "lucide-react";
+import { Link2, Heart, MessageCircle, Repeat2, Volume2, VolumeX, Pause, MoreHorizontal, Ban, EyeOff, Flag, ShieldAlert } from "lucide-react";
 import { shareLink } from "@/lib/internalLinks";
 import { setBlock } from "@/lib/nostrSocial";
 import { useToast } from "./Toast";
@@ -31,6 +31,10 @@ import { cn } from "@/lib/utils";
 import ViewCount from "./ViewCount";
 import { useTrackView } from "@/hooks/useViews";
 
+import { useAdultMode } from "@/lib/contentPrefs";
+import { useNsfwMark } from "@/lib/nsfwMarks";
+import { MatureCover } from "@/hooks/useMature";
+
 const ReportModal = lazy(() => import("./ReportModal"));
 
 /** A Nostr video shown full-screen in Reels. Likes/reposts publish to Nostr,
@@ -58,7 +62,10 @@ export default function NostrReelItem({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   usePauseForStudio(videoRef);
-  useTrackView(videoRef, reel.id);
+  const nsfw = useNsfwMark(reel.eventId);
+  const [revealed, setRevealed] = useState(false);
+  const blurred = useAdultMode() === "blur" && nsfw.marked && !revealed;
+  useTrackView(videoRef, blurred ? undefined : reel.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);
   const [burst, setBurst] = useState(false);
@@ -93,7 +100,7 @@ export default function NostrReelItem({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [blurred]);
 
   const meta = async () => {
     let picture: string | undefined;
@@ -185,7 +192,9 @@ export default function NostrReelItem({
       ref={containerRef}
       className="relative flex h-full w-full snap-start snap-always items-center justify-center bg-black"
     >
-      {broken ? (
+      {blurred ? (
+        <MatureCover onReveal={() => setRevealed(true)} className="relative z-[5] bg-transparent py-12" />
+      ) : broken ? (
         <p className="px-8 text-center text-sm text-white/60">This video couldn't be loaded.</p>
       ) : (
         <MediaVideo
@@ -285,6 +294,17 @@ export default function NostrReelItem({
           <div className="absolute inset-0 z-20" onClick={() => setMenuOpen(false)} />
           <div className="glass absolute bottom-[calc(var(--reel-bottom,0px)+6rem)] right-14 z-30 w-56 overflow-hidden rounded-xl text-white" role="menu">
             <AddToStoryItem build={() => storyBodyFromNostrReel(reel, name)} onClose={() => setMenuOpen(false)} label={`Sharing ${name}'s reel`} />
+            {(nsfw.mine || !nsfw.marked) && (<button
+              role="menuitem"
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setMenuOpen(false);
+                setRevealed(false);
+                void nsfw.toggle({ kind: "nostr", id: reel.eventId, author: reel.pubkey });
+              }}
+            >
+              <ShieldAlert className="h-4 w-4 text-rouge-400" /> {nsfw.mine ? "Remove NSFW mark" : "Mark as NSFW (18+)"}
+            </button>)}
             <button
               role="menuitem"
               className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-rouge-400 hover:bg-white/5"

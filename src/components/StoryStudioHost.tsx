@@ -18,6 +18,7 @@ export default function StoryStudioHost() {
       key={JSON.stringify(b).slice(0, 200)}
       source={source}
       music={b.audio}
+      nsfw={b.m18}
       musicInVideo={!!b.mx}
       onClose={closeStoryStudio}
       onShare={(e) => {
@@ -28,6 +29,7 @@ export default function StoryStudioHost() {
           stk: e.stk.length ? e.stk : undefined,
           flt: e.flt,
           fx: e.fx,
+          m18: b.m18 || e.m18,
           audio: b.audio ?? e.audio,
           tags: tags.length ? tags : undefined,
           // Typed @mentions replace positioned stickers.

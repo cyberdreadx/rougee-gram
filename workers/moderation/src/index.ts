@@ -306,7 +306,7 @@ async function load(){
       + (p ? '<p class="muted">Author: <a href="' + p + '" target="_blank" rel="noopener">' + esc(r.author || r.target) + '</a></p>' : '')
       + '<div class="row">'
       + (r.kind !== "account" ? '<button class="danger" data-a="hide" data-k="post" data-id="' + esc(r.target) + '" data-r="' + r.rid + '">Hide post</button>' : '')
-      + (r.kind === "post" ? '<button data-a="hide" data-k="mature" data-id="' + esc(r.target) + '" data-r="' + r.rid + '">Mark mature (18+)</button>' : '')
+      + (r.kind === "post" || r.kind === "nostr" ? '<button data-a="hide" data-k="mature" data-id="' + esc(r.target) + '" data-r="' + r.rid + '">Mark NSFW (18+)</button>' : '')
       + ((r.author || r.kind === "account") ? '<button class="danger" data-a="hide" data-k="account" data-id="' + esc(r.author || r.target) + '" data-r="' + r.rid + '">Remove account</button>' : '')
       + '<button data-a="resolve" data-r="' + r.rid + '">Dismiss</button></div></div>';
   }
