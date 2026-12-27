@@ -50,6 +50,10 @@ export function useMature(post: { id: string; author_pubkey: string; body: strin
       revealed.add(id);
       listeners.forEach((l) => l());
     },
+    /** Undo a tap to view. */
+    cover: () => {
+      if (revealed.delete(id)) listeners.forEach((l) => l());
+    },
   };
 }
 
