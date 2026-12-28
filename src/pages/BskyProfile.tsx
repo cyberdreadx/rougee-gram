@@ -21,7 +21,8 @@ import { shareLink } from "@/lib/internalLinks";
 import * as bsky from "@/lib/bsky";
 import SmartLink from "@/components/SmartLink";
 import type { AuthorFilter, BskyFeedItem, BskyPostView, BskyProfileView } from "@/lib/bsky";
-import { bskyPosts } from "@/lib/bskyFeed";
+import { bskyPosts, bskyToFeedPost } from "@/lib/bskyFeed";
+import { reelsFrom } from "@/lib/reelQueue";
 import { bskyConvoRoute, convoForMember } from "@/lib/bskyChat";
 import { hideBskyAuthor, toBskyReel } from "@/hooks/useBskyReels";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
@@ -384,7 +385,7 @@ function AuthorFeed({ owner, actor, tab }: { owner: string; actor: string; tab: 
   } else if (tab === "posts") {
     const posts = bskyPosts(own);
     body = posts.length ? (
-      <FeedList posts={posts} isLoading={false} />
+      <FeedList reelQueue posts={posts} isLoading={false} />
     ) : (
       <p className="px-6 py-16 text-center text-sm text-ink-muted">No posts yet.</p>
     );
@@ -444,7 +445,7 @@ function Grid({ posts, tall }: { posts: BskyPostView[]; tall: boolean }) {
   const openPost = (p: BskyPostView, el: HTMLElement) => {
     const reel = toBskyReel(p);
     if (reel) {
-      openReelViewer({ item: { type: "bsky", reel }, rect: el.getBoundingClientRect(), snapshot: reel.thumb });
+      openReelViewer({ item: { type: "bsky", reel }, queue: reelsFrom(posts.map(bskyToFeedPost), reel.id), rect: el.getBoundingClientRect(), snapshot: reel.thumb });
       return;
     }
     setOpen(p);

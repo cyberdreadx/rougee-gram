@@ -169,7 +169,7 @@ export default function NostrProfile() {
         ) : notes.length === 0 ? (
           <p className="px-4 py-16 text-center text-sm text-ink-muted">No posts yet.</p>
         ) : (
-          <FeedList posts={notes} isLoading={false} />
+          <FeedList reelQueue posts={notes} isLoading={false} />
         )}
       </div>
     </div>

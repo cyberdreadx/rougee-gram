@@ -6,6 +6,7 @@ import { useSponsoredPosts } from "@/hooks/usePromote";
 import SponsoredPost from "./SponsoredPost";
 import { decodeBody } from "@/lib/envelope";
 import { isNostrPost, type FeedPost } from "@/lib/nostrFeed";
+import { ReelQueueContext, reelsFrom } from "@/lib/reelQueue";
 import { prefetchPosts } from "@/lib/prefetch";
 import NostrPostCard from "./NostrPostCard";
 import BskyPostCard from "./BskyPostCard";
@@ -24,6 +25,8 @@ interface Props {
   textOnly?: boolean;
   /** Intersperse sponsored (boosted) posts, labeled + view-to-earn. */
   showSponsored?: boolean;
+  /** Opening a video carries on with this list's other videos, not For you. */
+  reelQueue?: boolean;
 }
 
 export default function FeedList({
@@ -34,9 +37,12 @@ export default function FeedList({
   photosOnly,
   textOnly,
   showSponsored,
+  reelQueue,
 }: Props) {
   const { t } = useTranslation();
   const filter = useContentFilter();
+  const latest = useRef<FeedPost[]>([]);
+  const queueFrom = useCallback((id: string) => reelsFrom(latest.current, id), []);
   if (isLoading) {
     return (
       <div>
@@ -71,7 +77,9 @@ export default function FeedList({
     return <>{emptyState ?? <DefaultEmpty />}</>;
   }
 
-  return <FeedBody visible={visible} showSponsored={showSponsored} />;
+  latest.current = visible;
+  const body = <FeedBody visible={visible} showSponsored={showSponsored} />;
+  return reelQueue ? <ReelQueueContext.Provider value={queueFrom}>{body}</ReelQueueContext.Provider> : body;
 }
 
 /** How many posts ahead of the one approaching the viewport to warm. */

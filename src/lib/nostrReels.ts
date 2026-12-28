@@ -27,6 +27,8 @@ export interface NostrReel {
   caption: string;
   created_at: number;
   hashtags: string[];
+  /** Covered until tapped (its author or its words say it's NSFW). */
+  sensitive?: boolean;
 }
 
 /** Longest clip shown as a reel. */

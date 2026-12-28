@@ -39,6 +39,7 @@ export default function LocationPage() {
       </header>
 
       <FeedList
+        reelQueue
         posts={posts}
         isLoading={isLoading}
         isError={isError}

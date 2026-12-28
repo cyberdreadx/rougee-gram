@@ -74,6 +74,7 @@ export function CustomFeedView({ feed }: { feed: CustomFeed }) {
         </button>
       </div>
       <FeedList
+        reelQueue
         posts={posts}
         isLoading={(rouge.isLoading && rougeIds.length > 0) || (nostr.isLoading && posts.length === 0)}
         emptyState={

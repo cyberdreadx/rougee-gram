@@ -65,11 +65,11 @@ export default function NostrReelItem({
   usePauseForStudio(videoRef);
   const nsfw = useNsfwMark(reel.eventId);
   /** Covered without you marking it. */
-  const alreadyNsfw = !nsfw.mine && nsfw.marked;
+  const alreadyNsfw = !nsfw.mine && (nsfw.marked || !!reel.sensitive);
   const [revealed, setRevealed] = useState(false);
   const adultMode = useAdultMode();
   const hiding = adultMode === "hide";
-  const blurred = hiding ? isNsfwNostrReel(reel, () => nsfw.marked) : adultMode === "blur" && nsfw.marked && !revealed;
+  const blurred = hiding ? reel.sensitive || isNsfwNostrReel(reel, () => nsfw.marked) : adultMode === "blur" && (nsfw.marked || reel.sensitive) && !revealed;
   useTrackView(videoRef, blurred ? undefined : reel.id);
   const [muted, setMuted] = useFeedMuted();
   const [holding, setHolding] = useState(false);

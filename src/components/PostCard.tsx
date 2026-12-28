@@ -1,4 +1,4 @@
-import { useState, lazy, Suspense, type CSSProperties, type ReactNode } from "react";
+import { useContext, useState, lazy, Suspense, type CSSProperties, type ReactNode } from "react";
 import { shareOrigin, shareLink } from "@/lib/native";
 import { feedImageWidth } from "@/lib/media";
 import LikesSheet from "./LikesSheet";
@@ -69,6 +69,7 @@ import TranslateText from "./TranslateText";
 import { promoteEnabled, recordClick } from "@/lib/promote";
 import Caption from "./Caption";
 import FeedVideo from "./FeedVideo";
+import { ReelQueueContext } from "@/lib/reelQueue";
 import { openReelViewer } from "@/lib/reelViewer";
 import { Film, MapPin, UserRound, Compass, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -118,6 +119,7 @@ export default function PostCard({
   );
   const like = useToggleLike(post.id, post.author_pubkey);
   const navigate = useNavigate();
+  const reelQueue = useContext(ReelQueueContext);
   const { blurred, reveal } = useMature(post);
 
   // photo / video / carousel render as media cards; plain text as text.
@@ -286,6 +288,7 @@ export default function PostCard({
             onOpen={(rect, time, resume, snapshot) =>
               openReelViewer({
                 item: { type: "rouge", post, sponsored: false },
+                queue: reelQueue?.(post.id),
                 rect,
                 startAt: time,
                 snapshot,
