@@ -4,7 +4,7 @@ import type { ReelOpen } from "@/lib/reelViewer";
 
 const idOf = (x: FeedItem) => (x.type === "rouge" ? x.post.id : x.reel.id);
 
-/** The viewer's reels: the tapped video first, then the For you reels. */
+/** The viewer's reels: the tapped video, the rest of the list it came from, then the For you reels. */
 export default function ReelViewerFeed({
   open,
   active,
@@ -14,11 +14,11 @@ export default function ReelViewerFeed({
   active: number;
   onActive: (i: number) => void;
 }) {
-  const { feed, profiles } = useReelFeed("foryou", true, active);
+  const { feed, profiles } = useReelFeed("foryou", true, Math.max(0, active - (open.queue?.length ?? 0)));
   const items = useMemo(() => {
-    const first = idOf(open.item);
-    return [open.item, ...feed.filter((x) => idOf(x) !== first)];
-  }, [open.item, feed]);
+    const seen = new Set<string>();
+    return [open.item, ...(open.queue ?? []), ...feed].filter((x) => !seen.has(idOf(x)) && seen.add(idOf(x)));
+  }, [open.item, open.queue, feed]);
   return (
     <ReelList feed={items} profiles={profiles} active={active} onActive={onActive} first={{ startAt: open.startAt }} />
   );

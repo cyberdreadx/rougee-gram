@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
 import { useSwipeDownClose } from "@/hooks/useSwipeDownClose";
 import SmartLink from "./SmartLink";
 import { Link, useNavigate } from "react-router-dom";
@@ -23,6 +23,7 @@ import * as bsky from "@/lib/bsky";
 import type { BskyAuthor, BskyFacet, BskyPostView } from "@/lib/bsky";
 import type { FeedPost } from "@/lib/nostrFeed";
 import { hideBskyAuthor, toBskyReel } from "@/hooks/useBskyReels";
+import { ReelQueueContext } from "@/lib/reelQueue";
 import { useAdultMode } from "@/lib/contentPrefs";
 import { useNsfwMark } from "@/lib/nsfwMarks";
 import { NsfwHidden } from "@/hooks/useMature";
@@ -300,6 +301,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
   const owner = address || "anon";
   const session = bsky.useBskySession(owner);
   const adultMode = useAdultMode();
+  const reelQueue = useContext(ReelQueueContext);
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: stats } = usePostStats(p);
@@ -440,6 +442,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
     vid?.pause();
     openReelViewer({
       item: { type: "bsky", reel },
+      queue: reelQueue?.(post.id),
       rect,
       startAt: vid?.currentTime,
       snapshot: reel.thumb,

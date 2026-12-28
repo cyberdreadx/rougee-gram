@@ -1,4 +1,4 @@
-import { useState, useMemo, lazy, Suspense } from "react";
+import { useContext, useState, useMemo, lazy, Suspense } from "react";
 import { useSwipeDownClose } from "@/hooks/useSwipeDownClose";
 import { isLikelySpam } from "@/lib/spam";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
@@ -46,6 +46,7 @@ import { SendToItem } from "./SendTo";
 import SaveButton from "./SaveButton";
 import { storyBodyFromNostr } from "@/lib/shareToStory";
 import FeedVideo from "./FeedVideo";
+import { nostrReelItem, ReelQueueContext } from "@/lib/reelQueue";
 import { openReelViewer } from "@/lib/reelViewer";
 import RichText from "./RichText";
 import TranslateText from "./TranslateText";
@@ -101,6 +102,7 @@ export default function NostrPostCard({
   const [reporting, setReporting] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const adultMode = useAdultMode();
+  const reelQueue = useContext(ReelQueueContext);
   const { toast } = useToast();
   const [optimistic, setOptimistic] = useState<
     { id: string; pubkey: string; content: string; created_at: number; realId?: string; images?: string[] }[]
@@ -409,20 +411,8 @@ export default function NostrPostCard({
           }}
           onOpen={(rect, time, resume, snapshot) =>
             openReelViewer({
-              item: {
-                type: "nostr",
-                reel: {
-                  id: post.id,
-                  eventId,
-                  kind: 1,
-                  pubkey: n.pubkey,
-                  url,
-                  caption: post.body,
-                  created_at: Math.floor(Date.parse(post.created_at) / 1000) || Math.floor(Date.now() / 1000),
-                  hashtags: [],
-                },
-                profile: { name: n.name, picture: n.avatar },
-              },
+              item: nostrReelItem(post, url),
+              queue: reelQueue?.(post.id),
               rect,
               startAt: time,
               snapshot,

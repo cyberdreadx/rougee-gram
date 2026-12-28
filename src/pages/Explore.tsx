@@ -215,7 +215,7 @@ function PostResults({ posts: all, loading, query }: { posts: FeedPost[]; loadin
         {t("search.noPosts", "No posts found for “{{query}}”.", { query })}
       </p>
     );
-  return <FeedList key={query} posts={posts} isLoading={false} />;
+  return <FeedList key={query} reelQueue posts={posts} isLoading={false} />;
 }
 
 function PeopleResults({
@@ -375,7 +375,7 @@ function TagResults({ query, related }: { query: string; related: string[] }) {
             </div>
           ) : hash.posts.length > 0 ? (
             <div className="-mx-4">
-              <FeedList key={main} posts={hash.posts} isLoading={false} />
+              <FeedList key={main} reelQueue posts={hash.posts} isLoading={false} />
             </div>
           ) : (
             <p className="py-4 text-center text-xs text-ink-muted">{t("explore.noTagPosts", { tag: main })}</p>

@@ -9,6 +9,8 @@ import { setFeedMuted } from "./mute";
  */
 export interface ReelOpen {
   item: FeedItem;
+  /** What comes next: the rest of the list it was tapped in. For you follows. */
+  queue?: FeedItem[];
   /** Where the video sat on screen when tapped (viewport coords). */
   rect: { top: number; left: number; width: number; height: number };
   startAt?: number;

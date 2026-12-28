@@ -49,6 +49,7 @@ export default function TagPage() {
       </header>
 
       <FeedList
+        reelQueue
         posts={posts}
         isLoading={isLoading}
         emptyState={
