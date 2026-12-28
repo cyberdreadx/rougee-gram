@@ -56,6 +56,31 @@ export function useGlobalTimeline() {
   });
 }
 
+/** Everything posted on RouGee (up to 1,000 posts), for search, tags and places. */
+export function useAllPosts(enabled = true) {
+  const recent = useGlobalTimeline();
+  const all = useQuery({
+    queryKey: ["timeline-all"],
+    enabled,
+    staleTime: 2 * 60_000,
+    queryFn: async () => {
+      const out: SocialPost[] = [];
+      for (let offset = 0; offset < 1000; offset += 100) {
+        const page = (await rc().social.getGlobalTimeline(100, offset)) ?? [];
+        out.push(...page);
+        if (page.length < 100) break;
+      }
+      return out.filter((p) => !isAdPost(p));
+    },
+  });
+  const data = useMemo(() => {
+    if (!all.data) return recent.data;
+    const seen = new Set<string>();
+    return [...(recent.data ?? []), ...all.data].filter((p) => !seen.has(p.id) && seen.add(p.id));
+  }, [recent.data, all.data]);
+  return { data, isLoading: recent.isLoading, isError: recent.isError };
+}
+
 export function useFollowingFeed(enabled = true) {
   const { publicKey } = useAuth();
   return useQuery({

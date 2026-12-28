@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { FeedItem } from "@/pages/Reels";
+import type { ReelSource } from "./reelQueue";
 import { setFeedMuted } from "./mute";
 
 /**
@@ -9,8 +10,8 @@ import { setFeedMuted } from "./mute";
  */
 export interface ReelOpen {
   item: FeedItem;
-  /** What comes next: the rest of the list it was tapped in. For you follows. */
-  queue?: FeedItem[];
+  /** The list it was tapped in, which plays next. For you follows. */
+  source?: ReelSource;
   /** Where the video sat on screen when tapped (viewport coords). */
   rect: { top: number; left: number; width: number; height: number };
   startAt?: number;

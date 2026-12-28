@@ -4,17 +4,15 @@ import { Link } from "react-router-dom";
 import { Search, X, ArrowRight, Hash, Loader2, TrendingUp } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { useGlobalTimeline } from "@/hooks/useSocial";
-import { useHashtagFeed } from "@/hooks/useNostrFeed";
+import { useSearchResults, useTagResults } from "@/hooks/useResults";
 import ExploreGrid from "@/components/ExploreGrid";
 import { useExploreFilter } from "@/hooks/useExploreFilter";
 import FeedList from "@/components/FeedList";
 import WhoToFollow from "@/components/WhoToFollow";
 import UserRow from "@/components/UserRow";
 import { shortAddress } from "@/lib/format";
-import { useDebounced, usePostSearch, usePeopleSearch, nostrKeyFrom, queryWords, type NostrPerson } from "@/hooks/useSearch";
-import { toMs, type FeedPost } from "@/lib/nostrFeed";
-import { useBskyPeopleSearch, useBskyPostSearch, useBskyTag, type BskyPerson } from "@/hooks/useBskyFeed";
-import { interleave } from "@/lib/bskyFeed";
+import { useDebounced, usePeopleSearch, nostrKeyFrom, queryWords, type NostrPerson } from "@/hooks/useSearch";
+import { useBskyPeopleSearch, type BskyPerson } from "@/hooks/useBskyFeed";
 import BskyPersonRow from "@/components/BskyPersonRow";
 import { shortNpub } from "@/lib/nostrAuth";
 import { proxiedImage, onProxyError } from "@/lib/imageProxy";
@@ -115,18 +113,7 @@ function SearchResults({ query, authors }: { query: string; authors: string[] })
   }, [isTagQuery, isPersonQuery]);
 
   const postsOn = tab === "top" || tab === "latest" || tab === "tags";
-  const nostrPosts = usePostSearch(isTagQuery ? "" : debounced, postsOn && !isPersonQuery);
-  const bskyPosts = useBskyPostSearch(isTagQuery ? "" : debounced, postsOn && !isPersonQuery);
-  // Bluesky results join RouGee + Nostr: every other Top result, merged by time in Latest.
-  const posts = useMemo(
-    () => ({
-      top: interleave(nostrPosts.top, bskyPosts.top, 2),
-      latest: [...nostrPosts.latest, ...bskyPosts.latest].sort((a, b) => toMs(b.created_at) - toMs(a.created_at)),
-      tags: nostrPosts.tags,
-      loading: nostrPosts.loading || bskyPosts.loading,
-    }),
-    [nostrPosts, bskyPosts],
-  );
+  const posts = useSearchResults(isTagQuery ? "" : debounced, tab === "latest" ? "latest" : "top", postsOn && !isPersonQuery);
   const rougeNostrPeople = usePeopleSearch(debounced, authors, tab === "people" || tab === "top");
   // A RouGee address or Nostr key isn't a Bluesky search.
   const bskyPeople = useBskyPeopleSearch(
@@ -185,11 +172,11 @@ function SearchResults({ query, authors }: { query: string; authors: string[] })
               </button>
             </div>
           )}
-          <PostResults posts={posts.top} loading={posts.loading} query={debounced} />
+          <PostResults results={posts} query={debounced} />
         </div>
       )}
 
-      {tab === "latest" && <PostResults posts={posts.latest} loading={posts.loading} query={debounced} />}
+      {tab === "latest" && <PostResults results={posts} query={debounced} />}
 
       {tab === "people" && <PeopleResults query={query} people={people} />}
 
@@ -198,7 +185,8 @@ function SearchResults({ query, authors }: { query: string; authors: string[] })
   );
 }
 
-function PostResults({ posts: all, loading, query }: { posts: FeedPost[]; loading: boolean; query: string }) {
+function PostResults({ results, query }: { results: ReturnType<typeof useSearchResults>; query: string }) {
+  const { posts: all, loading, hasMore } = results;
   const { t } = useTranslation();
   const hiddenFromExplore = useExploreFilter(all);
   const posts = all.filter((p) => !hiddenFromExplore(p));
@@ -209,13 +197,13 @@ function PostResults({ posts: all, loading, query }: { posts: FeedPost[]; loadin
         <p className="mt-2 text-xs text-ink-muted">{t("search.searching", "Searching public posts…")}</p>
       </div>
     );
-  if (posts.length === 0)
+  if (posts.length === 0 && !hasMore)
     return (
       <p className="px-6 py-10 text-center text-sm text-ink-muted">
         {t("search.noPosts", "No posts found for “{{query}}”.", { query })}
       </p>
     );
-  return <FeedList key={query} reelQueue posts={posts} isLoading={false} />;
+  return <FeedList key={query} reelQueue posts={posts} more={results} isLoading={false} />;
 }
 
 function PeopleResults({
@@ -326,15 +314,7 @@ function TagResults({ query, related }: { query: string; related: string[] }) {
   const words = queryWords(query);
   // One word (or #tag) → its feed; a phrase → its words as tags.
   const main = words.length === 1 ? words[0] : words.length > 1 ? words.join("") : "";
-  const nostrHash = useHashtagFeed(main, !!main);
-  const bskyHash = useBskyTag(main, !!main);
-  const hash = useMemo(
-    () => ({
-      posts: [...nostrHash.posts, ...bskyHash.posts].sort((a, b) => toMs(b.created_at) - toMs(a.created_at)),
-      loading: nostrHash.loading || bskyHash.isLoading,
-    }),
-    [nostrHash.posts, nostrHash.loading, bskyHash.posts, bskyHash.isLoading],
-  );
+  const hash = useTagResults(main);
   const chips = [...new Set([...(words.length > 1 ? words : []), ...related])].filter((x) => x !== main).slice(0, 14);
   return (
     <div className="space-y-4 p-4">
@@ -365,7 +345,7 @@ function TagResults({ query, related }: { query: string; related: string[] }) {
             {hash.posts.length > 0 && (
               <span className="text-xs font-medium text-ink-muted">
                 {hash.posts.length}
-                {hash.loading ? "+" : ""} posts
+                {hash.hasMore || hash.loading ? "+" : ""} posts
               </span>
             )}
           </Link>
@@ -375,7 +355,7 @@ function TagResults({ query, related }: { query: string; related: string[] }) {
             </div>
           ) : hash.posts.length > 0 ? (
             <div className="-mx-4">
-              <FeedList key={main} reelQueue posts={hash.posts} isLoading={false} />
+              <FeedList key={main} reelQueue posts={hash.posts} more={hash} isLoading={false} />
             </div>
           ) : (
             <p className="py-4 text-center text-xs text-ink-muted">{t("explore.noTagPosts", { tag: main })}</p>

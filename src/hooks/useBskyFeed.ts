@@ -4,7 +4,7 @@
  * account search also work signed out.
  */
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/store/auth";
 import * as bsky from "@/lib/bsky";
 import { bskyPosts } from "@/lib/bskyFeed";
@@ -62,40 +62,46 @@ export function useBskyFollowing(enabled: boolean) {
   return { posts: useShown(q.data), isLoading: q.isLoading && q.fetchStatus !== "idle" };
 }
 
-/** Post search (Top + Latest). Signed-in only, as Bluesky requires. */
-export function useBskyPostSearch(query: string, enabled: boolean) {
+/** Post search, page after page. Signed-in only, as Bluesky requires. */
+function useSearchPages(q: string, sort: "top" | "latest", enabled: boolean) {
   const { owner, session } = useOwner();
-  const on = enabled && !!session && query.trim().length >= 2;
-  const top = useQuery({
-    queryKey: ["bsky-search", "top", query, session?.did ?? ""],
+  const on = enabled && !!session;
+  const r = useInfiniteQuery({
+    queryKey: ["bsky-search", sort, q, session?.did ?? ""],
     enabled: on,
     staleTime: 60_000,
-    queryFn: async () => (await bsky.searchPosts(owner, query, "top", 30)).posts,
+    queryFn: ({ pageParam }) => bsky.searchPosts(owner, q, sort, 40, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.posts.length ? last.cursor || undefined : undefined),
   });
-  const latest = useQuery({
-    queryKey: ["bsky-search", "latest", query, session?.did ?? ""],
-    enabled: on,
-    staleTime: 60_000,
-    queryFn: async () => (await bsky.searchPosts(owner, query, "latest", 30)).posts,
-  });
+  const hidden = useHiddenAuthors();
+  const sig = [...hidden].sort().join(",");
+  // At most three posts per account on each page, so nobody fills the results.
+  const posts = useMemo(() => {
+    const seen = new Set<string>();
+    return (r.data?.pages ?? [])
+      .flatMap((p) => bskyPosts(p.posts, { perAuthor: 3, hidden }))
+      .filter((p) => !seen.has(p.id) && seen.add(p.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.data, sig]);
+  const hasMore = on && r.hasNextPage && !r.isFetchNextPageError;
+  const last = r.data?.pages.at(-1)?.posts.at(-1);
   return {
-    top: useShown(top.data, 3),
-    latest: useShown(latest.data, 3),
-    loading: on && (top.isLoading || latest.isLoading),
+    posts,
+    loading: on && r.isLoading,
+    hasMore,
+    busy: r.isFetchingNextPage,
+    loadMore: () => void r.fetchNextPage(),
+    /** By date: everything newer than this has been loaded (0 = all of it). */
+    loadedTo: hasMore && last ? Math.min(Date.parse(last.record.createdAt ?? "") || Infinity, Date.parse(last.indexedAt)) : 0,
   };
 }
 
+export const useBskyPostSearch = (query: string, sort: "top" | "latest", enabled: boolean) =>
+  useSearchPages(query, sort, enabled && query.trim().length >= 2);
+
 /** #tag feed from Bluesky (newest first). */
-export function useBskyTag(tag: string, enabled: boolean) {
-  const { owner, session } = useOwner();
-  const q = useQuery({
-    queryKey: ["bsky-tag", tag, session?.did ?? ""],
-    enabled: enabled && !!session && !!tag,
-    staleTime: 60_000,
-    queryFn: async () => (await bsky.searchPosts(owner, `#${tag}`, "latest", 40)).posts,
-  });
-  return { posts: useShown(q.data, 3), isLoading: q.isLoading && q.fetchStatus !== "idle" };
-}
+export const useBskyTag = (tag: string, enabled: boolean) => useSearchPages(`#${tag}`, "latest", enabled && !!tag);
 
 export type BskyPerson = bsky.BskyAuthor & { description?: string };
 

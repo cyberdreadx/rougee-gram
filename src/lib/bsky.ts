@@ -354,8 +354,10 @@ export function getTimeline(owner: string, limit = 50, cursor?: string) {
 }
 
 /** Full-text post search. Bluesky only allows it for signed-in viewers. */
-export function searchPosts(owner: string, q: string, sort: "top" | "latest" = "top", limit = 30) {
-  return xrpc<{ posts: BskyPostView[] }>(owner, "app.bsky.feed.searchPosts", { params: { q, sort, limit } });
+export function searchPosts(owner: string, q: string, sort: "top" | "latest" = "top", limit = 30, cursor?: string) {
+  return xrpc<{ posts: BskyPostView[]; cursor?: string }>(owner, "app.bsky.feed.searchPosts", {
+    params: { q, sort, limit, cursor },
+  });
 }
 
 /** Account search (works without signing in). */

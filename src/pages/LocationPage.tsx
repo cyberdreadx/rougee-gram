@@ -2,7 +2,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { safeDecode } from "@/lib/uri";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, MapPin } from "lucide-react";
-import { useGlobalTimeline } from "@/hooks/useSocial";
+import { useAllPosts } from "@/hooks/useSocial";
 import { postLocation, locationMatches } from "@/lib/discover";
 import FeedList from "@/components/FeedList";
 
@@ -15,7 +15,7 @@ export default function LocationPage() {
   const { loc = "" } = useParams<{ loc: string }>();
   const navigate = useNavigate();
   const place = safeDecode(loc);
-  const { data, isLoading, isError } = useGlobalTimeline();
+  const { data, isLoading, isError } = useAllPosts();
 
   const posts = (data ?? []).filter((p) => locationMatches(postLocation(p), place));
 

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "lucide-react";
 import PostCard from "./PostCard";
 import PostSkeleton from "./PostSkeleton";
 import { isRenderablePost } from "@/hooks/useSocial";
@@ -6,11 +7,13 @@ import { useSponsoredPosts } from "@/hooks/usePromote";
 import SponsoredPost from "./SponsoredPost";
 import { decodeBody } from "@/lib/envelope";
 import { isNostrPost, type FeedPost } from "@/lib/nostrFeed";
-import { ReelQueueContext, reelsFrom } from "@/lib/reelQueue";
+import { ReelQueueContext } from "@/lib/reelQueue";
 import { prefetchPosts } from "@/lib/prefetch";
 import NostrPostCard from "./NostrPostCard";
 import BskyPostCard from "./BskyPostCard";
 import { isBskyPost } from "@/lib/bskyFeed";
+import type { More } from "@/hooks/useMore";
+import { useReelSource } from "@/hooks/useReelSource";
 import { useContentFilter } from "@/hooks/useModeration";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -27,6 +30,8 @@ interface Props {
   showSponsored?: boolean;
   /** Opening a video carries on with this list's other videos, not For you. */
   reelQueue?: boolean;
+  /** Fetches further results as the viewer nears the end. */
+  more?: More;
 }
 
 export default function FeedList({
@@ -38,11 +43,10 @@ export default function FeedList({
   textOnly,
   showSponsored,
   reelQueue,
+  more,
 }: Props) {
   const { t } = useTranslation();
   const filter = useContentFilter();
-  const latest = useRef<FeedPost[]>([]);
-  const queueFrom = useCallback((id: string) => reelsFrom(latest.current, id), []);
   if (isLoading) {
     return (
       <div>
@@ -73,13 +77,60 @@ export default function FeedList({
     return true;
   });
 
-  if (visible.length === 0) {
+  if (visible.length === 0 && !more?.hasMore) {
     return <>{emptyState ?? <DefaultEmpty />}</>;
   }
 
-  latest.current = visible;
-  const body = <FeedBody visible={visible} showSponsored={showSponsored} />;
-  return reelQueue ? <ReelQueueContext.Provider value={queueFrom}>{body}</ReelQueueContext.Provider> : body;
+  const body = <FeedBody visible={visible} showSponsored={showSponsored} more={more} />;
+  return reelQueue ? <ReelQueue posts={visible} more={more}>{body}</ReelQueue> : body;
+}
+
+function ReelQueue({ posts, more, children }: { posts: FeedPost[]; more?: More; children: ReactNode }) {
+  return <ReelQueueContext.Provider value={useReelSource(posts, more)}>{children}</ReelQueueContext.Provider>;
+}
+
+/** Loads until something new shows up; then waits for the viewer to get near again. */
+const EMPTY_LOADS = 6;
+
+/** At the end of a list with more to fetch: fetches it when the viewer comes near. */
+function LoadMore({ more, count }: { more: More; count: number }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const now = useRef(more);
+  now.current = more;
+  const tries = useRef(0);
+  const [stopped, setStopped] = useState(false);
+  useEffect(() => {
+    tries.current = 0;
+    setStopped(false);
+  }, [count]);
+  useEffect(() => {
+    if (stopped) return;
+    const timer = window.setInterval(() => {
+      const el = ref.current;
+      if (!el || now.current.busy || el.getBoundingClientRect().top > window.innerHeight + 1500) return;
+      if (tries.current >= EMPTY_LOADS) return setStopped(true);
+      tries.current++;
+      now.current.loadMore();
+    }, 300);
+    return () => window.clearInterval(timer);
+  }, [stopped]);
+  return (
+    <div ref={ref} className="flex justify-center py-8" data-testid="load-more">
+      {stopped ? (
+        <button
+          className="btn-soft px-6 py-2.5"
+          onClick={() => {
+            tries.current = 0;
+            setStopped(false);
+          }}
+        >
+          Look further back
+        </button>
+      ) : (
+        <Loader2 className="h-5 w-5 animate-spin text-ink-muted" />
+      )}
+    </div>
+  );
 }
 
 /** How many posts ahead of the one approaching the viewport to warm. */
@@ -94,9 +145,11 @@ const BATCH = 8;
 function FeedBody({
   visible: all,
   showSponsored,
+  more,
 }: {
   visible: FeedPost[];
   showSponsored?: boolean;
+  more?: More;
 }) {
   const { data: sponsored } = useSponsoredPosts();
   const filter = useContentFilter();
@@ -132,7 +185,9 @@ function FeedBody({
       cancelAnimationFrame(raf);
     };
   }, [hasMore]);
-  const sentinel = hasMore ? <div ref={sentinelRef} className="h-px" aria-hidden /> : null;
+  const sentinel = hasMore ? <div ref={sentinelRef} className="h-px" aria-hidden />
+    : more?.hasMore ? <LoadMore more={more} count={all.length} />
+    : null;
   const shownIds = new Set(visible.map((p) => p.id));
   // Don't double-show a boosted post that's already organically in the feed.
   const ads = showSponsored ? (sponsored ?? []).filter((p) => !shownIds.has(p.id) && !filter.hides(p)) : [];
