@@ -23,7 +23,7 @@ import { decodeBody } from "@/lib/envelope";
 import { getProfile } from "@/lib/profile";
 import { searchUsers } from "@/lib/directory";
 import { resolveAddress, handleFromAddress } from "@/lib/format";
-import { useGlobalTimeline } from "./useSocial";
+import { useAllPosts } from "./useSocial";
 import { useNostrSocial } from "./useNostrFeed";
 
 /** Wait until typing pauses so we don't hit the relays on every keystroke. */
@@ -56,31 +56,53 @@ function rougeText(p: FeedPost): string {
 
 const MAX_PER_AUTHOR = 3;
 
+/** How far back each further load of Nostr results reaches, in days. Search
+ *  relays return their best matches, not the newest, so a page is a period. */
+const REACH = [3, 14, 45, 120, 300, 700, Infinity];
+/** Fewer first results than this means the relays had no more to give. */
+const FULL = 30;
+
 /**
  * Full-text post search across public Nostr (NIP-50 search relays) plus recent
  * RouGee posts. Every word of the query has to appear (relays fuzz-match, so
  * results are re-checked here). `top` keeps the relays' relevance order with a
- * cap per account; `latest` is newest first.
+ * cap per account; `latest` is newest first. `loadMore` searches older periods.
  */
 export function usePostSearch(query: string, enabled = true) {
-  const global = useGlobalTimeline();
+  const global = useAllPosts(enabled && !!query.trim());
   const { mutes } = useNostrSocial();
   const words = useMemo(() => queryWords(query), [query]);
   const key = words.join(" ");
-  const [events, setEvents] = useState<Event[]>([]);
+  const [events, setEvents] = useState<(Event & { page?: number })[]>([]);
+  const [page, setPage] = useState<{ key: string; n: number; busy: boolean; full: boolean }>({ key: "", n: 0, busy: false, full: false });
+  const takeRef = useRef<((e: Event, page: number) => boolean) | null>(null);
   const [profiles, setProfiles] = useState<Map<string, NostrProfile>>(new Map());
   const [loading, setLoading] = useState(false);
   const wantProfiles = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setEvents([]);
+    setPage({ key, n: 0, busy: false, full: false });
     if (!enabled || !key) {
       setLoading(false);
       return;
     }
     setLoading(true);
     const seen = new Set<string>();
-    let buffer: Event[] = [];
+    let buffer: (Event & { page?: number })[] = [];
+    let got = 0;
+    const take = (e: Event, pg: number): boolean => {
+      if (seen.has(e.id)) return false;
+      seen.add(e.id);
+      if (replyTargetOf(e) || isMachineNote(e.content)) return false;
+      if (!e.content.trim() && !imagesOf(e).length && !videosOf(e).length) return false;
+      if (isTagStuffed(e) || isLikelySpam({ content: e.content })) return false;
+      if (!words.every((w) => mentionsWord(e.content, w))) return false;
+      buffer.push(Object.assign(e, { page: pg }));
+      wantProfiles.current.add(e.pubkey);
+      return true;
+    };
+    takeRef.current = take;
     const flush = () => {
       if (!buffer.length) return;
       const batch = buffer;
@@ -98,14 +120,8 @@ export function usePostSearch(query: string, enabled = true) {
       { kinds: [1], search: key, limit: 200 },
       {
         onevent: (e) => {
-          if (seen.has(e.id)) return;
-          seen.add(e.id);
-          if (replyTargetOf(e) || isMachineNote(e.content)) return;
-          if (!e.content.trim() && !imagesOf(e).length && !videosOf(e).length) return;
-          if (isTagStuffed(e) || isLikelySpam({ content: e.content })) return;
-          if (!words.every((w) => mentionsWord(e.content, w))) return;
-          buffer.push(e);
-          wantProfiles.current.add(e.pubkey);
+          if (++got === FULL) setPage((p) => (p.key === key ? { ...p, full: true } : p));
+          take(e, 0);
         },
         oneose: () => {
           pending -= 1;
@@ -120,9 +136,37 @@ export function usePostSearch(query: string, enabled = true) {
       clearInterval(timer);
       clearTimeout(stop);
       sub.close();
+      takeRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
+
+  const paging = page.key === key ? page : { key, n: 0, busy: false, full: false };
+  const hasMore = enabled && !!key && paging.full && paging.n < REACH.length;
+  const loadMore = async () => {
+    if (!hasMore || paging.busy) return;
+    const n = paging.n;
+    setPage({ ...paging, busy: true });
+    const day = 86_400;
+    const now = Math.floor(Date.now() / 1000);
+    const take = takeRef.current;
+    const found = await getPool()
+      .querySync(
+        SEARCH_RELAYS,
+        {
+          kinds: [1],
+          search: key,
+          limit: 200,
+          ...(REACH[n] === Infinity ? {} : { since: now - REACH[n] * day }),
+          ...(n ? { until: now - REACH[n - 1] * day } : {}),
+        },
+        { maxWait: 5000 },
+      )
+      .catch(() => [] as Event[]);
+    // Still the same search? (A new one brings its own `take`.)
+    if (take && take === takeRef.current) found.forEach((e) => take(e, n + 1));
+    setPage((p) => (p.key === key ? { ...p, n: n + 1, busy: false } : p));
+  };
 
   // Author names/avatars fill in as they arrive.
   useEffect(() => {
@@ -149,7 +193,7 @@ export function usePostSearch(query: string, enabled = true) {
     return () => clearInterval(id);
   }, [enabled, key, profiles]);
 
-  return useMemo(() => {
+  const results = useMemo(() => {
     if (!key) return { top: [] as FeedPost[], latest: [] as FeedPost[], tags: [] as string[], loading };
     const rouge = ((global.data ?? []) as FeedPost[]).filter((p) => {
       if (p.nostr || p.reply_to_id) return false;
@@ -160,8 +204,9 @@ export function usePostSearch(query: string, enabled = true) {
     const nostr = events
       .filter((e) => !mutes.has(e.pubkey))
       .filter((e) => {
-        const n = perAuthor.get(e.pubkey) ?? 0;
-        perAuthor.set(e.pubkey, n + 1);
+        const who = `${e.page ?? 0}:${e.pubkey}`;
+        const n = perAuthor.get(who) ?? 0;
+        perAuthor.set(who, n + 1);
         return n < MAX_PER_AUTHOR;
       })
       .map((e) => eventToFeedPost(e, profiles.get(e.pubkey)));
@@ -177,6 +222,14 @@ export function usePostSearch(query: string, enabled = true) {
       .map(([t]) => t);
     return { top, latest, tags, loading: loading && top.length === 0 };
   }, [key, words, events, profiles, global.data, mutes, loading]);
+  return {
+    ...results,
+    hasMore: hasMore && !loading,
+    busy: paging.busy,
+    loadMore: () => void loadMore(),
+    /** Every period newer than this (ms) has been searched. */
+    searchedTo: Date.now() - (paging.n ? REACH[paging.n - 1] * 86_400_000 : 0),
+  };
 }
 
 export interface NostrPerson {

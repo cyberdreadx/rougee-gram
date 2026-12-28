@@ -10,7 +10,16 @@ import { looksAdultText } from "./nostrReels";
  * with that list's other videos, in its order. FeedList provides this for the
  * lists that want it; without it the viewer carries on with For you.
  */
-export const ReelQueueContext = createContext<((postId: string) => FeedItem[]) | null>(null);
+export interface ReelSource {
+  /** The videos below a post in the list, and those above it. */
+  after(postId: string): FeedItem[];
+  above(postId: string): FeedItem[];
+  hasMore(): boolean;
+  loadMore(): void;
+  /** Called when the list grows or ends. */
+  subscribe(listener: () => void): () => void;
+}
+export const ReelQueueContext = createContext<ReelSource | null>(null);
 
 /** A Nostr post's video as a reel. */
 export function nostrReelItem(post: FeedPost, url: string): FeedItem {
@@ -46,12 +55,4 @@ export function reelItemOf(post: FeedPost): FeedItem | null {
     return item;
   }
   return decodeBody(post.body).kind === "video" ? { type: "rouge", post, sponsored: false } : null;
-}
-
-/** The videos after `postId` in the list, then the ones above it. */
-export function reelsFrom(posts: FeedPost[], postId: string): FeedItem[] {
-  const at = posts.findIndex((p) => p.id === postId);
-  return [...posts.slice(at + 1), ...posts.slice(0, Math.max(0, at))]
-    .map(reelItemOf)
-    .filter((x): x is FeedItem => !!x);
 }

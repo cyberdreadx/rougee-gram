@@ -22,7 +22,8 @@ import * as bsky from "@/lib/bsky";
 import SmartLink from "@/components/SmartLink";
 import type { AuthorFilter, BskyFeedItem, BskyPostView, BskyProfileView } from "@/lib/bsky";
 import { bskyPosts, bskyToFeedPost } from "@/lib/bskyFeed";
-import { reelsFrom } from "@/lib/reelQueue";
+import { useReelSource } from "@/hooks/useReelSource";
+import type { More } from "@/hooks/useMore";
 import { bskyConvoRoute, convoForMember } from "@/lib/bskyChat";
 import { hideBskyAuthor, toBskyReel } from "@/hooks/useBskyReels";
 import { useDmsEnabled } from "@/hooks/useDmsEnabled";
@@ -358,6 +359,7 @@ function AuthorFeed({ owner, actor, tab }: { owner: string; actor: string; tab: 
   const items = useMemo<BskyFeedItem[]>(() => q.data?.pages.flatMap((pg) => pg.feed) ?? [], [q.data]);
   // Their own posts only (no reposts of other people), minus replies/removed.
   const own = useMemo(() => items.filter((it) => it.post.author.did === actor && !it.reason), [items, actor]);
+  const more: More = { hasMore: q.hasNextPage && !q.isFetchNextPageError, busy: q.isFetchingNextPage, loadMore: () => void q.fetchNextPage() };
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -385,7 +387,7 @@ function AuthorFeed({ owner, actor, tab }: { owner: string; actor: string; tab: 
   } else if (tab === "posts") {
     const posts = bskyPosts(own);
     body = posts.length ? (
-      <FeedList reelQueue posts={posts} isLoading={false} />
+      <FeedList reelQueue posts={posts} more={more} isLoading={false} />
     ) : (
       <p className="px-6 py-16 text-center text-sm text-ink-muted">No posts yet.</p>
     );
@@ -394,7 +396,7 @@ function AuthorFeed({ owner, actor, tab }: { owner: string; actor: string; tab: 
       .map((it) => it.post)
       .filter((p) => thumbOf(p) && bsky.classify(p) !== "hidden" && !(hiding && bsky.classify(p) === "adult"));
     body = media.length ? (
-      <Grid posts={media} tall={tab === "videos"} />
+      <Grid posts={media} more={more} tall={tab === "videos"} />
     ) : (
       <p className="px-6 py-16 text-center text-sm text-ink-muted">
         {tab === "videos" ? "No videos yet." : "No photos yet."}
@@ -439,13 +441,14 @@ function thumbOf(p: BskyPostView): { src: string; video: boolean; multi: boolean
   return pick(p.embed as E | undefined);
 }
 
-function Grid({ posts, tall }: { posts: BskyPostView[]; tall: boolean }) {
+function Grid({ posts, tall, more }: { posts: BskyPostView[]; tall: boolean; more: More }) {
+  const source = useReelSource(useMemo(() => posts.map(bskyToFeedPost), [posts]), more);
   const adultMode = useAdultMode();
   const [open, setOpen] = useState<BskyPostView | null>(null);
   const openPost = (p: BskyPostView, el: HTMLElement) => {
     const reel = toBskyReel(p);
     if (reel) {
-      openReelViewer({ item: { type: "bsky", reel }, queue: reelsFrom(posts.map(bskyToFeedPost), reel.id), rect: el.getBoundingClientRect(), snapshot: reel.thumb });
+      openReelViewer({ item: { type: "bsky", reel }, source, rect: el.getBoundingClientRect(), snapshot: reel.thumb });
       return;
     }
     setOpen(p);

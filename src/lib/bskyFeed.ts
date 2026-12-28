@@ -55,9 +55,9 @@ export function bskyPosts(
 /**
  * Mix Bluesky posts into a ranked feed: one after every `every` posts, so
  * Bluesky's volume can't crowd out RouGee and Nostr. Leftovers go at the end
- * only when the main feed is short.
+ * only when the main feed is short, or `all` of them are wanted.
  */
-export function interleave(main: FeedPost[], extra: FeedPost[], every = 3): FeedPost[] {
+export function interleave(main: FeedPost[], extra: FeedPost[], every = 3, all = false): FeedPost[] {
   if (!extra.length) return main;
   if (!main.length) return extra;
   const out: FeedPost[] = [];
@@ -66,6 +66,6 @@ export function interleave(main: FeedPost[], extra: FeedPost[], every = 3): Feed
     out.push(p);
     if ((i + 1) % every === 0 && j < extra.length) out.push(extra[j++]);
   });
-  if (main.length < 12) out.push(...extra.slice(j));
+  if (all || main.length < 12) out.push(...extra.slice(j));
   return out;
 }

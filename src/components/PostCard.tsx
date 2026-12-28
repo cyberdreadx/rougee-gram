@@ -288,7 +288,7 @@ export default function PostCard({
             onOpen={(rect, time, resume, snapshot) =>
               openReelViewer({
                 item: { type: "rouge", post, sponsored: false },
-                queue: reelQueue?.(post.id),
+                source: reelQueue ?? undefined,
                 rect,
                 startAt: time,
                 snapshot,

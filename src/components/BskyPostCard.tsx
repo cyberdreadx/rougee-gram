@@ -442,7 +442,7 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
     vid?.pause();
     openReelViewer({
       item: { type: "bsky", reel },
-      queue: reelQueue?.(post.id),
+      source: reelQueue ?? undefined,
       rect,
       startAt: vid?.currentTime,
       snapshot: reel.thumb,

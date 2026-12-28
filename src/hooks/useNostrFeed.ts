@@ -1,3 +1,4 @@
+import type { More } from "./useMore";
 import {
   useCallback,
   useEffect,
@@ -34,7 +35,7 @@ import {
   cachedProfile,
 } from "@/lib/nostrFeed";
 import { isLikelySpam } from "@/lib/spam";
-import { useGlobalTimeline } from "./useSocial";
+import { useAllPosts, useGlobalTimeline } from "./useSocial";
 import { useAuth } from "@/store/auth";
 import { decodeBody } from "@/lib/envelope";
 import { getTasteProfile, tagsFromText } from "@/lib/taste";
@@ -380,6 +381,11 @@ export function useNostrAuthorsFeed(
   return { posts, isLoading: loading };
 }
 
+/** Relays match tags exactly, and other apps don't always lowercase them (#Anime, #ANIME). */
+const tagVariants = (slug: string) => [...new Set([slug, slug[0].toUpperCase() + slug.slice(1), slug.toUpperCase()])];
+/** A relay's answer shorter than this was everything it had. */
+const FULL_PAGE = 20;
+
 /**
  * All posts for a hashtag, across BOTH networks: live Nostr notes queried from
  * relays by `#t` tag, merged with RougeChain posts (global timeline) carrying
@@ -389,14 +395,23 @@ export function useNostrAuthorsFeed(
 export function useHashtagFeed(
   tag: string | undefined,
   enabled = true,
-): { posts: FeedPost[]; loading: boolean } {
-  const global = useGlobalTimeline();
+): More & {
+  posts: FeedPost[];
+  loading: boolean;
+  /** Everything newer than this (ms) has been loaded; 0 = all of it. */
+  loadedTo: number;
+} {
+  const global = useAllPosts(enabled && !!tag);
   const { mutes } = useNostrSocial();
   const slug = (tag || "").toLowerCase().replace(/^#/, "").trim();
   const [events, setEvents] = useState<Map<string, Event>>(new Map());
   const [profiles, setProfiles] = useState<Map<string, NostrProfile>>(new Map());
   const [loading, setLoading] = useState(false);
   const wantProfiles = useRef<Set<string>>(new Set());
+  // How far back each relay has been read (seconds), while it has more.
+  const reach = useRef<Map<string, number>>(new Map());
+  const [paging, setPaging] = useState({ slug: "", loadedTo: 0, busy: false });
+  const acceptRef = useRef<((e: Event) => void) | null>(null);
 
   // Stream matching notes in as relays answer (don't block on a full querySync),
   // so the first results paint in well under a second.
@@ -408,6 +423,9 @@ export function useHashtagFeed(
     }
     setEvents(new Map());
     setLoading(true);
+    const oldest = new Map<string, number>();
+    reach.current = oldest;
+    setPaging({ slug, loadedTo: 0, busy: false });
     const pool = getPool();
     let buffer: Event[] = [];
     const flush = () => {
@@ -430,20 +448,38 @@ export function useHashtagFeed(
       buffer.push(e);
       wantProfiles.current.add(e.pubkey);
     };
-    // Tags aren't always lowercased by other clients (#Anime, #ANIME), and relay
-    // tag matching is exact — ask for the common capitalisations too.
-    const variants = [...new Set([slug, slug[0].toUpperCase() + slug.slice(1), slug.toUpperCase()])];
-    const sub = pool.subscribeMany(
-      NOSTR_RELAYS,
-      { kinds: [1], "#t": variants, limit: 300 },
-      {
-        onevent: accept,
-        oneose: () => {
-          flush();
-          setLoading(false);
+    acceptRef.current = accept;
+    let waiting = NOSTR_RELAYS.length;
+    // One by one, to know how far back each relay's answer went.
+    const subs = NOSTR_RELAYS.map((relay) => {
+      let count = 0;
+      let min = Infinity;
+      let answered = false;
+      return pool.subscribeMany(
+        [relay],
+        { kinds: [1], "#t": tagVariants(slug), limit: 300 },
+        {
+          onevent: (e) => {
+            if (!answered) {
+              count++;
+              min = Math.min(min, e.created_at);
+            }
+            accept(e);
+          },
+          oneose: () => {
+            if (answered) return;
+            answered = true;
+            flush();
+            if (count >= FULL_PAGE) {
+              oldest.set(relay, min);
+              if (reach.current === oldest)
+                setPaging((p) => ({ ...p, loadedTo: Math.max(...oldest.values()) * 1000 }));
+            }
+            if (--waiting === 0) setLoading(false);
+          },
         },
-      },
-    );
+      );
+    });
     // Full-text search (NIP-50) finds posts that mention the word without
     // tagging it. Relays fuzz/prefix-match, so only keep notes that use it as a
     // whole word outside links (not "firewall" or an address containing it).
@@ -455,10 +491,31 @@ export function useHashtagFeed(
     return () => {
       clearInterval(timer);
       clearTimeout(stopLoading);
-      sub.close();
+      subs.forEach((s) => s.close());
       search.close();
+      acceptRef.current = null;
     };
   }, [slug, enabled]);
+
+  const mine = paging.slug === slug && enabled && !!slug;
+  const loadMore = async () => {
+    const oldest = reach.current;
+    if (!mine || paging.busy || !oldest.size) return;
+    setPaging((p) => ({ ...p, busy: true }));
+    const accept = acceptRef.current;
+    await Promise.all(
+      [...oldest].map(async ([relay, until]) => {
+        const got = await getPool()
+          .querySync([relay], { kinds: [1], "#t": tagVariants(slug), limit: 300, until: until - 1 }, { maxWait: 5000 })
+          .catch(() => [] as Event[]);
+        if (accept && accept === acceptRef.current) got.forEach(accept);
+        if (got.length < FULL_PAGE) oldest.delete(relay); // that was the end
+        else oldest.set(relay, Math.min(...got.map((e) => e.created_at)));
+      }),
+    );
+    if (reach.current === oldest)
+      setPaging((p) => ({ ...p, busy: false, loadedTo: oldest.size ? Math.max(...oldest.values()) * 1000 : 0 }));
+  };
 
   // Fill author names/avatars in the background — posts render immediately with
   // a short-pubkey fallback and upgrade as profiles arrive.
@@ -496,13 +553,13 @@ export function useHashtagFeed(
     const nostr = [...events.values()]
       .filter((e) => !mutes.has(e.pubkey)) // respect blocked (muted) authors
       .sort((a, b) => b.created_at - a.created_at)
-      // A few notes per account, so one bot can't fill the results.
+      // A few notes per account each week, so one bot can't fill the results.
       .filter((e) => {
-        const n = perAuthor.get(e.pubkey) ?? 0;
-        perAuthor.set(e.pubkey, n + 1);
+        const who = `${Math.floor(e.created_at / 604_800)}:${e.pubkey}`;
+        const n = perAuthor.get(who) ?? 0;
+        perAuthor.set(who, n + 1);
         return n < MAX_PER_AUTHOR_IN_TAG;
       })
-      .slice(0, 500) // FeedList renders these in batches as you scroll
       .map((e) => eventToFeedPost(e, profiles.get(e.pubkey)));
     const rouge = ((global.data ?? []) as FeedPost[]).filter(
       (p) => !p.nostr && postHashtags(p).includes(slug),
@@ -519,7 +576,14 @@ export function useHashtagFeed(
   }, [global.data, events, profiles, slug, mutes]);
 
   // Only "loading" while we have nothing to show yet — never block visible results.
-  return { posts, loading: loading && posts.length === 0 };
+  return {
+    posts,
+    loading: loading && posts.length === 0,
+    hasMore: mine && paging.loadedTo > 0,
+    busy: paging.busy,
+    loadMore: () => void loadMore(),
+    loadedTo: mine ? paging.loadedTo : 0,
+  };
 }
 
 /** What this device has liked/reposted on Nostr (reactive). */

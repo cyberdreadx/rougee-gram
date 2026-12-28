@@ -412,7 +412,7 @@ export default function NostrPostCard({
           onOpen={(rect, time, resume, snapshot) =>
             openReelViewer({
               item: nostrReelItem(post, url),
-              queue: reelQueue?.(post.id),
+              source: reelQueue ?? undefined,
               rect,
               startAt: time,
               snapshot,
