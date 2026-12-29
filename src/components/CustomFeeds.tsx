@@ -15,6 +15,9 @@ import {
   type FeedMember,
 } from "@/lib/customFeeds";
 import { useAuthorsFeed } from "@/hooks/useSocial";
+import { useQuery } from "@tanstack/react-query";
+import { getProfileView } from "@/lib/bsky";
+import { useBskyAuthorsFeed } from "@/hooks/useBskyFeed";
 import { useNostrAuthorsFeed } from "@/hooks/useNostrFeed";
 import { useProfile } from "@/hooks/useProfile";
 import { displayName } from "@/lib/profile";
@@ -33,7 +36,7 @@ export function useFeedOwner(): string {
   return address || "anon";
 }
 
-/** A custom feed's posts: its RougeChain + Nostr accounts merged, newest-first. */
+/** A custom feed's posts: its RouGee, Nostr and Bluesky accounts merged, newest-first. */
 export function CustomFeedView({ feed }: { feed: CustomFeed }) {
   const [editing, setEditing] = useState(false);
   const rougeIds = useMemo(
@@ -44,19 +47,25 @@ export function CustomFeedView({ feed }: { feed: CustomFeed }) {
     () => feed.members.filter((m) => m.network === "nostr").map((m) => m.id),
     [feed.members],
   );
+  const bskyIds = useMemo(
+    () => feed.members.filter((m) => m.network === "bsky").map((m) => m.id),
+    [feed.members],
+  );
   const rouge = useAuthorsFeed(rougeIds);
+  const bsky = useBskyAuthorsFeed(bskyIds);
   const nostr = useNostrAuthorsFeed(nostrIds, nostrIds.length > 0);
 
   const posts = useMemo<FeedPost[]>(() => {
     const seen = new Set<string>();
     const out: FeedPost[] = [];
-    for (const p of [...((rouge.data ?? []) as FeedPost[]), ...nostr.posts]) {
-      if (seen.has(p.id)) continue;
+    for (const p of [...((rouge.data ?? []) as FeedPost[]), ...nostr.posts, ...bsky.posts]) {
+      // Older posts wait until Bluesky has been loaded that far back.
+      if (seen.has(p.id) || toMs(p.created_at) < bsky.loadedTo) continue;
       seen.add(p.id);
       out.push(p);
     }
     return out.sort((a, b) => toMs(b.created_at) - toMs(a.created_at));
-  }, [rouge.data, nostr.posts]);
+  }, [rouge.data, nostr.posts, bsky.posts, bsky.loadedTo]);
 
   return (
     <>
@@ -76,12 +85,15 @@ export function CustomFeedView({ feed }: { feed: CustomFeed }) {
       <FeedList
         reelQueue
         posts={posts}
-        isLoading={(rouge.isLoading && rougeIds.length > 0) || (nostr.isLoading && posts.length === 0)}
+        more={bsky}
+        isLoading={
+          (rouge.isLoading && rougeIds.length > 0) || ((nostr.isLoading || bsky.isLoading) && posts.length === 0)
+        }
         emptyState={
           <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
             <p className="text-sm text-ink-muted">
               {feed.members.length === 0
-                ? "This feed is empty. Add RougeChain or Nostr accounts to fill it."
+                ? "This feed is empty. Add RouGee, Bluesky or Nostr accounts to fill it."
                 : "No posts from these accounts yet."}
             </p>
             <button className="btn-primary" onClick={() => setEditing(true)}>
@@ -158,7 +170,7 @@ export function FeedEditor({ feed, onClose }: { feed: CustomFeed; onClose: () =>
       <div className="flex gap-2">
         <input
           className="input min-w-0 flex-1"
-          placeholder="@handle, rouge1…, or npub1…"
+          placeholder="@name, name.bsky.social or npub1…"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
@@ -171,7 +183,7 @@ export function FeedEditor({ feed, onClose }: { feed: CustomFeed; onClose: () =>
         </button>
       </div>
       <p className="mt-1 text-[11px] text-ink-muted">
-        Tip: you can also tap "Add to feed" on any profile.
+        For Bluesky, type the full handle, like name.bsky.social. You can also tap "Add to feed" on any profile.
       </p>
 
       <div className="mt-4 space-y-3">
@@ -248,17 +260,27 @@ function VisibilityOption({
 
 function MemberRow({ member, onRemove }: { member: FeedMember; onRemove: () => void }) {
   const { data: profile } = useProfile(member.network === "rouge" ? member.id : undefined);
-  const name =
-    member.network === "rouge"
+  const isBsky = member.network === "bsky";
+  const { data: bsky } = useQuery({
+    queryKey: ["bsky-member", member.id],
+    enabled: isBsky,
+    staleTime: 10 * 60_000,
+    queryFn: () => getProfileView(null, member.id),
+  });
+  const name = isBsky
+    ? bsky?.displayName?.trim() || bsky?.handle || member.name || "Bluesky account"
+    : member.network === "rouge"
       ? profile
         ? displayName(profile)
         : member.name || shortAddress(member.id, 8, 4)
       : member.name || shortNpub(member.id);
-  const sub = member.network === "rouge" ? "RougeChain" : `Nostr · ${shortNpub(member.id)}`;
+  const sub = isBsky
+    ? `Bluesky${bsky?.handle || member.name ? ` · @${bsky?.handle ?? member.name?.replace(/^@/, "")}` : ""}`
+    : member.network === "rouge" ? "RouGee" : `Nostr · ${shortNpub(member.id)}`;
   return (
     <div className="flex items-center gap-3">
       <Avatar
-        refUri={member.network === "rouge" ? profile?.avatarRef : undefined}
+        refUri={isBsky ? bsky?.avatar : member.network === "rouge" ? profile?.avatarRef : undefined}
         seed={member.id}
         name={name}
         size={36}
@@ -308,7 +330,7 @@ export function NewFeedModal({
         onKeyDown={(e) => e.key === "Enter" && submit()}
       />
       <p className="mt-2 text-xs text-ink-muted">
-        Mix RougeChain and Nostr accounts. You don't have to follow them, and they won't be told.
+        Mix RouGee, Bluesky and Nostr accounts. You don't have to follow them, and they won't be told.
         Feeds start private (encrypted to your key); you can make one public later.
       </p>
       <button className="btn-primary mt-4 w-full" onClick={submit} disabled={!name.trim()}>

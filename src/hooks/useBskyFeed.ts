@@ -103,6 +103,60 @@ export const useBskyPostSearch = (query: string, sort: "top" | "latest", enabled
 /** #tag feed from Bluesky (newest first). */
 export const useBskyTag = (tag: string, enabled: boolean) => useSearchPages(`#${tag}`, "latest", enabled && !!tag);
 
+/** One account's place in a custom feed: where to read on, and how far it got (ms). */
+interface Place {
+  did: string;
+  cursor?: string;
+  to: number;
+}
+/** Accounts read further per load: those not yet loaded as far back as the rest. */
+const PER_LOAD = 6;
+
+/** Posts by these accounts (DIDs) together, newest first; works signed out. */
+export function useBskyAuthorsFeed(dids: string[]) {
+  const { owner, session } = useOwner();
+  const key = [...dids].sort().join(",");
+  const r = useInfiniteQuery({
+    queryKey: ["bsky-authors", key, session?.did ?? ""],
+    enabled: dids.length > 0,
+    staleTime: 60_000,
+    initialPageParam: dids.map((did): Place => ({ did, to: Infinity })),
+    queryFn: async ({ pageParam: places }) => {
+      const first = places.every((x) => x.to === Infinity);
+      const turn = first ? places : [...places].sort((a, b) => b.to - a.to).slice(0, PER_LOAD);
+      const got = await Promise.allSettled(
+        turn.map((x) => bsky.getAuthorFeed(session ? owner : null, x.did, "posts_no_replies", x.cursor)),
+      );
+      if (got.every((g) => g.status === "rejected")) throw new Error("Couldn't load Bluesky posts");
+      const posts: bsky.BskyPostView[] = [];
+      const next = places.filter((x) => !turn.includes(x));
+      got.forEach((g, i) => {
+        if (g.status === "rejected") return; // deleted, or it blocked you
+        const { feed, cursor } = g.value;
+        // Their own posts, not what they reposted.
+        posts.push(...feed.filter((it) => !it.reason && !it.reply).map((it) => it.post));
+        const last = feed.at(-1);
+        if (!cursor || !last) return;
+        const at = (last.reason as { indexedAt?: string } | undefined)?.indexedAt ?? last.post.indexedAt;
+        next.push({ did: turn[i].did, cursor, to: Math.min(turn[i].to, Date.parse(at) || 0) });
+      });
+      return { posts, next };
+    },
+    getNextPageParam: (last) => (last.next.length ? last.next : undefined),
+  });
+  const all = useMemo(() => r.data?.pages.flatMap((p) => p.posts), [r.data]);
+  const hasMore = r.hasNextPage && !r.isFetchNextPageError;
+  return {
+    posts: useShown(all),
+    isLoading: r.isLoading && r.fetchStatus !== "idle",
+    hasMore,
+    busy: r.isFetchingNextPage,
+    loadMore: () => void r.fetchNextPage(),
+    /** Everything newer than this has been loaded (0 = all of it). */
+    loadedTo: hasMore ? Math.max(...(r.data?.pages.at(-1)?.next.map((x) => x.to) ?? [0])) : 0,
+  };
+}
+
 export type BskyPerson = bsky.BskyAuthor & { description?: string };
 
 /** People search on Bluesky (works signed out). */

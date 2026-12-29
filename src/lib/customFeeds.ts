@@ -3,24 +3,25 @@ import { nip19, type Event, type EventTemplate } from "nostr-tools";
 import { rc } from "@/lib/rouge";
 import { resolveUsername } from "@/lib/username";
 import { NOSTR_RELAYS, getPool } from "@/lib/nostrFeed";
+import { getProfileView } from "@/lib/bsky";
 import { getSigner } from "@/lib/nostrAuth";
 
 /**
- * Custom feeds: named lists of RougeChain + Nostr accounts whose posts show up
+ * Custom feeds: named lists of RouGee, Nostr and Bluesky accounts whose posts show up
  * as their own Home tab — no follow needed.
  *
  * Each feed is a NIP-51 follow set (kind 30000, `d` = feed id) signed by the
  * viewer's Nostr key, so feeds follow them to any device. Private feeds (the
  * default) keep the title and members NIP-44-encrypted to the viewer's own key;
  * public feeds list them as plain tags so other Nostr clients can read them.
- * RougeChain accounts are `["rouge", pubkey, name]` tags (other clients ignore
- * them). A copy is kept in localStorage so feeds load instantly and survive
+ * RougeChain accounts are `["rouge", pubkey, name]` tags and Bluesky ones
+ * `["bsky", did, name]` (other clients ignore them). A copy is kept in localStorage so feeds load instantly and survive
  * flaky relays.
  */
 export interface FeedMember {
-  /** RougeChain public key, or Nostr hex pubkey. */
+  /** RougeChain public key, Nostr hex pubkey, or Bluesky DID. */
   id: string;
-  network: "rouge" | "nostr";
+  network: "rouge" | "nostr" | "bsky";
   /** Display name captured when added, so the editor can label it offline. */
   name?: string;
 }
@@ -160,7 +161,7 @@ export const hasMember = (feed: CustomFeed, m: FeedMember) =>
 const memberTags = (f: CustomFeed): string[][] => [
   ["title", f.name],
   ...f.members.map((m) =>
-    m.network === "nostr" ? ["p", m.id, "", m.name ?? ""] : ["rouge", m.id, m.name ?? ""],
+    m.network === "nostr" ? ["p", m.id, "", m.name ?? ""] : [m.network, m.id, m.name ?? ""],
   ),
 ];
 
@@ -172,7 +173,8 @@ function parseMemberTags(tags: string[][]): { name?: string; members: FeedMember
     if (t[0] === "title") name = t[1];
     else if (t[0] === "p" && /^[0-9a-f]{64}$/i.test(t[1]))
       members.push({ id: t[1].toLowerCase(), network: "nostr", name: t[3] || undefined });
-    else if (t[0] === "rouge") members.push({ id: t[1], network: "rouge", name: t[2] || undefined });
+    else if (t[0] === "rouge" || (t[0] === "bsky" && t[1].startsWith("did:")))
+      members.push({ id: t[1], network: t[0], name: t[2] || undefined });
   }
   return { name, members };
 }
@@ -319,7 +321,8 @@ export async function syncFeeds(owner: string): Promise<void> {
 
 /**
  * Turn what someone typed into an account: `npub1…` / 64-char hex → Nostr;
- * `rouge1…` address, longer hex pubkey, or `@handle` → RougeChain.
+ * `rouge1…` address, longer hex pubkey, or `@handle` → RougeChain; a handle
+ * with a dot (`name.bsky.social`), DID or bsky.app profile link → Bluesky.
  */
 export async function resolveMemberInput(raw: string): Promise<FeedMember | null> {
   const s = raw.trim().replace(/^nostr:/i, "");
@@ -346,6 +349,15 @@ export async function resolveMemberInput(raw: string): Promise<FeedMember | null
     }
   }
   const handle = s.replace(/^@/, "");
+  const actor = /bsky\.app\/profile\/([^/?#\s]+)/i.exec(s)?.[1] ?? handle;
+  if (/^did:(plc|web):/i.test(actor) || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(actor)) {
+    try {
+      const p = await getProfileView(null, actor);
+      return { id: p.did, network: "bsky", name: `@${p.handle}` };
+    } catch {
+      return null;
+    }
+  }
   const hit = await resolveUsername(handle);
   return hit ? { id: hit.pubkey, network: "rouge", name: `@${handle.toLowerCase()}` } : null;
 }
