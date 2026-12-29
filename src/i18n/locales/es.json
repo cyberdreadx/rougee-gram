@@ -90,7 +90,7 @@
     "feedQuietHint": "Sigue a algunas personas para llenarlo, o ve a Descubrir para ver qué está pasando en RougeChain.",
     "browseDiscover": "Explorar Descubrir",
     "noPhotos": "Aún no hay fotos",
-    "noPhotosHint": "Sé el primero en publicar en RouGee. Tu foto vivirá en la cadena, firmada por ti.",
+    "noPhotosHint": "Sé el primero en publicar en RouGee. Tu foto irá firmada por ti.",
     "shareFirst": "Comparte la primera foto"
   },
   "edit": {
@@ -106,7 +106,7 @@
     "removeLink": "Eliminar enlace",
     "linkLabel": "Etiqueta (opcional)",
     "addLink": "Añadir enlace",
-    "publishedNote": "Tu perfil se publica como una publicación firmada en la cadena.",
+    "publishedNote": "Tu perfil se publica como una publicación firmada por ti.",
     "avatarUploadFailed": "Error al subir el avatar",
     "invalidLink": "«{{url}}» no es un enlace válido.",
     "saved": "Perfil guardado",
@@ -253,7 +253,7 @@
     "savingLocally": "Guardando localmente…",
     "uploadingGeneric": "Subiendo…",
     "processingImage": "Procesando imagen…",
-    "signingPosting": "Firmando y publicando en la cadena…",
+    "signingPosting": "Firmando y publicando…",
     "uploadingVideo": "Subiendo vídeo…",
     "uploadingThumbnail": "Subiendo miniatura…",
     "processingN": "Procesando {{current}}/{{total}}…",
@@ -414,7 +414,7 @@
     "s4t": "Conecta",
     "s4b": "Sigue, da me gusta, comenta y etiqueta a tus amigos. Envía propinas en XRGE directamente a los creadores: van a su billetera, no a nosotros.",
     "s5t": "Todo es tuyo",
-    "s5b": "Tus publicaciones e identidad viven en la cadena, firmadas con tu clave. Guarda tu frase de recuperación de 24 palabras en Ajustes. Es la única forma de volver a entrar.",
+    "s5b": "Tus publicaciones e identidad están firmadas con tu clave. Guarda tu frase de recuperación de 24 palabras en Ajustes. Es la única forma de volver a entrar.",
     "s6t": "Seguro por diseño",
     "s6b": "Descentralizado no significa que todo vale. Denuncia cualquier publicación, comentario o cuenta desde su menú •••, y bloquea a quien quieras para ocultarlo al instante. Revisamos las denuncias en 24 horas.",
     "learnMore": "Cómo funciona RouGee"

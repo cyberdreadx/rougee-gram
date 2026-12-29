@@ -90,7 +90,7 @@
     "feedQuietHint": "Suivez des personnes pour le remplir — ou allez dans Découvrir pour voir ce qui se passe sur RougeChain.",
     "browseDiscover": "Parcourir Découvrir",
     "noPhotos": "Pas encore de photos",
-    "noPhotosHint": "Soyez le premier à publier sur RouGee. Votre photo vivra sur la chaîne, signée par vous.",
+    "noPhotosHint": "Soyez le premier à publier sur RouGee. Votre photo sera signée par vous.",
     "shareFirst": "Partager la première photo"
   },
   "edit": {
@@ -106,7 +106,7 @@
     "removeLink": "Supprimer le lien",
     "linkLabel": "Libellé (facultatif)",
     "addLink": "Ajouter un lien",
-    "publishedNote": "Votre profil est publié comme une publication signée sur la chaîne.",
+    "publishedNote": "Votre profil est publié comme une publication signée par vous.",
     "avatarUploadFailed": "Échec de l'envoi de l'avatar",
     "invalidLink": "« {{url}} » n'est pas un lien valide.",
     "saved": "Profil enregistré",
@@ -253,7 +253,7 @@
     "savingLocally": "Enregistrement en local…",
     "uploadingGeneric": "Envoi en cours…",
     "processingImage": "Traitement de l'image…",
-    "signingPosting": "Signature et publication sur la chaîne…",
+    "signingPosting": "Signature et publication…",
     "uploadingVideo": "Envoi de la vidéo…",
     "uploadingThumbnail": "Envoi de la miniature…",
     "processingN": "Traitement {{current}}/{{total}}…",
@@ -414,7 +414,7 @@
     "s4t": "Échangez",
     "s4b": "Suivez, aimez, commentez et identifiez vos amis. Envoyez des pourboires en XRGE directement aux créateurs : ils vont dans leur portefeuille, pas chez nous.",
     "s5t": "Tout vous appartient",
-    "s5b": "Vos publications et votre identité vivent sur la chaîne, signées par votre clé. Sauvegardez votre phrase de récupération de 24 mots dans Réglages. C'est le seul moyen de revenir.",
+    "s5b": "Vos publications et votre identité sont signées par votre clé. Sauvegardez votre phrase de récupération de 24 mots dans Réglages. C'est le seul moyen de revenir.",
     "s6t": "Sûr par conception",
     "s6b": "Décentralisé ne veut pas dire que tout est permis. Signalez une publication, un commentaire ou un compte depuis son menu •••, et bloquez qui vous voulez pour le masquer instantanément. Nous examinons les signalements sous 24 heures.",
     "learnMore": "Comment fonctionne RouGee"

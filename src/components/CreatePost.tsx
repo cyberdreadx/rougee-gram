@@ -450,7 +450,7 @@ export default function CreatePostDialog({
     if (!vinfo || !wallet) return;
 
     // Muxed path — bake the attached track into the file for perfect, single-file
-    // A/V sync. Runs synchronously (on-chain posts can't be edited afterward to
+    // A/V sync. Runs synchronously (signed posts can't be edited afterward to
     // swap the file). On any failure it falls through to the two-element paths.
     if (audioEnv && muxEnabled()) {
       setStage(t("create.mixingAudio"));
@@ -836,7 +836,7 @@ export default function CreatePostDialog({
       mirrorPostToBluesky(address || "anon", body, createdId).catch(() => toast("Couldn't share to Bluesky", "error"));
     }
 
-    // A "dark post" ad lives on-chain but is hidden from the author's profile
+    // A "dark post" ad is a real post but is hidden from the author's profile
     // and every organic feed — it only surfaces once it's boosted. Jump the
     // author straight into the boost flow so the creative doesn't vanish.
     if (isAd) {
