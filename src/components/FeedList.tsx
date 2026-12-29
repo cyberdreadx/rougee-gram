@@ -166,13 +166,23 @@ function FeedBody({
     if (!hasMore) return;
     let raf = 0;
     let coolUntil = 0;
+    let later = 0;
+    // A fast flick can reach the very bottom while cooling down, and then no
+    // more scroll events come: look again once the new batch has laid out.
+    const again = (ms: number) => {
+      window.clearTimeout(later);
+      later = window.setTimeout(check, ms);
+    };
     const check = () => {
       raf = 0;
       const el = sentinelRef.current;
-      if (!el || performance.now() < coolUntil) return;
+      if (!el) return;
+      const wait = coolUntil - performance.now();
+      if (wait > 0) return again(wait + 20);
       if (el.getBoundingClientRect().top < window.innerHeight + 1000) {
         coolUntil = performance.now() + 500; // let the new batch lay out first
         setCount((c) => c + BATCH);
+        again(520);
       }
     };
     const onScroll = () => {
@@ -183,6 +193,7 @@ function FeedBody({
     return () => {
       window.removeEventListener("scroll", onScroll, { capture: true });
       cancelAnimationFrame(raf);
+      window.clearTimeout(later);
     };
   }, [hasMore]);
   const sentinel = hasMore ? <div ref={sentinelRef} className="h-px" aria-hidden />

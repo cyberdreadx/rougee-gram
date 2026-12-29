@@ -33,6 +33,7 @@ import { formatCount } from "@/lib/format";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/Avatar";
+import { AddToFeedButton } from "@/components/CustomFeeds";
 import FeedList from "@/components/FeedList";
 import Modal from "@/components/Modal";
 import { useToast } from "@/components/Toast";
@@ -249,6 +250,13 @@ export default function BskyProfile() {
                   >
                     <Send className="h-4 w-4" /> Message
                   </button>
+                )}
+                {!blocking && !blockedBy && (
+                  <AddToFeedButton
+                    member={{ id: p.did, network: "bsky", name: `@${p.handle}` }}
+                    label
+                    className="flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-ink-soft px-2 text-sm font-semibold hover:bg-ink-border"
+                  />
                 )}
               </div>
             )}
