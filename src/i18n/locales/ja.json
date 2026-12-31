@@ -478,5 +478,13 @@
     "font_neon": "ネオン",
     "font_script": "スクリプト",
     "font_serif": "セリフ"
+  },
+  "songCard": {
+    "clip": "試聴",
+    "plays_one": "{{n}}回再生",
+    "plays_other": "{{n}}回再生",
+    "failed": "再生できませんでした",
+    "play": "再生",
+    "pause": "一時停止"
   }
 }

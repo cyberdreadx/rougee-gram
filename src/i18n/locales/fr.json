@@ -478,5 +478,14 @@
     "font_neon": "Neon",
     "font_script": "Script",
     "font_serif": "Serif"
+  },
+  "songCard": {
+    "clip": "Extrait",
+    "plays_one": "{{n}} écoute",
+    "plays_other": "{{n}} écoutes",
+    "failed": "Lecture impossible",
+    "plays_many": "{{n}} écoutes",
+    "play": "Lire",
+    "pause": "Pause"
   }
 }

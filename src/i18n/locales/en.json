@@ -560,5 +560,13 @@
     "resumedToast": "Campaign resumed.",
     "actionFailed": "Couldn't update the campaign.",
     "endConfirm": "End this campaign now? Unspent pool ({{amount}} XRGE) stays reserved for viewers who already earned it."
+  },
+  "songCard": {
+    "clip": "Short clip",
+    "plays_one": "{{n}} play",
+    "plays_other": "{{n}} plays",
+    "failed": "Couldn't play this song",
+    "play": "Play",
+    "pause": "Pause"
   }
 }

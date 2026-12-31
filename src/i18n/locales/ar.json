@@ -478,5 +478,17 @@
     "font_neon": "نيون",
     "font_script": "مخطوط",
     "font_serif": "مذيّل"
+  },
+  "songCard": {
+    "clip": "مقطع قصير",
+    "plays_one": "{{n}} استماع",
+    "plays_other": "{{n}} استماع",
+    "failed": "تعذّر التشغيل",
+    "plays_zero": "{{n}} استماع",
+    "plays_two": "{{n}} استماع",
+    "plays_few": "{{n}} استماع",
+    "plays_many": "{{n}} استماع",
+    "play": "تشغيل",
+    "pause": "إيقاف مؤقت"
   }
 }

@@ -47,6 +47,8 @@ export interface RuntimeConfig {
   alertsWorkerUrl: string;
   /** RouGee invites Worker base URL (founding numbers, who invited whom). */
   invitesWorkerUrl: string;
+  /** RouGee links Worker base URL (link previews on text posts). */
+  linksWorkerUrl: string;
   /** RouGee's own Bluesky server (PDS) — auto-created accounts live here. */
   bskyPdsUrl: string;
   /** Worker that creates those accounts (workers/bsky-provision). */
@@ -102,6 +104,7 @@ const defaults: RuntimeConfig = {
   soundsWorkerUrl: import.meta.env.VITE_SOUNDS_WORKER_URL || "",
   alertsWorkerUrl: import.meta.env.VITE_ALERTS_WORKER_URL || "",
   invitesWorkerUrl: import.meta.env.VITE_INVITES_WORKER_URL || "",
+  linksWorkerUrl: import.meta.env.VITE_LINKS_WORKER_URL || "",
   bskyPdsUrl: import.meta.env.VITE_BSKY_PDS_URL || "",
   bskyProvisionUrl: import.meta.env.VITE_BSKY_PROVISION_URL || "",
   bskyHandleDomain: import.meta.env.VITE_BSKY_HANDLE_DOMAIN || "rougee.app",
@@ -138,6 +141,7 @@ const DEPLOY_ONLY: (keyof RuntimeConfig)[] = [
   "soundsWorkerUrl",
   "alertsWorkerUrl",
   "invitesWorkerUrl",
+  "linksWorkerUrl",
   "bskyPdsUrl",
   "bskyProvisionUrl",
   "bskyHandleDomain",

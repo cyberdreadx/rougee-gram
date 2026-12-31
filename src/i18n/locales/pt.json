@@ -478,5 +478,14 @@
     "font_neon": "Neon",
     "font_script": "Cursiva",
     "font_serif": "Serifada"
+  },
+  "songCard": {
+    "clip": "Trecho",
+    "plays_one": "{{n}} reprodução",
+    "plays_other": "{{n}} reproduções",
+    "failed": "Não foi possível tocar",
+    "plays_many": "{{n}} reproduções",
+    "play": "Tocar",
+    "pause": "Pausar"
   }
 }
