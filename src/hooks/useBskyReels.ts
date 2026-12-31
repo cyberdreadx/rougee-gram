@@ -1,5 +1,5 @@
 import { PREFS_CHANGED } from "@/lib/dmGate";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/store/auth";
 import { THE_VIDS, WHATS_HOT, classify, getFeed, useBskySession, type BskyPostView } from "@/lib/bsky";
@@ -127,15 +127,42 @@ export function useHiddenAuthors(): Set<string> {
   return new Set(JSON.parse(raw));
 }
 
-async function pages(owner: string | null, feed: string, n: number, limit: number) {
+interface Page {
+  posts: BskyPostView[];
+  cursor?: string;
+}
+async function page(owner: string | null, feed: string, limit: number, cursor?: string): Promise<Page> {
+  const r = await getFeed(owner, feed, limit, cursor).catch(() => null);
+  if (!r) return { posts: [] };
+  const top = r.feed.filter((it) => !it.reply && !(it.post.record as { reply?: unknown }).reply);
+  return { posts: top.map((it) => it.post), cursor: r.cursor };
+}
+/** Up to `n` further pages after `cursor`. */
+async function pages(owner: string | null, feed: string, n: number, limit: number, cursor?: string) {
   const out: BskyPostView[] = [];
-  let cursor: string | undefined;
-  for (let i = 0; i < n; i++) {
-    const r = await getFeed(owner, feed, limit, cursor).catch(() => null);
-    if (!r) break;
-    out.push(...r.feed.filter((it) => !it.reply && !(it.post.record as { reply?: unknown }).reply).map((it) => it.post));
+  for (let i = 0; i < n && cursor; i++) {
+    const r = await page(owner, feed, limit, cursor);
+    out.push(...r.posts);
     cursor = r.cursor;
-    if (!cursor) break;
+  }
+  return out;
+}
+
+function toReels(posts: BskyPostView[]): BskyReel[] {
+  const seen = new Set<string>();
+  const perAuthor = new Map<string, number>();
+  const out: BskyReel[] = [];
+  for (const p of posts) {
+    if (seen.has(p.uri)) continue;
+    seen.add(p.uri);
+    if (classify(p) === "hidden") continue;
+    if (p.author.viewer?.blocking || p.author.viewer?.blockedBy || p.author.viewer?.muted) continue;
+    const r = toBskyReel(p);
+    if (!r) continue;
+    const n = perAuthor.get(r.did) ?? 0;
+    if (n >= MAX_PER_AUTHOR) continue;
+    perAuthor.set(r.did, n + 1);
+    out.push(r);
   }
   return out;
 }
@@ -144,7 +171,8 @@ async function pages(owner: string | null, feed: string, n: number, limit: numbe
  * Trending Bluesky videos for the For you tab. Signed in: Bluesky's own video
  * feed (personalised) + videos from What's Hot; otherwise videos from What's
  * Hot. Removed/spam-labelled posts are dropped; adult ones are flagged (blurred
- * by the reel unless the viewer opted in).
+ * by the reel unless the viewer opted in). The first page of each shows right
+ * away; the rest is added at the end.
  */
 export function useBskyReels(enabled = true): { reels: BskyReel[]; isLoading: boolean } {
   const { address } = useAuth();
@@ -152,35 +180,38 @@ export function useBskyReels(enabled = true): { reels: BskyReel[]; isLoading: bo
   const session = useBskySession(owner);
   const hidden = useHiddenAuthors();
 
-  const q = useQuery({
+  const who = session ? owner : null;
+  const first = useQuery({
     queryKey: ["bsky-reels", session?.did ?? ""],
     enabled,
     staleTime: 3 * 60_000,
     queryFn: async () => {
-      const who = session ? owner : null;
+      const none: Page = { posts: [] };
       const [vids, hot] = await Promise.all([
-        session ? pages(who, THE_VIDS, 2, 50) : Promise.resolve([]),
-        pages(who, WHATS_HOT, session ? 2 : 4, 100),
+        session ? page(who, THE_VIDS, 50) : none,
+        page(who, WHATS_HOT, session ? 50 : 100),
       ]);
-      const seen = new Set<string>();
-      const perAuthor = new Map<string, number>();
-      const out: BskyReel[] = [];
-      for (const p of [...vids, ...hot]) {
-        if (seen.has(p.uri)) continue;
-        seen.add(p.uri);
-        if (classify(p) === "hidden") continue;
-        if (p.author.viewer?.blocking || p.author.viewer?.blockedBy || p.author.viewer?.muted) continue;
-        const r = toBskyReel(p);
-        if (!r) continue;
-        const n = perAuthor.get(r.did) ?? 0;
-        if (n >= MAX_PER_AUTHOR) continue;
-        perAuthor.set(r.did, n + 1);
-        out.push(r);
-      }
-      return out;
+      return { vids, hot };
     },
   });
+  const from = first.data;
+  const more = useQuery({
+    queryKey: ["bsky-reels", session?.did ?? "", "more", from?.vids.cursor ?? "", from?.hot.cursor ?? ""],
+    enabled: enabled && !!(from?.vids.cursor || from?.hot.cursor),
+    staleTime: Infinity,
+    queryFn: async () =>
+      (
+        await Promise.all([
+          pages(who, THE_VIDS, 1, 50, from?.vids.cursor),
+          pages(who, WHATS_HOT, session ? 2 : 3, 100, from?.hot.cursor),
+        ])
+      ).flat(),
+  });
 
-  const reels = (q.data ?? []).filter((r) => !hidden.has(r.did));
-  return { reels, isLoading: q.isLoading && q.fetchStatus !== "idle" };
+  const all = useMemo(
+    () => toReels([...(from?.vids.posts ?? []), ...(from?.hot.posts ?? []), ...(more.data ?? [])]),
+    [from, more.data],
+  );
+  const reels = all.filter((r) => !hidden.has(r.did));
+  return { reels, isLoading: first.isLoading && first.fetchStatus !== "idle" };
 }

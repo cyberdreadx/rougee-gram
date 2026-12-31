@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSwipeDownClose } from "@/hooks/useSwipeDownClose";
 import SmartLink from "./SmartLink";
 import { Link, useNavigate } from "react-router-dom";
@@ -185,7 +185,7 @@ function Images({
         style={{ aspectRatio: `${photoFrame(ratioOf(im.aspectRatio) ?? 4 / 5)}` }}
       >
         <img
-          src={im.fullsize}
+          src={im.thumb || im.fullsize}
           alt={im.alt ?? ""}
           loading="lazy"
           decoding="async"
@@ -213,7 +213,7 @@ function Images({
         {images.map((im, i) => (
           <div key={im.fullsize} className="h-full w-full flex-shrink-0 snap-center">
             <img
-              src={im.fullsize}
+              src={im.thumb || im.fullsize}
               alt={im.alt ?? ""}
               loading={i === 0 ? "eager" : "lazy"}
               decoding="async"
@@ -314,6 +314,8 @@ export default function BskyPostCard({ post }: { post: FeedPost }) {
   const [lightbox, setLightbox] = useState<{ images: ImageView[]; i: number } | null>(null);
   const zoomSwipe = useSwipeDownClose(() => setLightbox(null));
   const [following, setFollowing] = useState<string | undefined>(p.author.viewer?.following);
+  // Can arrive after the post did (src/lib/bskyLate.ts).
+  useEffect(() => setFollowing(p.author.viewer?.following), [p.author.viewer?.following]);
   const videoBox = useRef<HTMLDivElement | null>(null);
 
   const ref = { uri: p.uri, cid: p.cid };

@@ -119,6 +119,7 @@ export default function BskyReelItem({ reel, startAt }: { reel: BskyReel; startA
   const [comments, setComments] = useState(false);
   const [connect, setConnect] = useState<string | null>(null);
   const [following, setFollowing] = useState<string | undefined>(reel.following);
+  useEffect(() => setFollowing(reel.following), [reel.following]);
   const pendingStart = useRef(startAt);
   const onLoadedMeta = useCallback((w: number, h: number) => setVertical(h > w * 1.2), []);
   const ref = { uri: reel.uri, cid: reel.cid };

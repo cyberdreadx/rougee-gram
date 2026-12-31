@@ -133,6 +133,25 @@ async function json<T>(res: Response): Promise<T> {
   return body as T;
 }
 
+/** A request that gives up instead of hanging forever (a dead server, a lost signal). */
+const READ_TIMEOUT = 12_000;
+function fetchTimed(url: string, init?: RequestInit, ms = READ_TIMEOUT): Promise<Response> {
+  const c = new AbortController();
+  // Left running on purpose: it also covers reading the answer's body.
+  setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...init, signal: c.signal });
+}
+
+/** Whether a session's short-lived token has run out (or is about to). */
+function tokenExpired(jwt: string): boolean {
+  try {
+    const { exp } = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: number };
+    return typeof exp === "number" && exp * 1000 < Date.now() + 15_000;
+  } catch {
+    return false; // not readable: let the server decide
+  }
+}
+
 /** Find the server (PDS) that hosts an account, from a handle or DID. */
 export async function resolvePds(identifier: string): Promise<string> {
   let did = identifier.startsWith("did:") ? identifier : "";
@@ -214,7 +233,7 @@ async function refresh(owner: string, s: BskySession): Promise<BskySession | nul
     p = (async () => {
       try {
         const r = await json<{ accessJwt: string; refreshJwt: string; handle: string }>(
-          await fetch(`${s.pds}/xrpc/com.atproto.server.refreshSession`, {
+          await fetchTimed(`${s.pds}/xrpc/com.atproto.server.refreshSession`, {
             method: "POST",
             headers: { Authorization: `Bearer ${s.refreshJwt}` },
           }),
@@ -236,6 +255,14 @@ async function refresh(owner: string, s: BskySession): Promise<BskySession | nul
   return p;
 }
 
+async function renew(owner: string, s: BskySession): Promise<BskySession> {
+  const next = await refresh(owner, s);
+  if (next) return next;
+  throw new Error(
+    getBskySession(owner) ? "Bluesky isn't answering. Try again in a moment." : "Your Bluesky session ended — connect again in Settings.",
+  );
+}
+
 type Call = { params?: Record<string, string | number | undefined>; body?: unknown; raw?: Blob; type?: string };
 
 /** Authenticated call through the user's PDS (app.bsky.* is proxied to the AppView). */
@@ -245,8 +272,13 @@ export async function xrpc<T>(owner: string, method: string, call: Call = {}): P
   const isProc = call.body !== undefined || call.raw !== undefined;
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(call.params ?? {})) if (v !== undefined) qs.set(k, String(v));
+  // Opening the app after a while: renew once up front, instead of having every
+  // request on the screen refused first.
+  if (tokenExpired(s.accessJwt)) s = await renew(owner, s);
+  // Only reads can be given up on safely; a post might have gone through.
+  const send = isProc ? fetch : fetchTimed;
   const go = (sess: BskySession) =>
-    fetch(`${sess.pds}/xrpc/${method}${qs.size ? `?${qs}` : ""}`, {
+    send(`${sess.pds}/xrpc/${method}${qs.size ? `?${qs}` : ""}`, {
       method: isProc ? "POST" : "GET",
       headers: {
         Authorization: `Bearer ${sess.accessJwt}`,
@@ -263,8 +295,7 @@ export async function xrpc<T>(owner: string, method: string, call: Call = {}): P
   if (res.status === 400 || res.status === 401) {
     const peek = await res.clone().json().catch(() => ({}));
     if ((peek as { error?: string }).error === "ExpiredToken" || res.status === 401) {
-      s = await refresh(owner, s);
-      if (!s) throw new Error("Your Bluesky session ended — connect again in Settings.");
+      s = await renew(owner, s);
       res = await go(s);
     }
   }
@@ -275,23 +306,66 @@ export async function xrpc<T>(owner: string, method: string, call: Call = {}): P
 async function pub<T>(method: string, params: Record<string, string | number | undefined>): Promise<T> {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined) qs.set(k, String(v));
-  return json<T>(await fetch(`${BSKY_PUBLIC}/xrpc/${method}?${qs}`));
+  return json<T>(await fetchTimed(`${BSKY_PUBLIC}/xrpc/${method}?${qs}`));
 }
 
-/** Read as the connected viewer when there is one (gets like/repost state), else publicly. */
+/** How long the viewer's own server gets before the public one is asked too. */
+const HEAD_START = 900;
+/** After it was slow or down, ask both at once for this long. */
+const SLOW_FOR = 60_000;
+let slowUntil = 0;
+
+/** Called with an answer that came after the public one was already used. */
+type LateRead = (data: unknown) => void;
+let late: LateRead | null = null;
+export function onLateRead(cb: LateRead): void {
+  late = cb;
+}
+
+/**
+ * Read as the connected viewer when there is one (gets like/repost state), else
+ * publicly. Signed-in reads go through the viewer's own server, which can be
+ * slow, far away or down, so public content never waits for it: whichever
+ * answers first is used. A late signed-in answer still fills in your likes and
+ * follows (src/lib/bskyLate.ts).
+ */
 export async function read<T>(
   owner: string | null | undefined,
   method: string,
   params: Record<string, string | number | undefined>,
 ): Promise<T> {
   if (!owner || !getBskySession(owner)) return pub<T>(method, params);
-  try {
-    return await xrpc<T>(owner, method, { params });
-  } catch {
-    // A broken session (revoked/invalid token, PDS down) shouldn't blank public
-    // content: fall back to the public AppView.
+  let done = false;
+  const mine = xrpc<T>(owner, method, { params }).then(
+    (data) => {
+      // Let the caller put the public answer in place before filling it in.
+      if (done) setTimeout(() => late?.(data), 100);
+      return data;
+    },
+    (e) => {
+      slowUntil = Date.now() + SLOW_FOR;
+      throw e;
+    },
+  );
+  const backup = (async () => {
+    const wait = Date.now() < slowUntil ? 0 : HEAD_START;
+    // Not worth waiting any longer once the signed-in read has failed.
+    if (wait) await Promise.race([new Promise((r) => setTimeout(r, wait)), mine.then(() => {}, () => {})]);
+    if (done) throw new Error("not needed");
+    if (wait) slowUntil = Date.now() + SLOW_FOR;
     return pub<T>(method, params);
-  }
+  })();
+  backup.catch(() => {});
+  mine.catch(() => {});
+  return new Promise<T>((resolve, reject) => {
+    const ok = (v: T) => {
+      done = true;
+      resolve(v);
+    };
+    // Some feeds only work signed in and some accounts only publicly: fail only if both do.
+    mine.then(ok, () => backup.then(ok, reject));
+    backup.then(ok, () => {});
+  });
 }
 
 /* ---------------- reads ---------------- */
@@ -586,7 +660,7 @@ export async function getPosts(uris: string[]): Promise<BskyPostView[]> {
   const out: BskyPostView[] = [];
   for (let i = 0; i < uris.length; i += 25) {
     const qs = new URLSearchParams(uris.slice(i, i + 25).map((u) => ["uris", u]));
-    const r = await json<{ posts: BskyPostView[] }>(await fetch(`${BSKY_PUBLIC}/xrpc/app.bsky.feed.getPosts?${qs}`));
+    const r = await json<{ posts: BskyPostView[] }>(await fetchTimed(`${BSKY_PUBLIC}/xrpc/app.bsky.feed.getPosts?${qs}`));
     out.push(...r.posts);
   }
   return out;
