@@ -90,7 +90,7 @@
     "feedQuietHint": "关注一些人来充实这里——或前往“发现”看看 RougeChain 上的动态。",
     "browseDiscover": "浏览发现",
     "noPhotos": "暂无照片",
-    "noPhotosHint": "成为第一个在 RouGee 上发帖的人。你的照片将由你签名并存储在链上。",
+    "noPhotosHint": "成为第一个在 RouGee 上发帖的人。你的照片将由你签名。",
     "shareFirst": "分享第一张照片"
   },
   "edit": {
@@ -106,7 +106,7 @@
     "removeLink": "移除链接",
     "linkLabel": "标签（可选）",
     "addLink": "添加链接",
-    "publishedNote": "你的资料以签名的链上帖子形式发布。",
+    "publishedNote": "你的资料以由你签名的帖子形式发布。",
     "avatarUploadFailed": "头像上传失败",
     "invalidLink": "“{{url}}”不是有效的链接。",
     "saved": "资料已保存",
@@ -253,7 +253,7 @@
     "savingLocally": "正在本地保存…",
     "uploadingGeneric": "正在上传…",
     "processingImage": "正在处理图片…",
-    "signingPosting": "正在签名并发布到链上…",
+    "signingPosting": "正在签名并发布…",
     "uploadingVideo": "正在上传视频…",
     "uploadingThumbnail": "正在上传缩略图…",
     "processingN": "正在处理 {{current}}/{{total}}…",
@@ -414,7 +414,7 @@
     "s4t": "建立联系",
     "s4b": "关注、点赞、评论并标记好友。XRGE 打赏直接进入创作者的钱包，我们不抽成。",
     "s5t": "一切都归你所有",
-    "s5b": "你的帖子和身份保存在链上，由你的密钥签名。请在设置中备份 24 个单词的恢复短语，这是找回账号的唯一方式。",
+    "s5b": "你的帖子和身份由你的密钥签名。请在设置中备份 24 个单词的恢复短语，这是找回账号的唯一方式。",
     "s6t": "安全设计",
     "s6b": "去中心化不等于什么都可以。你可以通过 ••• 菜单举报任何帖子、评论或账号，并屏蔽任何人立即隐藏其内容。我们会在 24 小时内处理举报。",
     "learnMore": "RouGee 如何运作"

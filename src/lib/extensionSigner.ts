@@ -119,7 +119,7 @@ function nonce(): string {
     .join("");
 }
 
-async function signAndSubmit(
+export async function signAndSubmit(
   endpoint: string,
   fields: Record<string, unknown>,
   publicKey: string,

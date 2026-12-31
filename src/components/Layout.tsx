@@ -259,8 +259,8 @@ function RightRail() {
       </div>
       <WhoToFollow limit={5} />
       <p className="px-2 text-xs leading-relaxed text-ink-muted">
-        RouGee runs on RougeChain. Your posts are signed with your key and
-        stored on-chain — no company can shadowban or delete your account.
+        RouGee runs on RougeChain. Your account is a key only you hold, and every post
+        is signed with it.
       </p>
     </aside>
   );

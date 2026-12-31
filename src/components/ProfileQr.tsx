@@ -28,7 +28,7 @@ export function inviteUrl(address: string, username?: string | null, pubkey?: st
 }
 
 export const INVITE_TEXT =
-  "Join me on RouGee: a social app where your posts are yours, on-chain, and reach Bluesky and Nostr too.";
+  "Join me on RouGee: a social app where your posts are signed by you and reach Bluesky and Nostr too.";
 
 /** Invite someone to RouGee with your profile link (OS share sheet, else copy). */
 export async function shareInvite(url: string): Promise<"shared" | "copied"> {

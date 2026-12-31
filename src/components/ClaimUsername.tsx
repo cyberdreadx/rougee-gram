@@ -121,7 +121,7 @@ export function ClaimUsernameForm({
         )}
       </button>
       <p className="text-[11px] text-ink-muted">
-        Registered on-chain (a tiny XRGE fee). Letters, numbers, and underscores.
+        Registered on RougeChain (a tiny XRGE fee). Letters, numbers, and underscores.
       </p>
     </div>
   );

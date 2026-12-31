@@ -358,6 +358,17 @@ const TOPICS: Topic[] = [
     icon: ShieldCheck,
     articles: [
       {
+        q: "Can people check that a post is really mine?",
+        keys: "proof signature verify signed chain info authentic",
+        a: (
+          <p>
+            Yes. Every post is signed with your key. Open the ••• menu on a post and tap Post info: your device checks
+            the signature itself. For posts from before signatures were saved, tap Sign my older posts there.
+            Posts are kept by the RougeChain node, not in blocks.
+          </p>
+        ),
+      },
+      {
         q: "How do I block or report someone?",
         keys: "abuse harassment spam mute",
         a: (

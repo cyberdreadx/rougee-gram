@@ -22,6 +22,7 @@ import {
   Flag,
   Ban,
   ShieldAlert,
+  BadgeCheck,
 } from "lucide-react";
 import type { SocialPost } from "@rougechain/sdk";
 import { decodeBody, isVideoMime, postOptions, postCta, isMediaBody, type PostOptions, type RepostEnvelope, type SoundRef } from "@/lib/envelope";
@@ -76,6 +77,7 @@ import { cn } from "@/lib/utils";
 
 // Only needed when an author boosts a post — load it on demand.
 const BoostModal = lazy(() => import("./BoostModal"));
+const PostInfoModal = lazy(() => import("./PostInfoModal"));
 const ReportModal = lazy(() => import("./ReportModal"));
 
 export default function PostCard({
@@ -902,6 +904,7 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
   const [open, setOpen] = useState(false);
   const [boosting, setBoosting] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [info, setInfo] = useState(false);
   const gate = useDmGate();
   const isMine = publicKey === post.author_pubkey;
   const blockAuthor = () => {
@@ -925,7 +928,7 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
   };
 
   // Explore visibility (your own posts). Posted-as-hidden can't be undone
-  // (it's in the on-chain post); "hide all" lives in Settings.
+  // (it's in the signed post); "hide all" lives in Settings.
   const postedHidden = (() => {
     const d = decodeBody(post.body);
     return (d.kind === "photo" || d.kind === "video" || d.kind === "carousel") && !!(d.data as PostOptions).nx;
@@ -1005,6 +1008,15 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
               onClick={copyLink}
             >
               <Share2 className="h-4 w-4" /> Copy link
+            </button>
+            <button
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-white/5"
+              onClick={() => {
+                setOpen(false);
+                setInfo(true);
+              }}
+            >
+              <BadgeCheck className="h-4 w-4" /> Post info
             </button>
             {canPin && (
               <button
@@ -1126,6 +1138,11 @@ export function PostMenu({ post, reel }: { post: SocialPost; reel?: boolean }) {
             )}
           </div>
         </>
+      )}
+      {info && (
+        <Suspense fallback={null}>
+          <PostInfoModal post={post} onClose={() => setInfo(false)} />
+        </Suspense>
       )}
       {boosting && (
         <Suspense fallback={null}>

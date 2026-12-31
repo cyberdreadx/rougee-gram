@@ -18,9 +18,10 @@ gatekeeper:
 
 - **Your identity is a key you hold**, not a row in a company database. No email,
   no phone, no sign-up form that can be revoked.
-- **Posts, likes, follows and comments live on-chain**, each one signed by you
-  with post-quantum cryptography (ML-DSA-65). There's no central moderator with a
-  delete button over your account.
+- **Posts, likes, follows and comments are signed by you** with post-quantum
+  cryptography (ML-DSA-65) and stored by the RougeChain node (in its database, not
+  in blocks). Tips are on-chain transactions. Post info in a post's ••• menu checks
+  the author's signature on your device.
 - **Photos are content-addressed on IPFS**, so they can't be quietly memory-holed.
 
 If a platform can't identify a central "you" to ban, it can't deplatform you.
@@ -29,7 +30,7 @@ If a platform can't identify a central "you" to ban, it can't deplatform you.
 
 RougeChain ships a native social layer (posts, timeline, likes, follows,
 comments) via [`@rougechain/sdk`](https://www.npmjs.com/package/@rougechain/sdk).
-A post's on-chain `body` is plain text (max 4000 chars), so RouGee turns it
+A post's `body` is plain text (max 4000 chars), so RouGee turns it
 into a photo post by storing a compact JSON **envelope** in the body:
 
 ```json
@@ -62,7 +63,7 @@ into a photo post by storing a compact JSON **envelope** in the body:
   decrypted only in memory.
 - 🚰 Auto-faucet on signup (testnet) so you can post immediately.
 - 🏠 Home feed (Following + Discover), Explore grid.
-- 📷 Post photos — client-side crop/compress → IPFS → signed on-chain post.
+- 📷 Post photos — client-side crop/compress → IPFS → signed post.
 - 🎬 Post **video & reels** — client-side poster-frame generation + metadata,
   size/duration guardrails; a dedicated vertical, autoplay **Reels** feed.
 - ❤️ Likes (with double-tap), 💬 threaded comments, 👤 follows.
@@ -74,7 +75,7 @@ into a photo post by storing a compact JSON **envelope** in the body:
 
 ### Media envelope
 
-A post's on-chain `body` is a compact JSON envelope: `photo`, `video`/`reel`
+A post's `body` is a compact JSON envelope: `photo`, `video`/`reel`
 (adds `dur` + `poster` thumbnail), or `profile`. All media (images + video)
 uploads through one pluggable `MediaStore` — **IPFS (Pinata)** by default, with a
 local IndexedDB fallback for dev.
@@ -104,7 +105,7 @@ at runtime under **Settings → Photo storage** (no rebuild needed).
 | `npm run build`     | Typecheck + production build                           |
 | `npm run preview`   | Serve the production build                             |
 | `npm run typecheck` | Type-check without emitting                            |
-| `node scripts/smoke.mjs` | Developer end-to-end check. **Hits the live RougeChain testnet** — generates a throwaway wallet, requests faucet funds, and writes real on-chain posts/likes/comments. Needs network access. |
+| `node scripts/smoke.mjs` | Developer end-to-end check. **Hits the live RougeChain testnet** — generates a throwaway wallet, requests faucet funds, and writes real posts/likes/comments. Needs network access. |
 
 ## Deploy
 
