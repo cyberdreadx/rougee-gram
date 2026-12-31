@@ -28,7 +28,8 @@ export interface Env {
   ALLOW_ORIGIN?: string;
 }
 
-const SOUND_ID = /^[A-Za-z0-9_-]{3,128}$/;
+// <collectionId>_<tokenId>, e.g. "col:df255dbddd5a257e:AISLONFT_1".
+const SOUND_ID = /^[A-Za-z0-9_:.-]{3,160}$/;
 
 function cors(env: Env): Record<string, string> {
   return {
