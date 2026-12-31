@@ -27,6 +27,7 @@ import { mirrorPostToBluesky, getBskyMirrorPref, setBskyMirrorPref } from "@/lib
 import { useBskySession } from "@/lib/bsky";
 import { recordMentions, extractMentions } from "@/lib/mentions";
 import MentionCaption from "./MentionCaption";
+import { LinkCardDraft } from "./LinkCard";
 import { usePrefetchMentionCandidates } from "@/hooks/useMentionAutocomplete";
 import TagPeople from "./TagPeople";
 import TagStickers, { defaultTagPos } from "./TagStickers";
@@ -1699,6 +1700,8 @@ function ThreadComposer({
               <div className="mt-1 text-right text-xs text-ink-muted">
                 {seg.length}/{POST_BODY_LIMIT}
               </div>
+              {/* On a background the words become a picture, which has no link card. */}
+              {(isThread || !cardActive(card)) && <LinkCardDraft text={seg} className="mt-2" />}
             </div>
           </div>
         );
