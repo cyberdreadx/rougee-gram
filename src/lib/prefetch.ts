@@ -62,10 +62,13 @@ export function prefetchVideo(ref: string, poster?: string): void {
 export function prefetchPostMedia(post: FeedPost): void {
   if (post.bsky) {
     // Bluesky's CDN serves sized images directly; warm the first one.
-    type Imgs = { images?: { fullsize?: string }[]; items?: { fullsize?: string }[] };
+    type Img = { thumb?: string; thumbnail?: string; fullsize?: string };
+    type Imgs = { images?: Img[]; items?: Img[] };
     const e = post.bsky.embed as (Imgs & { media?: Imgs }) | undefined;
-    const first = (e?.images ?? e?.items ?? e?.media?.images ?? e?.media?.items)?.[0]?.fullsize;
-    if (first) warmImageUrl(first);
+    const first = (e?.images ?? e?.items ?? e?.media?.images ?? e?.media?.items)?.[0];
+    // The same copy the card shows.
+    const url = first?.thumb || first?.thumbnail || first?.fullsize;
+    if (url) warmImageUrl(url);
     return;
   }
   if (isNostrPost(post)) {

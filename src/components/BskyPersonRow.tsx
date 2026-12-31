@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Cloud } from "lucide-react";
 import * as bsky from "@/lib/bsky";
@@ -16,6 +16,7 @@ export default function BskyPersonRow({ person }: { person: BskyPerson }) {
   const session = bsky.useBskySession(owner);
   const { toast } = useToast();
   const [following, setFollowing] = useState<string | undefined>(person.viewer?.following);
+  useEffect(() => setFollowing(person.viewer?.following), [person.viewer?.following]);
   const [connect, setConnect] = useState(false);
   const name = person.displayName?.trim() || person.handle;
   const url = bsky.bskyProfileRoute(person);
