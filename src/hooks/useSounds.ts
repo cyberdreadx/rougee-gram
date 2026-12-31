@@ -3,6 +3,7 @@ import type { SocialPost } from "@rougechain/sdk";
 import { rc } from "@/lib/rouge";
 import { decodeBody } from "@/lib/envelope";
 import { getConfig } from "@/lib/config";
+import { fixSoundName } from "@/lib/nameFixes";
 import {
   soundsEnabled,
   fetchSoundReels,
@@ -63,7 +64,7 @@ export function useSounds() {
               rows.push({
                 id: `${token.collection_id}_${token.token_id}`,
                 title: token.name || "Untitled",
-                artist: attrs.artist || "",
+                artist: fixSoundName(`${token.collection_id}_${token.token_id}`, attrs.artist || ""),
                 coverUrl: attrs.coverUrl || col.image || "",
                 audioUrl: attrs.audioUrl,
                 duration: Number(attrs.duration) || 0,
@@ -131,7 +132,7 @@ export function useTrackArtist(trackId: string | undefined) {
       const col = await rc().nft.getCollection(collectionId);
       const address = await toPayable(col.royalty_recipient || col.creator || "");
       return {
-        name: col.name || "",
+        name: fixSoundName(trackId as string, col.name || ""),
         address,
         trackUrl: `https://music.rougee.app/track/${encodeURIComponent(trackId as string)}`,
       };
@@ -156,7 +157,7 @@ export function useSoundTrack(soundId: string | undefined) {
       return {
         id: soundId as string,
         title: token.name || "Untitled",
-        artist: attrs.artist || "",
+        artist: fixSoundName(soundId as string, attrs.artist || ""),
         coverUrl: attrs.coverUrl || "",
         audioUrl: attrs.audioUrl,
         duration: Number(attrs.duration) || 0,
@@ -241,7 +242,7 @@ export function useSoundReels(soundId: string | undefined) {
       return {
         soundId: id,
         title: indexed?.title || scanned.title,
-        artist: indexed?.artist || scanned.artist,
+        artist: fixSoundName(id, indexed?.artist || scanned.artist),
         count: Math.max(indexed?.count ?? 0, reels.length),
         reels,
       };
@@ -291,7 +292,7 @@ export function useTrendingSounds(limit = 20) {
                 count: Math.max(cur.count, s.count),
                 lastAt: Math.max(cur.lastAt, s.lastAt),
               }
-            : { ...s },
+            : { ...s, artist: fixSoundName(s.soundId, s.artist) },
         );
       }
       return [...by.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt).slice(0, limit);

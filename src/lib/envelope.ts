@@ -1,3 +1,4 @@
+import { fixSoundName } from "./nameFixes";
 import type { StorySticker } from "./stickers";
 /**
  * Post-body envelope.
@@ -600,6 +601,9 @@ export function decodeBody(body: string): Decoded {
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     try {
       const obj = JSON.parse(trimmed) as Record<string, unknown>;
+      // Posts keep a copy of the track's artist name, typos included.
+      const audio = obj?.audio as { id?: unknown; artist?: unknown } | undefined;
+      if (typeof audio?.id === "string" && typeof audio.artist === "string") audio.artist = fixSoundName(audio.id, audio.artist);
       if (obj && obj.v === 1 && obj.t === "photo" && typeof obj.cid === "string") {
         return { kind: "photo", data: obj as unknown as PhotoEnvelope };
       }
