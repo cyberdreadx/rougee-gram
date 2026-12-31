@@ -6,6 +6,7 @@ import { proxiedImage } from "@/lib/imageProxy";
 import { looksAdultText } from "@/lib/nostrReels";
 import { useAdultMode } from "@/lib/contentPrefs";
 import { useAfterFirstPaint } from "@/lib/idle";
+import { useDebounced } from "@/hooks/useSearch";
 import SmartLink from "./SmartLink";
 import SongCard from "./SongCard";
 
@@ -15,20 +16,30 @@ import SongCard from "./SongCard";
  * links that open inside RouGee, or when there's nothing to show.
  */
 export default function LinkCard({ text, className }: { text: string; className?: string }) {
-  const url = firstUrl(text);
+  return <UrlCard url={firstUrl(text)} className={className} />;
+}
+
+/** The same card while a post is being written, once typing pauses. */
+export function LinkCardDraft({ text, className }: { text: string; className?: string }) {
+  const now = firstUrl(text);
+  const url = useDebounced(now, 600);
+  return <UrlCard url={url === now ? url : null} className={className} draft />;
+}
+
+function UrlCard({ url, className, draft }: { url: string | null; className?: string; draft?: boolean }) {
   if (!url || internalRoute(url)) return null;
   const song = songIdFromUrl(url);
   return (
     <div className={className} onClick={(e) => e.stopPropagation()}>
-      {song ? <SongCard id={song} href={url} fallback={<WebCard url={url} />} /> : <WebCard url={url} />}
+      {song ? <SongCard id={song} href={url} fallback={<WebCard url={url} draft={draft} />} /> : <WebCard url={url} draft={draft} />}
     </div>
   );
 }
 
-function WebCard({ url }: { url: string }) {
+function WebCard({ url, draft }: { url: string; draft?: boolean }) {
   const settled = useAfterFirstPaint();
   const adultMode = useAdultMode();
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["link-preview", url],
     enabled: settled && linkPreviewsEnabled(),
     staleTime: Infinity,
@@ -36,6 +47,7 @@ function WebCard({ url }: { url: string }) {
     retry: false,
     queryFn: () => fetchLinkPreview(url),
   });
+  if (draft && isLoading) return <div className="skeleton h-[72px] rounded-xl" />;
   if (!data) return null;
   if (adultMode !== "show" && (data.adult || looksAdultText(`${data.title}\n${data.description}`))) return null;
 
