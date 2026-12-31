@@ -478,5 +478,13 @@
     "font_neon": "霓虹",
     "font_script": "手写",
     "font_serif": "衬线"
+  },
+  "songCard": {
+    "clip": "片段",
+    "plays_one": "{{n}} 次播放",
+    "plays_other": "{{n}} 次播放",
+    "failed": "无法播放",
+    "play": "播放",
+    "pause": "暂停"
   }
 }

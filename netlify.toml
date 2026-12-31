@@ -86,6 +86,9 @@
   # Founding numbers and invites. See workers/invites.
   VITE_INVITES_WORKER_URL = "https://rougee-invites.rougee.workers.dev"
 
+  # Link previews on text posts. See workers/links.
+  VITE_LINKS_WORKER_URL = "https://rougee-links.rougee.workers.dev"
+
   # Android push: the first Android build number that has Firebase in it. Older
   # installs crash if push starts without it. Blank = push stays off on Android.
   VITE_ANDROID_PUSH_BUILD = ""

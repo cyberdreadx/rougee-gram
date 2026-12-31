@@ -1,0 +1,26 @@
+# Cloudflare Worker: link previews (title, description, picture) for posts.
+#
+#   npx wrangler deploy --config workers/links/wrangler.toml
+#   # then VITE_LINKS_WORKER_URL in netlify.toml
+#
+# Reads the page here, so the site never sees who scrolled past its link.
+name = "rougee-links"
+main = "src/index.ts"
+compatibility_date = "2024-11-06"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ALLOW_ORIGIN = "*"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "7304"
+simple = { limit = 120, period = 60 }
+
+[[durable_objects.bindings]]
+name = "KVSTORE"
+class_name = "KvStore"
+
+[[migrations]]
+tag = "v1-sqlite-kv"
+new_sqlite_classes = ["KvStore"]

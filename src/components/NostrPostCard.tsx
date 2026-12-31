@@ -49,6 +49,7 @@ import FeedVideo from "./FeedVideo";
 import { nostrReelItem, ReelQueueContext } from "@/lib/reelQueue";
 import { openReelViewer } from "@/lib/reelViewer";
 import RichText from "./RichText";
+import LinkCard from "./LinkCard";
 import TranslateText from "./TranslateText";
 import { recordTaste, tagsFromText, TASTE_WEIGHTS } from "@/lib/taste";
 import { looksAdultText } from "@/lib/nostrReels";
@@ -261,6 +262,9 @@ export default function NostrPostCard({
           </p>
           <TranslateText text={post.body} className="mt-1" />
         </DoubleTapLike>
+      )}
+      {!hasMedia && !adultLook && (
+        <LinkCard text={post.body} className="mt-3" />
       )}
     </>
   );

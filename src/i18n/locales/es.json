@@ -478,5 +478,14 @@
     "font_neon": "Neón",
     "font_script": "Cursiva",
     "font_serif": "Serif"
+  },
+  "songCard": {
+    "clip": "Fragmento",
+    "plays_one": "{{n}} reproducción",
+    "plays_other": "{{n}} reproducciones",
+    "failed": "No se pudo reproducir",
+    "plays_many": "{{n}} reproducciones",
+    "play": "Reproducir",
+    "pause": "Pausar"
   }
 }

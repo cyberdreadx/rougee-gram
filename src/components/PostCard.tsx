@@ -66,6 +66,7 @@ import PhotoMusic from "./PhotoMusic";
 import { ROYALTY_BPS } from "@/lib/royalty";
 import Handle from "./Handle";
 import RichText from "./RichText";
+import LinkCard from "./LinkCard";
 import TranslateText from "./TranslateText";
 import { promoteEnabled, recordClick } from "@/lib/promote";
 import Caption from "./Caption";
@@ -580,6 +581,7 @@ function TextPostCard({
         </p>
       </DoubleTapLike>
       <TranslateText text={post.body} className="mt-1" />
+      <LinkCard text={post.body} className="mt-3" />
       </>
       )}
 
